@@ -1828,8 +1828,13 @@ its days and dinners, and when it lifts they slide on into that week, or back in
 swipe doesn't change the week, as when it's short or slanted, becomes a pinch or is interrupted
 (MEA-249). Only the days move: the heading, buttons and Requests stay put, and the page never
 scrolls sideways. The new week shows once its days are in place, with the page still scrolled where
-it was, and until then another swipe does nothing, so none skips a week. With reduced motion, the
-days go straight into place. Tapping a day opens its dinner. With a mouse or trackpad, dragging a planned day onto another day of the week
+it was. A swipe made before then, while the days slide or that week loads, still counts (MEA-149):
+the days don't follow it, and once the week shows they slide on from it, a week for each such
+swipe, one at a time so each week comes in with its dinners. Swipes left and right cancel each other
+out. If something else opens a week or page first, as This week does, those swipes are dropped.
+While a week or page loads, the days dim once they're in place, so a slow connection shows it's on
+its way.
+With reduced motion, the days go straight into place. Tapping a day opens its dinner. With a mouse or trackpad, dragging a planned day onto another day of the week
 works like Move to another date (2.2.2, 6.9): the two days swap their dinners, and the week stays
 open. The day under the pointer is outlined while dragging; "Not planned" days can't be dragged,
 and releasing on the same day or outside the days changes nothing. Touch never drags, so tapping
