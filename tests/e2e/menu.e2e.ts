@@ -4690,6 +4690,31 @@ test('stays on the week shown after removing a request (MEA-141)', async ({ page
 	await expectWeekShown(page, sunday);
 });
 
+test('drops the message under Requests when another week opens (MEA-147)', async ({
+	page,
+	db,
+	person
+}) => {
+	const gumbo = addRecipe(db, person.householdId, { name: 'Gumbo' });
+	askFor(db, person, 'Gumbo', { dishId: gumbo });
+	const sunday = sundayOf(addDays(today(), 21));
+	await open(page, `/menu?week=${sunday}`);
+	const section = requestsSection(page);
+
+	// Meals refuses a request id it can't read, and Requests says so.
+	await section
+		.locator('form[action="?/completeRequest"] input[name="id"]')
+		.evaluate((input: HTMLInputElement) => (input.value = 'gumbo'));
+	await section.getByRole('button', { name: 'Complete Gumbo' }).click();
+	await expect(section.getByRole('alert')).toBeVisible();
+
+	const weeks = page.getByRole('navigation', { name: 'Weeks' });
+	await weeks.getByRole('link', { name: 'Previous' }).click();
+	await expectWeekShown(page, addDays(sunday, -7));
+	await expect(section.getByRole('alert')).toHaveCount(0);
+	await expect(section.getByRole('listitem')).toHaveText([/^Gumbo/]);
+});
+
 // Requests on a date's page (design 6.12; 7, Dinner), under its dinners.
 
 /** A request from the person, written straight to the database, and its id. */
@@ -6061,6 +6086,12 @@ test.describe('dragging days in the week', () => {
 		await expect(day(page, wed).locator('.note')).toHaveText('Pizza');
 		await expect(day(page, tue).locator('.note')).toHaveText('Taco night');
 		expect(ids(db, person.householdId, thu)).toEqual([]);
+
+		// The message is about this week, so it goes when another opens (MEA-147).
+		const weeks = page.getByRole('navigation', { name: 'Weeks' });
+		await weeks.getByRole('link', { name: 'Next' }).click();
+		await expectWeekShown(page, addDays(sun, 7));
+		await expect(page.getByRole('alert')).toHaveCount(0);
 	});
 });
 
