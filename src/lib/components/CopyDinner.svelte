@@ -151,64 +151,69 @@
 <button type="button" onclick={show} bind:this={opener}>Copy a dinner</button>
 
 <Sheet bind:open title="Copy a dinner">
-	{#if problem}<p class="error" role="alert">{problem}</p>{/if}
-	{#if confirming}
-		<p>
-			Replace the {dishCount === 1 ? 'dish' : `${dishCount} dishes`} on this dinner with
-			{names(confirming)}?
-		</p>
-		<form method="POST" action="?/copy" use:enhance={send(submit)}>
-			<input type="hidden" name="dishIds" value={dishIds(confirming)} />
-			{@render shownDinner()}
-			<input type="hidden" name="replaceDishes" value="1" />
-			<div class="row">
-				<button class="primary" bind:this={replaceButton}>Replace dishes</button>
-				<button type="button" onclick={() => confirm(null)}>Back</button>
-			</div>
-		</form>
-	{:else if groups === null}
-		<!-- On their way, unless the problem above says they didn't come. -->
-		{#if !problem}<p class="muted" role="status">Loading past dinners…</p>{/if}
-	{:else if offered.length === 0}
-		<!-- This dinner's own group isn't offered, so it can be the only past dinner. -->
-		<p class="muted">No past dinners to copy yet.</p>
-	{:else}
-		<label class="visually-hidden" for="{uid}-search">Search by dish</label>
-		<input
-			id="{uid}-search"
-			type="search"
-			placeholder="Search by dish"
-			maxlength="80"
-			autocomplete="off"
-			bind:value={search}
-			bind:this={searchInput}
-		/>
-		{#if shown.length > 0}
+	<!-- Only while it's open, so the page doesn't keep the past dinners it listed, however many,
+	     once it closes (MEA-144). Unlike a sheet whose button closes it as it submits, its forms
+	     close it only once their answer has come. -->
+	{#if open}
+		{#if problem}<p class="error" role="alert">{problem}</p>{/if}
+		{#if confirming}
+			<p>
+				Replace the {dishCount === 1 ? 'dish' : `${dishCount} dishes`} on this dinner with
+				{names(confirming)}?
+			</p>
 			<form method="POST" action="?/copy" use:enhance={send(submit)}>
+				<input type="hidden" name="dishIds" value={dishIds(confirming)} />
 				{@render shownDinner()}
-				<ul class="groups">
-					{#each shown as group (group.dinnerId)}
-						<li>
-							<!-- With dishes to replace, it asks first; otherwise it copies right away. -->
-							<button
-								class="group"
-								name="dishIds"
-								value={dishIds(group)}
-								onclick={(event) => {
-									if (dishCount === 0) return;
-									event.preventDefault();
-									void confirm(group);
-								}}
-							>
-								<span class="names">{names(group)}</span>
-								<span class="made">{made(group)}</span>
-							</button>
-						</li>
-					{/each}
-				</ul>
+				<input type="hidden" name="replaceDishes" value="1" />
+				<div class="row">
+					<button class="primary" bind:this={replaceButton}>Replace dishes</button>
+					<button type="button" onclick={() => confirm(null)}>Back</button>
+				</div>
 			</form>
+		{:else if groups === null}
+			<!-- On their way, unless the problem above says they didn't come. -->
+			{#if !problem}<p class="muted" role="status">Loading past dinners…</p>{/if}
+		{:else if offered.length === 0}
+			<!-- This dinner's own group isn't offered, so it can be the only past dinner. -->
+			<p class="muted">No past dinners to copy yet.</p>
 		{:else}
-			<p class="muted none">No past dinners with “{search.trim()}”.</p>
+			<label class="visually-hidden" for="{uid}-search">Search by dish</label>
+			<input
+				id="{uid}-search"
+				type="search"
+				placeholder="Search by dish"
+				maxlength="80"
+				autocomplete="off"
+				bind:value={search}
+				bind:this={searchInput}
+			/>
+			{#if shown.length > 0}
+				<form method="POST" action="?/copy" use:enhance={send(submit)}>
+					{@render shownDinner()}
+					<ul class="groups">
+						{#each shown as group (group.dinnerId)}
+							<li>
+								<!-- With dishes to replace, it asks first; otherwise it copies right away. -->
+								<button
+									class="group"
+									name="dishIds"
+									value={dishIds(group)}
+									onclick={(event) => {
+										if (dishCount === 0) return;
+										event.preventDefault();
+										void confirm(group);
+									}}
+								>
+									<span class="names">{names(group)}</span>
+									<span class="made">{made(group)}</span>
+								</button>
+							</li>
+						{/each}
+					</ul>
+				</form>
+			{:else}
+				<p class="muted none">No past dinners with “{search.trim()}”.</p>
+			{/if}
 		{/if}
 	{/if}
 </Sheet>
