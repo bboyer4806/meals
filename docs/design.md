@@ -1395,7 +1395,8 @@ sender and the message, so it needs no storage. Sending the same message again s
 and the server attaches the screenshot to that ticket instead of creating another, or finishes
 without Jira if the screenshot was removed. A token that was changed or made for another person
 or message is refused, and nothing is sent. A changed message is sent as new feedback. Feedback
-and screenshots aren't stored in the app.
+and screenshots aren't stored in the app. The sheet sends its form to `/feedback`, which has no
+page or help of its own, so opening that address goes to the Grocery list (MEA-161).
 
 **Help.** Every screen after household setup, from Grocery list to Admin, has a Help button in
 the header to the left of More, which printing hides with the rest of the header. It opens a

@@ -368,3 +368,12 @@ test('sends a changed message as new feedback after its screenshot failed', asyn
 	]);
 	expect(tickets.map((ticket) => ticket.attachments.length)).toEqual([0, 1]);
 });
+
+test('opening /feedback goes to the Grocery list instead of an error', async ({
+	page,
+	person: _signedIn
+}) => {
+	await open(page, '/feedback');
+	await expect(page).toHaveURL(/\/groceries$/);
+	await expect(page.getByRole('heading', { name: 'Groceries', level: 1 })).toBeVisible();
+});
