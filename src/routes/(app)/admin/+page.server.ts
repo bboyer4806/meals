@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { z } from 'zod';
+import { dateIn, formatDateLabel } from '#lib/dates.ts';
 import { listProposals } from '#lib/server/ai/proposals.ts';
 import { requireAdmin } from '#lib/server/auth/guards.ts';
 import {
@@ -13,6 +14,7 @@ import { config } from '#lib/server/config.ts';
 import {
 	cancelInvite,
 	createInvite,
+	getHousehold,
 	INVITE_LIMIT,
 	listHouseholds,
 	listInvites
@@ -40,10 +42,19 @@ const TOO_MANY_INVITES =
 	'Cancel one to invite another household.';
 
 export function load({ locals, url }) {
-	requireAdmin(locals);
+	const admin = requireAdmin(locals);
+	// When each household started, as a date label made here, so the page shows it once rather
+	// than again in the browser's own format and time zone (design 7, Admin; MEA-163). The date is
+	// in the admin's own household's time zone, which keeps listHouseholds to names and emails
+	// (MEA-112).
+	const { timeZone } = getHousehold(admin.householdId);
+	const today = dateIn(Date.now(), timeZone);
 	return {
 		invites: listInvites(null),
-		households: listHouseholds(),
+		households: listHouseholds().map(({ createdAt, ...household }) => ({
+			...household,
+			since: formatDateLabel(dateIn(createdAt, timeZone), { today })
+		})),
 		latestBackup: latestBackupDate(config().DATA_DIR),
 		// AI assistants (design 6.17).
 		mcpUrl: mcpResource(url.origin),

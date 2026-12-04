@@ -1946,7 +1946,9 @@ that would run the page's load and clear the dot without anyone opening it.
 assistants, Invite a household and Households. Invite a household lists the invites for new
 households not yet set up, each with Cancel. Households lists each household with its members'
 emails, the emails it invited that haven't joined, as "Invited: pat@example.com, sam@example.com"
-(MEA-112), and when it started. AI assistants (MEA-266) shows the address to connect
+(MEA-112), and when it started, as "Since Wed, Oct 14" (with the year when it isn't this year), its
+date in the admin's own household's time zone (MEA-163).
+AI assistants (MEA-266) shows the address to connect
 ChatGPT or Claude with, the connections, each with when it was connected and last used and Revoke,
 which asks first, and the 20 newest proposals, each linking to its page with its assistant, how many
 changes, when it was proposed and its status (6.17). Email checks that Meals can send email
