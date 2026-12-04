@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, open, signInAs, test } from './fixtures.ts';
 
-// What's new (design 7). 1.20 was released on 2026-11-28, five days after 1.19.
+// What's new (design 7). 1.21 was released on 2026-12-04, six days after 1.20.
 
 function setCreatedAt(db: import('better-sqlite3').Database, userId: number, ms: number) {
 	db.prepare('update users set created_at = ? where id = ?').run(ms, userId);
@@ -29,8 +29,8 @@ test('lists the releases from More, newest first', async ({ page, person: _ }) =
 	await link(page).click();
 
 	await expect(page.getByRole('heading', { name: "What's new", level: 1 })).toBeVisible();
-	await expect(page.getByRole('heading', { level: 2 })).toHaveText(['1.20', '1.19', '1.18', '1.17', '1.16', '1.15', '1.14', '1.13', '1.12', '1.11', '1.10', '1.9', '1.8', '1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1']);
-	const [v120, v119, v118, v117, v116, v115, v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11] = [
+	await expect(page.getByRole('heading', { level: 2 })).toHaveText(['1.21', '1.20', '1.19', '1.18', '1.17', '1.16', '1.15', '1.14', '1.13', '1.12', '1.11', '1.10', '1.9', '1.8', '1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1']);
+	const [v121, v120, v119, v118, v117, v116, v115, v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11] = [
 		page.locator('section').nth(0),
 		page.locator('section').nth(1),
 		page.locator('section').nth(2),
@@ -50,8 +50,23 @@ test('lists the releases from More, newest first', async ({ page, person: _ }) =
 		page.locator('section').nth(16),
 		page.locator('section').nth(17),
 		page.locator('section').nth(18),
-		page.locator('section').nth(19)
+		page.locator('section').nth(19),
+		page.locator('section').nth(20)
 	];
+	await expect(v121.getByText('Released December 4, 2026')).toBeVisible();
+	await expect(v121.getByRole('listitem')).toHaveText([
+		'The Menu now crosses off the whole of each day that has passed, with its dinners, dishes and notes, not just its date. You can still open and change them.',
+		'On the Menu, requesting a dish while you plan another week, or restoring an archived dish and requesting it, now keeps that week on screen instead of going back to this week. When suggestions show under a dish or item field, Escape now closes just the suggestions.',
+		"On a day's page, a dinner type you tap, such as Eating out, now fills in at once, and the other types are dimmed and can't be tapped until it's saved, so on a slow connection you can see which one is on its way.",
+		"If someone else changes a day's dinners while you're adding a dinner or a requested dish to that day, Meals now says the day's dinners changed and asks again from the day as it is now, so your next try goes through instead of being refused again.",
+		'Suggestions under item and dish fields now have more room and a line between them, so a long name that wraps reads as one suggestion.',
+		"On a party list, unchecking something now also puts back the store it had and the item's usual store, as the grocery list does, so a store picked by mistake when checking it off doesn't stick.",
+		'On a party list, tapping something someone else just removed now leaves it in place, dimmed, and says it has been removed, instead of making it vanish without a word. It goes the next time the list refreshes.',
+		'On a recipe, a Source that starts with a web address now links just the address, so words typed after it, such as a note, no longer break the link.',
+		'On small phones, the Recipes title now shows in full with Import and New recipe under it, and the recipe editor puts a prep note on its own line under the amount and unit, so you can read what you type.',
+		'In the recipe editor, screen readers now say which ingredient or section was removed when you tap Remove, so you know it worked.',
+		'On Household and Admin, long email addresses now wrap so you can read them in full, and the pages no longer scroll sideways on a phone.'
+	]);
 	await expect(v120.getByText('Released November 28, 2026')).toBeVisible();
 	await expect(v120.getByRole('listitem')).toHaveText([
 		"Sheets, such as Request a dish on the Menu, now stay above your phone's keyboard, so you can reach Request and the other buttons without closing the keyboard first.",
@@ -275,14 +290,14 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	browser,
 	baseURL
 }) => {
-	// Two members of the household who joined before 1.20 and have seen 1.19, released five days before.
+	// Two members of the household who joined before 1.21 and have seen 1.20, released six days before.
 	const joined = Date.UTC(2026, 9, 1, 17);
 	setCreatedAt(db, person.userId, joined);
-	db.prepare("update users set whats_new_seen = '1.19' where id = ?").run(person.userId);
+	db.prepare("update users set whats_new_seen = '1.20' where id = ?").run(person.userId);
 	const memberId = Number(
 		db
 			.prepare(
-				"insert into users (household_id, google_sub, email, name, created_at, tour_seen, whats_new_seen) values (?, ?, ?, 'Robin', ?, 0, '1.19')"
+				"insert into users (household_id, google_sub, email, name, created_at, tour_seen, whats_new_seen) values (?, ?, ?, 'Robin', ?, 0, '1.20')"
 			)
 			.run(
 				person.householdId,
@@ -298,7 +313,7 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	await link(page).click();
 	await expect(page.getByRole('heading', { name: "What's new", level: 1 })).toBeVisible();
 	await expect(more(page).locator('.dot')).toHaveCount(0);
-	expect(seen(db, person.userId)).toBe('1.20');
+	expect(seen(db, person.userId)).toBe('1.21');
 
 	// Opening it cleared only their own dot.
 	const other = await browser.newContext();
@@ -306,7 +321,7 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	const phone = await other.newPage();
 	await phone.goto('/groceries');
 	await expect(more(phone).locator('.dot')).toBeVisible();
-	expect(seen(db, memberId)).toBe('1.19');
+	expect(seen(db, memberId)).toBe('1.20');
 	await other.close();
 });
 
@@ -315,7 +330,7 @@ test('shows no dot to someone who joined after the newest release', async ({
 	db,
 	person
 }) => {
-	setCreatedAt(db, person.userId, Date.UTC(2026, 10, 28, 17));
+	setCreatedAt(db, person.userId, Date.UTC(2026, 11, 4, 17));
 	await open(page, '/groceries');
 	await expect(page.getByRole('heading', { name: 'Groceries', level: 1 })).toBeVisible();
 	await expect(more(page).locator('.dot')).toHaveCount(0);
