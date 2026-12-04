@@ -4,6 +4,7 @@ import { dateIn } from '../../dates.ts';
 import {
 	appendNote,
 	defaultRole,
+	DINNER_CHANGED,
 	DINNER_LABEL_MAX,
 	DINNER_NOTE_MAX,
 	DINNER_RESTAURANT_MAX,
@@ -34,8 +35,6 @@ import { getHousehold } from './households.ts';
 
 /** The recipe editor's limit for a dish name. */
 export const MAX_DISH_NAME = 80;
-
-const CHANGED = 'Someone changed this dinner since you opened it.';
 
 export type DinnerDish = {
 	dishId: number;
@@ -131,7 +130,7 @@ function shownDinner(householdId: number, date: string, shownId: number | null) 
 	const day = dinnersOn(householdId, date);
 	const dinner = day.find((candidate) => candidate.id === shownId);
 	if (dinner) return dinner;
-	if (day.length > 0) error(400, CHANGED);
+	if (day.length > 0) error(400, DINNER_CHANGED);
 	return null;
 }
 
@@ -343,7 +342,7 @@ export function addDinner(
 		if (day.length === 0) error(400, 'Plan this date before adding another dinner');
 		if (day.length >= MAX_DINNERS) error(400, `A day can have up to ${MAX_DINNERS} dinners`);
 		// The page asks for the first dinner's label only when it's the date's only one.
-		if ((day.length === 1) !== (labels.first !== null)) error(400, CHANGED);
+		if ((day.length === 1) !== (labels.first !== null)) error(400, DINNER_CHANGED);
 
 		const count = day.length + 1;
 		const first = day[0];
@@ -394,7 +393,7 @@ export function addEatingOut(
 			dinnerId = insertDinner(householdId, date, 'eat_out', now);
 		} else {
 			// The page asks for the new dinner's label on a date that has dinners, so it showed none.
-			if (labels.added === null) error(400, CHANGED);
+			if (labels.added === null) error(400, DINNER_CHANGED);
 			dinnerId = addDinner(householdId, date, { first: labels.first, added: labels.added }, now);
 		}
 		// Add a dinner starts a dinner as Cooking at home, and either way the note starts empty.
@@ -539,7 +538,7 @@ function newDinnerFor(
 	requireDate(date);
 	const day = dinnersOn(householdId, date);
 	// The page offers a new dinner only when none can have dishes, so someone changed one since.
-	if (day.some((dinner) => hasDishes(dinner.type))) error(400, CHANGED);
+	if (day.some((dinner) => hasDishes(dinner.type))) error(400, DINNER_CHANGED);
 	if (day.length === 0) return null;
 	if (day.length >= MAX_DINNERS) {
 		error(
@@ -548,7 +547,7 @@ function newDinnerFor(
 		);
 	}
 	// The page asks for the new dinner's label on a date that has dinners, so it showed none.
-	if (labels.added === null) error(400, CHANGED);
+	if (labels.added === null) error(400, DINNER_CHANGED);
 	return { id: addDinner(householdId, date, { first: labels.first, added: labels.added }, now) };
 }
 
