@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dateIn, formatDateLabel, isValidTimeZone, startOfDate } from './dates.ts';
+import {
+	canonicalTimeZone,
+	dateIn,
+	formatDateLabel,
+	isValidTimeZone,
+	startOfDate
+} from './dates.ts';
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -75,5 +81,65 @@ describe('isValidTimeZone', () => {
 	it('accepts IANA names and rejects others', () => {
 		expect(isValidTimeZone('America/Chicago')).toBe(true);
 		expect(isValidTimeZone('Mars/Olympus')).toBe(false);
+	});
+});
+
+// Households' time zones are saved by their canonical names (section 5, MEA-272).
+describe('canonicalTimeZone', () => {
+	it('keeps a canonical name, such as each one the time zone picker lists', () => {
+		expect(canonicalTimeZone('America/Chicago')).toBe('America/Chicago');
+		expect(canonicalTimeZone('UTC')).toBe('UTC');
+		for (const timeZone of Intl.supportedValuesOf('timeZone')) {
+			expect(canonicalTimeZone(timeZone)).toBe(timeZone);
+		}
+	});
+
+	it('gives one name whatever the case', () => {
+		expect(canonicalTimeZone('america/chicago')).toBe('America/Chicago');
+		expect(canonicalTimeZone('AMERICA/CHICAGO')).toBe('America/Chicago');
+		expect(canonicalTimeZone('utc')).toBe('UTC');
+	});
+
+	it('gives an alias the name of the zone it stands for, as the picker lists it', () => {
+		expect(canonicalTimeZone('US/Central')).toBe('America/Chicago');
+		expect(canonicalTimeZone('Etc/UTC')).toBe('UTC');
+		// Node keeps the older names of these zones, which IANA now calls Asia/Kolkata and
+		// Europe/Kyiv.
+		expect(canonicalTimeZone('Asia/Kolkata')).toBe('Asia/Calcutta');
+		expect(canonicalTimeZone('Europe/Kyiv')).toBe('Europe/Kiev');
+	});
+
+	it('refuses a name that is not a time zone', () => {
+		expect(() => canonicalTimeZone('Mars/Olympus')).toThrow(RangeError);
+	});
+
+	it('changes no date or start of a day, in daylight or standard time', () => {
+		// The days daylight time begins and ends in 2026, in each zone.
+		const zones = [
+			{ timeZone: 'US/Central', days: ['2026-03-08', '2026-11-01'] },
+			{ timeZone: 'europe/kyiv', days: ['2026-03-29', '2026-10-25'] },
+			{ timeZone: 'Australia/ACT', days: ['2026-10-04', '2026-04-05'] }
+		];
+		const hour = 60 * 60 * 1000;
+		for (const { timeZone, days } of zones) {
+			const canonical = canonicalTimeZone(timeZone);
+			for (const day of days) {
+				const start = startOfDate(day, canonical);
+				expect(startOfDate(day, timeZone)).toBe(start);
+				// Each hour from before the day starts to after it ends.
+				for (let ms = start - 2 * hour; ms <= start + 27 * hour; ms += hour) {
+					expect(dateIn(ms, timeZone)).toBe(dateIn(ms, canonical));
+				}
+			}
+		}
+	});
+
+	it('gives equivalent names one date formatter', () => {
+		// Honolulu is in no other test here, so its formatter isn't built yet. 2026-10-04 20:00 UTC
+		// is 10 a.m. that day in Honolulu (UTC-10).
+		const names = ['Pacific/Honolulu', 'pacific/honolulu', 'US/Hawaii'].map(canonicalTimeZone);
+		const built = vi.spyOn(Intl, 'DateTimeFormat');
+		for (const name of names) expect(dateIn(Date.UTC(2026, 9, 4, 20), name)).toBe('2026-10-04');
+		expect(built).toHaveBeenCalledOnce();
 	});
 });

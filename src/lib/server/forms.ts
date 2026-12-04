@@ -1,6 +1,6 @@
 import { fail, isHttpError, type ActionFailure } from '@sveltejs/kit';
 import { z } from 'zod';
-import { isValidTimeZone } from '../dates.ts';
+import { canonicalTimeZone, isValidTimeZone } from '../dates.ts';
 import { normalizeName } from '../text.ts';
 
 // Field schemas shared by the form actions. Messages are shown to people as-is.
@@ -72,7 +72,8 @@ export const householdSettings = z.object({
 		.int('Enter a whole number of servings')
 		.min(1, 'Enter at least 1 serving')
 		.max(50, 'Enter 50 servings or fewer'),
-	timeZone: z.string().refine(isValidTimeZone, 'Pick a time zone')
+	// Saved by its canonical name (section 5, MEA-272).
+	timeZone: z.string().refine(isValidTimeZone, 'Pick a time zone').transform(canonicalTimeZone)
 });
 
 export type FormFailure = { action: string; error: string };

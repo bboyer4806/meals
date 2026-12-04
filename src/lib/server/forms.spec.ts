@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { NORMALIZE_MAX_LENGTH } from '../text.ts';
-import { nameField, sentName } from './forms.ts';
+import { householdSettings, nameField, sentName } from './forms.ts';
 
 /** The first problem with the value, or undefined when there's none. */
 function problem(schema: z.ZodType, value: unknown): string | undefined {
@@ -47,5 +47,15 @@ describe('sentName', () => {
 	it('says what a missing field needs', () => {
 		const label = sentName(30, 'a label', { error: 'Enter a label for each dinner' });
 		expect(problem(label, undefined)).toBe('Enter a label for each dinner');
+	});
+});
+
+describe('householdSettings', () => {
+	it('takes a time zone by its canonical name (section 5, MEA-272)', () => {
+		const timeZone = householdSettings.shape.timeZone;
+		expect(timeZone.parse('America/Chicago')).toBe('America/Chicago');
+		expect(timeZone.parse('america/chicago')).toBe('America/Chicago');
+		expect(timeZone.parse('US/Central')).toBe('America/Chicago');
+		expect(problem(timeZone, 'Mars/Olympus')).toBe('Pick a time zone');
 	});
 });
