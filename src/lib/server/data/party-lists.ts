@@ -11,10 +11,12 @@ import { createItem, findItemByName, getItem, setDefaultStore } from './items.ts
 import {
 	getLine,
 	replacedByReceiving,
+	replacedWhenReceived,
 	shareFactor,
 	storeForNewLine,
 	storeForStatusChange,
 	TOLERANCE,
+	unreceiveLine,
 	type GroceryLine
 } from './needs.ts';
 
@@ -616,7 +618,8 @@ function receivePart(
 	now: number
 ): void {
 	const store = storeForStatusChange(householdId, line, line.storeId === null ? storeId : undefined);
-	// So undoing it on Groceries puts back the store and default store (MEA-115).
+	// So undoing it on Groceries, or unchecking it here, puts back the store and default store
+	// (MEA-115, MEA-275).
 	const replaced = replacedByReceiving(householdId, line);
 	const part = parts.reduce((sum, allocation) => sum + shareOf(allocation), 0);
 	if (part >= line.quantity - TOLERANCE) {
@@ -691,18 +694,15 @@ export function markBought(
 
 /**
  * Puts a party item's part of a received line back as it was before, Ordered if it had been
- * ordered and otherwise To Order: the whole line when that's all of it, or else a line split off for
- * its part, leaving the rest of the line received (6.15).
+ * ordered and otherwise To Order, with the store the line had (6.15, MEA-275): the whole line when
+ * that's all of it, as undoing it on Groceries does, default store included (unreceiveLine), or
+ * else a line split off for its part, leaving the rest of the line received. The rest was still
+ * bought from the line's store, so the item's default store stays (6.3).
  */
 function unreceivePart(householdId: number, line: GroceryLine, parts: Allocation[], now: number): void {
-	const status = line.orderedAt === null ? 'to_order' : 'ordered';
 	const part = parts.reduce((sum, allocation) => sum + shareOf(allocation), 0);
 	if (part >= line.quantity - TOLERANCE) {
-		db()
-			.update(groceryNeeds)
-			.set({ status, receivedAt: null, storeBeforeReceived: null, defaultStoreBeforeReceived: null })
-			.where(and(eq(groceryNeeds.id, line.id), eq(groceryNeeds.householdId, householdId)))
-			.run();
+		unreceiveLine(householdId, line);
 		return;
 	}
 	const back = db()
@@ -712,8 +712,8 @@ function unreceivePart(householdId: number, line: GroceryLine, parts: Allocation
 			itemId: line.itemId,
 			quantity: part,
 			unit: line.unit,
-			storeId: line.storeId,
-			status,
+			storeId: replacedWhenReceived(householdId, line.id).storeId,
+			status: line.orderedAt === null ? 'to_order' : 'ordered',
 			note: line.note,
 			createdAt: now,
 			orderedAt: line.orderedAt

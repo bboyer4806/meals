@@ -16,7 +16,7 @@ import {
 	recipe
 } from '../testing.ts';
 import { setDishArchived } from './dishes.ts';
-import { findItemByName, setItemArchived } from './items.ts';
+import { findItemByName, setDefaultStore, setItemArchived } from './items.ts';
 import {
 	addNeed,
 	deleteLine,
@@ -106,6 +106,10 @@ function lineOf(itemName: string, status: GroceryLine['status']): GroceryLine {
 	const line = itemLines(itemName).find((l) => l.status === status);
 	if (!line) throw new Error(`${itemName} has no ${status} line`);
 	return line;
+}
+
+function defaultStoreOf(itemId: number) {
+	return db().select().from(items).where(eq(items.id, itemId)).get()?.defaultStoreId;
 }
 
 function expectRefused(run: () => unknown, message: string) {
@@ -436,9 +440,7 @@ describe('checking off on a party list', () => {
 		expectRefused(() => markBought(householdId, birthday, candles.id, undefined, NOON), 'Pick a store first');
 		markBought(householdId, birthday, candles.id, walmart, NOON);
 		expect(lineOf('Candles', 'received').storeId).toBe(walmart);
-		const defaultStore = (itemId: number) =>
-			db().select().from(items).where(eq(items.id, itemId)).get()?.defaultStoreId;
-		expect(defaultStore(candles.itemId)).toBe(walmart);
+		expect(defaultStoreOf(candles.itemId)).toBe(walmart);
 
 		// A picked store doesn't move a line that has its own.
 		markBought(householdId, birthday, chips.id, walmart, NOON);
@@ -509,6 +511,94 @@ describe('unchecking on a party list', () => {
 		expect(thing(birthday, 'Cups')).toMatchObject({ bought: 0, onGroceries: 6, toAdd: 4 });
 		expectRefused(() => unmarkBought(householdId, birthday, cups.id, NOON), "Cups isn't bought yet");
 	});
+
+	it('puts back no store when one was picked for it, and the default store it replaced (MEA-275)', () => {
+		const birthday = newList('Birthday');
+		const balloons = addThing(birthday, 'Balloons', 10);
+		const candles = addThing(birthday, 'Candles', 12);
+		addToList(birthday, balloons, candles);
+		const lines = [lineOf('Balloons', 'to_order').id, lineOf('Candles', 'to_order').id];
+		// Candles were last bought at Walmart, though their line has no store.
+		setDefaultStore(householdId, candles.itemId, walmart);
+		// Where did you get it? Aldi, by mistake.
+		markBought(householdId, birthday, balloons.id, aldi, NOON);
+		markBought(householdId, birthday, candles.id, aldi, NOON);
+		expect(defaultStoreOf(candles.itemId)).toBe(aldi);
+
+		unmarkBought(householdId, birthday, balloons.id, NOON);
+		unmarkBought(householdId, birthday, candles.id, NOON);
+		expect([...itemLines('Balloons'), ...itemLines('Candles')]).toMatchObject([
+			{ id: lines[0], status: 'to_order', quantity: 10, storeId: null, receivedAt: null },
+			{ id: lines[1], status: 'to_order', quantity: 12, storeId: null, receivedAt: null }
+		]);
+		expect(defaultStoreOf(balloons.itemId)).toBeNull();
+		expect(defaultStoreOf(candles.itemId)).toBe(walmart);
+		// So checking them off asks where they were bought again.
+		expect(thing(birthday, 'Balloons')).toMatchObject({ done: false, needsStore: true });
+		expect(thing(birthday, 'Candles')).toMatchObject({ done: false, needsStore: true });
+	});
+
+	it('puts back what the latest check-off replaced, each time (MEA-275)', () => {
+		const birthday = newList('Birthday');
+		const candles = addThing(birthday, 'Candles', 12);
+		addToList(birthday, candles);
+		markBought(householdId, birthday, candles.id, aldi, NOON);
+		unmarkBought(householdId, birthday, candles.id, NOON);
+		expect(defaultStoreOf(candles.itemId)).toBeNull();
+
+		// Bought at Walmart since, then checked off here at Aldi again.
+		setDefaultStore(householdId, candles.itemId, walmart);
+		markBought(householdId, birthday, candles.id, aldi, NOON);
+		unmarkBought(householdId, birthday, candles.id, NOON);
+		expect(itemLines('Candles')).toMatchObject([{ status: 'to_order', storeId: null }]);
+		expect(defaultStoreOf(candles.itemId)).toBe(walmart);
+	});
+
+	it('leaves a default store that changed again after the check-off (MEA-275)', () => {
+		const birthday = newList('Birthday');
+		const candles = addThing(birthday, 'Candles', 12);
+		addToList(birthday, candles);
+		markBought(householdId, birthday, candles.id, aldi, NOON);
+		// More candles, ordered from Walmart since.
+		addRegular('Candles', 6, null);
+		markOrdered(householdId, lineOf('Candles', 'to_order').id, undefined, NOON);
+		expect(defaultStoreOf(candles.itemId)).toBe(walmart);
+
+		unmarkBought(householdId, birthday, candles.id, NOON);
+		expect(itemLines('Candles').map((line) => [line.status, line.quantity, line.storeId])).toEqual([
+			['to_order', 12, null],
+			['ordered', 6, walmart]
+		]);
+		expect(defaultStoreOf(candles.itemId)).toBe(walmart);
+	});
+
+	it('puts its part of a line received on Groceries back with the store the line had (MEA-275)', () => {
+		const birthday = newList('Birthday');
+		const picnic = newList('Picnic');
+		addNeed(
+			householdId,
+			{ itemName: 'Chips', quantity: 1, unit: 'bags', store: 'none', resolution: 'none' },
+			NOON
+		);
+		const chips = addThing(birthday, 'Chips', 3, 'bags');
+		addToList(birthday, chips);
+		addToList(picnic, addThing(picnic, 'Chips', 2, 'bags'));
+		const line = lineOf('Chips', 'to_order').id;
+		// Where did you get it? Aldi, for the whole line.
+		markReceived(householdId, line, aldi, NOON);
+
+		unmarkBought(householdId, birthday, chips.id, NOON);
+		expect(itemLines('Chips')).toMatchObject([
+			{ id: line, status: 'received', quantity: 3, storeId: aldi },
+			{ status: 'to_order', quantity: 3, storeId: null }
+		]);
+		expect(thing(birthday, 'Chips')).toMatchObject({ bought: 0, onGroceries: 3, needsStore: true });
+		expect(thing(picnic, 'Chips')).toMatchObject({ bought: 2, done: true });
+		// The rest of the line was still bought at Aldi (6.3), until it's undone on Groceries too.
+		expect(defaultStoreOf(chips.itemId)).toBe(aldi);
+		undoReceived(householdId, line, TZ, NOON);
+		expect(defaultStoreOf(chips.itemId)).toBeNull();
+	});
 });
 
 describe('undoing on Groceries', () => {
@@ -553,10 +643,8 @@ describe('undoing on Groceries', () => {
 			['to_order', 10, null]
 		]);
 		expect(itemLines('Candles')).toMatchObject([{ status: 'to_order', quantity: 12, storeId: null }]);
-		const defaultStore = (itemId: number) =>
-			db().select().from(items).where(eq(items.id, itemId)).get()?.defaultStoreId;
-		expect(defaultStore(balloons.itemId)).toBeNull();
-		expect(defaultStore(candles.itemId)).toBeNull();
+		expect(defaultStoreOf(balloons.itemId)).toBeNull();
+		expect(defaultStoreOf(candles.itemId)).toBeNull();
 	});
 });
 
