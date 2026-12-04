@@ -4,7 +4,7 @@
 
 <main class="page">
 	<h1>Privacy</h1>
-	<p class="muted">Last updated November 28, 2026</p>
+	<p class="muted">Last updated December 4, 2026</p>
 
 	<p>
 		Meals is a private, invite-only website where a household keeps a shared grocery list,
@@ -20,13 +20,14 @@
 
 	<h2>What Meals stores</h2>
 	<p>
-		Your name and email address, your household's name and settings, and what your household
-		enters: stores, items and their images, the grocery list and its history, recipes and their
-		photos, the dinner menu, dish and restaurant requests and who asked for them, and pantry checks, and the email addresses of people you invite until they join. One
-		cookie keeps you signed in, another remembers which groups of the grocery list you've
-		collapsed on that device, and two short-lived cookies are used while you sign in. If your
-		address hasn't been invited yet, one more cookie holds it, so the page can show it, until you
-		close your browser.
+		Your name, email address and Google account ID, your household's name and settings, and what
+		your household enters: stores, items and their images, the grocery list and its history,
+		party lists, recipes and their photos, recipe ratings and who gave them, the dinner menu, dish
+		and restaurant requests and who asked for them, and pantry checks, and the email addresses of
+		people you invite until they join. One cookie keeps you signed in, another remembers which
+		groups of the grocery list you've collapsed on that device, and two short-lived cookies are
+		used while you sign in. If your address hasn't been invited yet, one more cookie holds it, so
+		the page can show it, until you close your browser.
 	</p>
 
 	<h2>Who can see it</h2>
@@ -56,15 +57,21 @@
 
 	<h2>Where it's kept</h2>
 	<p>
-		On a server run by the site owner, with nightly backups, photos included, that are kept for
-		14 days.
+		On a server run by the site owner, with nightly backups, photos included. Meals keeps the
+		newest 14 nightly copies. Before an update that changes how it stores its data, it also
+		copies the database, without the photos, and keeps that copy until the site owner removes it.
 	</p>
 
 	<h2>Removing your information</h2>
 	<p>
-		Any member of your household can remove you, which deletes your account. To delete a whole
-		household, ask the person who invited your household.
+		Any member of your household can remove you, which deletes your account. Some of what you did
+		stays: your recipe ratings, shown as Former member instead of your name, and requests you made
+		that were completed, which still name you. Feedback you sent stays in the site owner's Jira,
+		with your name and email address. Backups made before you were removed still have your
+		information: each nightly copy until 14 newer ones are made, and each copy made before an
+		update until the site owner removes it.
 	</p>
+	<p>To delete a whole household, ask the person who invited your household.</p>
 
 	<p><a class="link-tap" href="/">Back to Meals</a></p>
 </main>
