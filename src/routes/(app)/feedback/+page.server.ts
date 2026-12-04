@@ -1,4 +1,4 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import { requireHousehold } from '#lib/server/auth/guards.ts';
 import { getHousehold } from '#lib/server/data/households.ts';
@@ -48,6 +48,13 @@ async function readScreenshot(
 	if ('problem' in checked) return checked;
 	const name = checked.type === 'image/png' ? 'screenshot.png' : 'screenshot.jpg';
 	return { screenshot: new File([value], name, { type: checked.type }) };
+}
+
+// The route has no page or help of its own (HelpRouteId), so opening it goes to the Grocery list
+// instead of an error (design 7, "Feedback"; MEA-161).
+export function load({ locals }) {
+	requireHousehold(locals);
+	redirect(303, '/groceries');
 }
 
 export const actions = {
