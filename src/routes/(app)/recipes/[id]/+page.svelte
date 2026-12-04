@@ -3,11 +3,11 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import ConfirmButton from '#lib/components/ConfirmButton.svelte';
+	import HouseholdRating from '#lib/components/HouseholdRating.svelte';
 	import IngredientList from '#lib/components/IngredientList.svelte';
 	import {
 		MAX_SERVINGS,
 		formatMinutes,
-		formatRating,
 		nutritionFacts,
 		servingsLabel,
 		sourceLink,
@@ -156,7 +156,7 @@ Beside them, the household's average (section 7, "Recipe"). -->
 			>
 		{/each}
 	</div>
-	{#if dish.rating}<span class="average">{formatRating(dish.rating)}</span>{/if}
+	{#if dish.rating}<span class="average"><HouseholdRating rating={dish.rating} /></span>{/if}
 	{#if form?.action === 'rate' && form.error}<p class="error" role="alert">{form.error}</p>{/if}
 </form>
 

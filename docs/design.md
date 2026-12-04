@@ -1388,7 +1388,7 @@ that tap still goes to the page. Help sits in the header to the left of More.
 | Items            | `/groceries/items`                   | "‹ Groceries", then the catalog: rename, notes, image, archive and restore. Shows each item's image, default store and when and where it was last bought. Saving, archiving or restoring an item keeps the page's address, and with it the list's search and whether it shows archived items (MEA-131). A link to one item, such as from Reports, opens its sheet (see Reports below). |
 | Party lists      | `/groceries/parties`                 | "‹ Groceries", then New list and the household's party lists, each with how many of its things are bought (6.15). |
 | Party list       | `/groceries/parties/[id]`            | "‹ Party lists", the name with Edit, an add form, Add all to Groceries, and the things with their circles, amounts, what's bought and on Groceries, and Add to Groceries (6.15). Tapping a thing opens a sheet with its quantity, Save and Remove. When a thing's circle or Add to Groceries finds that someone else removed it, the list doesn't reload, so the row stays where it was, with its buttons dimmed, and says "This item has been removed by a user" until the list next reloads, as the Grocery list does (MEA-136, MEA-280). Its sheets say the same, and the list reloads behind them. |
-| Recipes          | `/recipes`                           | Search by name, filter by tags, sort by name or rating, or group by when each was last on the Menu (see below), photo thumbnails, total time, the "No recipe" label, the household's rating ("★ 4.5 (2)") in the upper right of rated recipes, a "Tried" badge in the bottom right of tried recipes, Import and New recipe. |
+| Recipes          | `/recipes`                           | Search by name, filter by tags, sort by name or rating, or group by when each was last on the Menu (see below), photo thumbnails, total time, the "No recipe" label, the household's rating ("★ 4.5 (2)", which screen readers hear as "Rated 4.5 by 2 people", MEA-175) in the upper right of rated recipes, a "Tried" badge in the bottom right of tried recipes, Import and New recipe. |
 | Import recipes   | `/recipes/import`                    | See below.                                                                                                                           |
 | Recipe           | `/recipes/[id]`                      | See below.                                                                                                                           |
 | Edit recipe      | `/recipes/new`, `/recipes/[id]/edit` | See below.                                                                                                                           |
@@ -1677,7 +1677,8 @@ rating instead of clearing it (MEA-86). Once saved, Tried it or the star tapped 
 someone with a keyboard or a screen reader goes on from there, not from the top of the page
 (MEA-167). Beside the stars is the household's average, rounded
 to the nearest half star, with the number of ratings, such as "★ 4.5 (2)". A removed member's
-ratings stay in it.
+ratings stay in it. Screen readers hear it in words instead, such as "Rated 4.5 by 2 people" or
+"Rated 4 by 1 person", here and on Recipes (MEA-175).
 Under the stars, each rating is listed with the name of the person who gave it (6.1) and their stars,
 such as "Sam ★★★★☆", yours included (MEA-32): members by name ignoring case, then a removed
 member's ratings, each as "Former member" with its stars and nothing that says who they were.

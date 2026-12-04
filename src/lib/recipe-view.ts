@@ -109,6 +109,15 @@ export function formatRating(rating: { average: number; count: number }): string
 	return `★ ${roundToHalfStar(rating.average)} (${rating.count})`;
 }
 
+/**
+ * The household's rating in words, for screen readers: "Rated 4.5 by 2 people", "Rated 4 by 1
+ * person" (section 7, MEA-175).
+ */
+export function ratingLabel(rating: { average: number; count: number }): string {
+	const people = rating.count === 1 ? '1 person' : `${rating.count} people`;
+	return `Rated ${roundToHalfStar(rating.average)} by ${people}`;
+}
+
 /** 1 to 5 stars in words, for screen readers: "1 star", "4 stars". */
 export function starsLabel(stars: number): string {
 	return stars === 1 ? '1 star' : `${stars} stars`;
