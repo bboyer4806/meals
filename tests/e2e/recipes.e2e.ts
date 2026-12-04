@@ -232,7 +232,7 @@ test('creates a recipe with every field on a phone, with a photo', async ({ page
 			].join('\n')
 		);
 	await page.getByLabel('Notes').fill('Keeps for a week.\nFreezes well.');
-	await page.getByLabel('Source').fill('https://example.com/pound-cake');
+	await page.getByLabel('Source').fill('https://example.com/pound-cake (we halve the sugar)');
 	await page.getByLabel('Calories').fill('420');
 	await page.getByLabel('Protein (g)').fill('5');
 	await page.getByLabel('Carbs (g)').fill('52.5');
@@ -283,10 +283,14 @@ test('creates a recipe with every field on a phone, with a photo', async ({ page
 	expect(await section(page, 'Notes').locator('p').innerText()).toBe(
 		'Keeps for a week.\nFreezes well.'
 	);
-	const source = page.getByRole('link', { name: 'https://example.com/pound-cake' });
+	// Only the address is the link, with the words after it as text (MEA-158).
+	const source = page.getByRole('link', { name: 'https://example.com/pound-cake', exact: true });
 	await expect(source).toHaveAttribute('href', 'https://example.com/pound-cake');
 	await expect(source).toHaveAttribute('target', '_blank');
 	await expect(source).toHaveAttribute('rel', 'noopener noreferrer');
+	await expect(page.locator('.source')).toHaveText(
+		'Source: https://example.com/pound-cake (we halve the sugar)'
+	);
 	await expect(section(page, 'Nutrition per serving').locator('dl > div')).toHaveText([
 		/Calories\s*420/,
 		/Protein\s*5 g/,
@@ -574,6 +578,64 @@ test('shows every problem beside its field at once, and focuses the first (MEA-2
 	await expect(page).toHaveURL(/\/recipes\/\d+$/);
 	await expect(page.getByRole('heading', { name: 'Garlic bread', level: 1 })).toBeVisible();
 	await expect(ingredients(page)).toHaveText(['2 cloves Garlic, 2 to 3, minced']);
+});
+
+test('says which row Remove took out, keeping focus on the Remove in its place (MEA-155)', async ({
+	page,
+	person: _
+}) => {
+	const remove = (row: string) => page.getByRole('button', { name: `Remove ${row}`, exact: true });
+	const item = (row: number) => ingredientRow(page, row).getByRole('combobox', { name: 'Item' });
+	await open(page, '/recipes/new');
+	await fillIngredient(ingredientRow(page, 1), { amount: '1', unit: 'lb', item: 'Ground beef' });
+	await page.getByRole('button', { name: 'Add ingredient' }).click();
+	await fillIngredient(ingredientRow(page, 2), { item: 'Onion', prepNote: 'diced' });
+	// A section, which brings a blank row, and a second blank row.
+	await page.getByRole('button', { name: 'Add section' }).click();
+	await sectionRow(page, 1).getByLabel('Heading').fill('For the sauce');
+	await page.getByRole('button', { name: 'Add ingredient' }).click();
+
+	// The status is there before anything is removed, so a screen reader announces what it says.
+	// Each time, its words are put in as new text, which a screen reader announces even when they
+	// are the words it had.
+	const status = page.getByRole('status');
+	await expect(status).toHaveText('');
+	const said = await status.evaluateHandle((element) => {
+		const texts: string[] = [];
+		new MutationObserver((records) => {
+			for (const record of records) {
+				for (const node of record.addedNodes) texts.push(node.textContent ?? '');
+			}
+		}).observe(element, { childList: true, subtree: true });
+		return texts;
+	});
+
+	// The next row's Remove takes the removed row's number, and the focus.
+	await remove('ingredient 1').click();
+	await expect(status).toHaveText('Removed ingredient 1, Ground beef');
+	await expect(remove('ingredient 1')).toBeFocused();
+	await expect(item(1)).toHaveValue('Onion');
+	await remove('section 1').click();
+	await expect(status).toHaveText('Removed section 1, For the sauce');
+	await expect(remove('ingredient 2')).toBeFocused();
+
+	// Pressed again and again, Remove says each row it takes, blank ones by their number. The last
+	// row's gives focus to the row before, and with no rows left, to Add ingredient.
+	await page.keyboard.press('Enter');
+	await expect(status).toHaveText('Removed ingredient 2');
+	await expect(remove('ingredient 2')).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(remove('ingredient 1')).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(status).toHaveText('Removed ingredient 1, Onion');
+	await expect(page.getByRole('button', { name: 'Add ingredient' })).toBeFocused();
+	await expect.poll(() => said.jsonValue()).toEqual([
+		'Removed ingredient 1, Ground beef',
+		'Removed section 1, For the sauce',
+		'Removed ingredient 2',
+		'Removed ingredient 2',
+		'Removed ingredient 1, Onion'
+	]);
 });
 
 test('asks before leaving the editor with changes, and leaves it behind once saved', async ({

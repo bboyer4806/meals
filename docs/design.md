@@ -493,7 +493,7 @@ for a standard image, which happens once; empty until then; 6.14), `archived_at`
 (optional free text such as "bags"; Q16), `store_id` (required unless the status is To
 Order), `status` (`to_order`, `ordered` or `received`; Q14), `note`, `created_at`,
 `ordered_at`, `received_at`, and what receiving the line replaced, which undoing puts back
-(6.2, MEA-115): `store_before_received` (the store it had, empty when it had none) and
+(6.2, 6.15, MEA-115): `store_before_received` (the store it had, empty when it had none) and
 `default_store_before_received` (when it was To Order, the item's default store, empty when it
 had none). Both are empty on lines not received.
 
@@ -704,14 +704,17 @@ changed: "Marked 7 Walmart items as ordered."
 
 When a line leaves To Order (to Ordered or Received), its store becomes the item's
 default store (Q17). Undoing a check-off (6.2) puts back the default store the item had before
-it, or none, if the default is still that line's store (MEA-115). When an item is added to the
-list, its default store is filled in, unless that store is archived (Q18).
+it, or none, if the default is still that line's store (MEA-115), and so does unchecking a thing on
+a party list when its whole line goes back (6.15, MEA-275). When an item is added to the list, its
+default store is filled in, unless that store is archived (Q18).
 
 ### 6.4 Adding to the list
 
 - Typing an item name suggests existing, non-archived items: names that start with the
   typed text first, then names that contain it, most often added first within each. A
-  name with no match offers "Add new item".
+  name with no match offers "Add new item". Here and wherever items or dishes are suggested,
+  each suggestion has room around it and a line between it and the next, so it's clear where
+  a long name that wraps ends (MEA-139).
 - Quantity starts at 1. The unit is pre-filled with the one used last time for that item.
 - If the item already has a To Order line, a warning shows it ("Milk is already on the
   list: 2 gal at Walmart") and offers to change that line's quantity and unit. When the unit
@@ -833,6 +836,12 @@ The rest of this section describes it as built.
   needs one: up to 30 characters, unique within the date ignoring case. Adding the second
   dinner asks for both labels. When clearing leaves one dinner, its label is removed. A new
   dinner starts as Cooking at home with the usual servings, an empty note and no dishes.
+- Add a dinner asks for the labels the date needs when it opens, and a reload while it's open
+  doesn't change what it asks. When Add dinner is refused, the sheet asks again from the date's
+  dinners as they are now, keeping what was typed (MEA-146). So when someone else added or
+  cleared a dinner meanwhile, and the sheet asked for a label too many or too few, nothing is
+  added, it says "This day's dinners changed. Check the labels and try again.", and the next try
+  can go through.
 - Servings start at the household's usual number (Q28).
 - A date with no dinner shows Cooking at home, with the usual servings and an empty note,
   without saving it. The date stays not planned until a dish, a copy, a type or Save plans it.
@@ -976,6 +985,12 @@ when someone else checked it off first, the row says "This line was already rece
   one dinner, with the new dinner's label). Nothing changes, the request stays active, and the
   page says why, when a label isn't right, someone changed the date's dinners meanwhile, or
   someone completed or removed the request (6.11).
+- When Add's sheet, asking which dinner or for labels, is refused, it asks again from the date's
+  dinners as they are now, keeping the labels typed, as Add a dinner does (6.9, MEA-146). When
+  someone changed the date's dinners meanwhile, it says "This day's dinners changed. Check the
+  labels and try again." When Add would now ask nothing, as for a dish once just one of the
+  date's dinners can have it, or on a date that now has 5 dinners, the sheet closes, its message
+  shows under Requests, and Add then does what it does without asking.
 - **Edit** (MEA-251), on each active request on the Menu and on a date's page, opens a sheet
   titled "Edit request" with the request's name and note as they are now: Dish, with suggestions
   as when asking for one, or Restaurant, then Note, with the same limits, and **Save** and
@@ -1130,10 +1145,13 @@ shows on both.
   store becomes the item's usual store when the line was To Order (6.3). Whatever else it needs
   counts as bought on the list alone.
 - Tapping a bought thing's circle unchecks it. What Groceries received for it goes back as it was,
-  Ordered if it had been ordered and otherwise To Order: its line when the line was all the
-  thing's, and otherwise a line split off for its part, leaving the rest of the line received.
-  What was bought on the list alone no longer counts. A thing bought on an earlier day can be
-  unchecked too, and Grocery History then shows its received line without the thing's part.
+  Ordered if it had been ordered and otherwise To Order, with the store its line had, so a store
+  picked under "Where did you get it?" comes off again (MEA-275): its line when the line was all
+  the thing's, putting back the item's usual store too, as undoing it on Groceries does (6.2, 6.3),
+  and otherwise a line split off for its part, leaving the rest of the line received and the usual
+  store as it is, since the rest was still bought there. What was bought on the list alone no
+  longer counts. A thing bought on an earlier day can be unchecked too, and Grocery History then
+  shows its received line without the thing's part.
 - Changing a thing's quantity changes what's on Groceries for it by as much, but never to more
   than it still needs. A rise goes on a To Order line as Add to Groceries does, and a fall takes
   the newest parts off first, deleting a line left with nothing. A thing with nothing on Groceries
@@ -1401,7 +1419,8 @@ sender and the message, so it needs no storage. Sending the same message again s
 and the server attaches the screenshot to that ticket instead of creating another, or finishes
 without Jira if the screenshot was removed. A token that was changed or made for another person
 or message is refused, and nothing is sent. A changed message is sent as new feedback. Feedback
-and screenshots aren't stored in the app.
+and screenshots aren't stored in the app. The sheet sends its form to `/feedback`, which has no
+page or help of its own, so opening that address goes to the Grocery list (MEA-161).
 
 **Help.** Every screen after household setup, from Grocery list to Admin, has a Help button in
 the header to the left of More, which printing hides with the rest of the header. It opens a
@@ -1617,8 +1636,10 @@ the household's average. Rating doesn't change Tried it, and works the same on a
 Under the stars and the list, **Request** asks for the dish on the Menu's Requests (6.12), on any recipe that isn't
 archived, "No recipe" ones included. It saves as soon as it's tapped, and the page stays at the
 servings shown. A recipe with any active request says "Requested" in its place. Ingredients grouped by section and scaled (section
-6.6), numbered steps with warnings when scaled (6.7), notes, source (a link when it's a
-URL), and nutrition per serving. Actions: Cook, Print, Edit, Archive ("Check pantry" is
+6.6), numbered steps with warnings when scaled (6.7), notes, source, and nutrition per serving.
+A source that starts with a web address, http:// or https://, links only the address, which ends
+at the first space, and shows any words after it as text, such as "(we halve the sugar)"
+(MEA-158). Any other source, such as a book, is text. Actions: Cook, Print, Edit, Archive ("Check pantry" is
 hidden for now; 6.8). Print uses a print layout of this page at the current servings,
 without buttons, Tried it, ratings, "Requested" or navigation (including "‹ Recipes").
 
@@ -1627,7 +1648,10 @@ without buttons, Tried it, ratings, "Requested" or navigation (including "‹ Re
 tags (with suggestions), ingredients, steps (one per line in a single text box), notes,
 source, and nutrition. Each ingredient row has an amount, a unit (pick a known unit or
 type your own), an item (with suggestions, or a new one) and a prep note. Rows move with
-up and down buttons, and "Add section" inserts a heading.
+up and down buttons, and "Add section" inserts a heading. Remove takes a row out and gives focus
+to the next row's Remove, or the previous row's for the last row: a button rather than a field,
+so a phone's keyboard stays closed. Screen readers also hear which row went, such as "Removed
+ingredient 2, Ground beef", since the next row's Remove takes its number (MEA-155).
 Save opens the saved recipe. Cancel returns to the recipe at the servings it was shown at,
 which Edit passes on, or to Recipes from a new recipe. Neither adds a Back step (MEA-156):
 when the page before the editor is the one they go to, they go back to it as it was left, such

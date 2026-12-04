@@ -21,6 +21,21 @@ async function comeBack(page: Page) {
 	await reloaded;
 }
 
+/** How far the page scrolls sideways, which on a phone means it doesn't fit the screen. */
+function sideways(page: Page) {
+	return page.evaluate(
+		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+	);
+}
+
+/**
+ * An email address longer than a small phone is wide, unique to the test, in one word that can't
+ * wrap at a space or a hyphen.
+ */
+function longEmail(name: string) {
+	return `${name}${'m'.repeat(30)}${test.info().workerIndex}x${Date.now()}@example.com`;
+}
+
 test('sends signed-out people to the sign-in page', async ({ page }) => {
 	await page.goto('/groceries');
 	await expect(page).toHaveURL(/\/login$/);
@@ -359,6 +374,26 @@ test('names members by first name, or whole name while another has it (6.1)', as
 	]);
 });
 
+test('wraps long email addresses on Household to fit a small phone (MEA-140)', async ({
+	page,
+	db,
+	person
+}) => {
+	const member = longEmail('member');
+	db.prepare(
+		'insert into users (household_id, google_sub, email, name, created_at) values (?, ?, ?, ?, 0)'
+	).run(person.householdId, `sub-${member}`, member, 'Robin Lee');
+	const invited = longEmail('invited');
+	addInvite(db, invited, person.householdId);
+	await page.setViewportSize({ width: 320, height: 640 });
+	await open(page, '/household');
+
+	// Beside Remove and Cancel, they show whole, and the page doesn't scroll sideways.
+	await expect(page.getByText(member, { exact: true })).toBeVisible();
+	await expect(page.getByText(invited, { exact: true })).toBeVisible();
+	expect(await sideways(page)).toBe(0);
+});
+
 test('keeps the admin page from everyone but the admin', async ({ page, person: _ }) => {
 	const response = await page.goto('/admin');
 	expect(response?.status()).toBe(404);
@@ -399,6 +434,31 @@ test("lists each household's invites waiting on Admin (MEA-112)", async ({
 
 	const listed = page.getByRole('listitem').filter({ hasText: household.email });
 	await expect(listed).toContainText('Invited: pat@example.com, sam@example.com');
+});
+
+test('wraps long email addresses on Admin to fit a small phone (MEA-140)', async ({
+	page,
+	db,
+	context,
+	baseURL
+}) => {
+	await signInAs(db, context, baseURL, adminId(db));
+	const household = addPerson(db);
+	const member = longEmail('member');
+	db.prepare('update users set email = ? where id = ?').run(member, household.userId);
+	const invited = longEmail('invited');
+	addInvite(db, invited, household.householdId);
+	const starting = longEmail('starting');
+	addInvite(db, starting, null);
+	await page.setViewportSize({ width: 320, height: 640 });
+	await open(page, '/admin');
+
+	// Beside Cancel, and in the household's entry, they show whole, and the page doesn't scroll
+	// sideways.
+	await expect(page.getByText(starting, { exact: true })).toBeVisible();
+	const listed = page.getByRole('listitem').filter({ hasText: member });
+	await expect(listed).toContainText(`Invited: ${invited}`);
+	expect(await sideways(page)).toBe(0);
 });
 
 test('keeps the Admin page for an invite that is already gone (6.1)', async ({

@@ -562,11 +562,47 @@ export function markGotFewer(
 	});
 }
 
+/** What receiving a received line replaced, kept on it by replacedByReceiving (MEA-115). */
+export function replacedWhenReceived(householdId: number, needId: number) {
+	const replaced = db()
+		.select({
+			storeId: groceryNeeds.storeBeforeReceived,
+			defaultStoreId: groceryNeeds.defaultStoreBeforeReceived
+		})
+		.from(groceryNeeds)
+		.where(and(eq(groceryNeeds.id, needId), eq(groceryNeeds.householdId, householdId)))
+		.get();
+	if (!replaced) error(404, 'Not found');
+	return replaced;
+}
+
 /**
- * Undoes a mis-tap: a line received today goes back to Ordered or To Order with the store it had
- * (addition 2.2.3). When receiving it made its store the item's default store, the default goes
- * back to what it was, if it's still that store (6.3, MEA-115).
+ * Puts a received line back to Ordered or To Order with the store it had (addition 2.2.3). When
+ * receiving it made its store the item's default store, the default goes back to what it was, if
+ * it's still that store (6.3, MEA-115). Undoing on Groceries and unchecking on a party list both
+ * do it (6.15, MEA-275).
  */
+export function unreceiveLine(householdId: number, line: GroceryLine): void {
+	const replaced = replacedWhenReceived(householdId, line.id);
+	db()
+		.update(groceryNeeds)
+		.set({
+			status: line.orderedAt === null ? 'to_order' : 'ordered',
+			storeId: replaced.storeId,
+			receivedAt: null,
+			storeBeforeReceived: null,
+			defaultStoreBeforeReceived: null
+		})
+		.where(and(eq(groceryNeeds.id, line.id), eq(groceryNeeds.householdId, householdId)))
+		.run();
+	// Only receiving a line that was To Order changed the default store (6.3).
+	const defaultStoreId = getItem(householdId, line.itemId).defaultStoreId;
+	if (line.orderedAt === null && defaultStoreId === line.storeId) {
+		setDefaultStore(householdId, line.itemId, replaced.defaultStoreId);
+	}
+}
+
+/** Undoes a mis-tap: a line received today goes back as it was (unreceiveLine; addition 2.2.3). */
 export function undoReceived(
 	householdId: number,
 	needId: number,
@@ -578,31 +614,7 @@ export function undoReceived(
 		if (line.status !== 'received' || !receivedToday(line, timeZone, now)) {
 			error(400, 'Only lines received today can be undone');
 		}
-		const replaced = db()
-			.select({
-				storeId: groceryNeeds.storeBeforeReceived,
-				defaultStoreId: groceryNeeds.defaultStoreBeforeReceived
-			})
-			.from(groceryNeeds)
-			.where(eq(groceryNeeds.id, needId))
-			.get();
-		if (!replaced) error(404, 'Not found');
-		db()
-			.update(groceryNeeds)
-			.set({
-				status: line.orderedAt === null ? 'to_order' : 'ordered',
-				storeId: replaced.storeId,
-				receivedAt: null,
-				storeBeforeReceived: null,
-				defaultStoreBeforeReceived: null
-			})
-			.where(and(eq(groceryNeeds.id, needId), eq(groceryNeeds.householdId, householdId)))
-			.run();
-		// Only receiving a line that was To Order changed the default store (6.3).
-		const defaultStoreId = getItem(householdId, line.itemId).defaultStoreId;
-		if (line.orderedAt === null && defaultStoreId === line.storeId) {
-			setDefaultStore(householdId, line.itemId, replaced.defaultStoreId);
-		}
+		unreceiveLine(householdId, line);
 	});
 }
 

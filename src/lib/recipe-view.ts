@@ -42,9 +42,16 @@ export function parseRecipeId(param: string): number | null {
 	return id > 0 && Number.isSafeInteger(id) ? id : null;
 }
 
-/** The source as a link when it's a web address. Anything else, such as a book, is plain text. */
-export function sourceLink(source: string): string | null {
-	return /^https?:\/\//i.test(source) ? source : null;
+/**
+ * A source that starts with a web address, split into the address to link and the rest, which
+ * the Recipe page shows after the link as text (section 7, MEA-158). The address ends at the
+ * first space or other whitespace, which an address can't hold, so words typed after it, such as
+ * "(we halve the sugar)", stay out of the link. The rest starts with that space, so the two
+ * together are the source. Null for any other source, such as a book, which is plain text.
+ */
+export function sourceLink(source: string): { href: string; rest: string } | null {
+	const href = /^https?:\/\/\S*/i.exec(source)?.[0];
+	return href === undefined ? null : { href, rest: source.slice(href.length) };
 }
 
 /** An ingredient as the recipe pages show it. The data layer's DishIngredient is one. */

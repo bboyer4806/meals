@@ -75,6 +75,21 @@ describe('formatDateLabel', () => {
 			'Sunday, Oct 12, 2025'
 		);
 	});
+
+	it('reuses the formatter for each kind of label', () => {
+		const today = '2026-10-10';
+		const labels = (date: string) => [
+			formatDateLabel(date, { today }),
+			formatDateLabel(date, { today, weekday: 'long' })
+		];
+		// The first label of each kind builds its formatter, unless another test here already has.
+		labels('2026-10-03');
+		labels('2025-10-03');
+		const built = vi.spyOn(Intl, 'DateTimeFormat');
+		expect(labels('2026-10-04')).toEqual(['Sun, Oct 4', 'Sunday, Oct 4']);
+		expect(labels('2025-10-04')).toEqual(['Sat, Oct 4, 2025', 'Saturday, Oct 4, 2025']);
+		expect(built).not.toHaveBeenCalled();
+	});
 });
 
 describe('isValidTimeZone', () => {

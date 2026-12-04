@@ -2,7 +2,14 @@
 	import { tick } from 'svelte';
 	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
-	import { DINNER_LABEL_MAX, DINNER_TYPE_LABELS, MAX_DINNERS, hasDishes } from '../menu.ts';
+	import {
+		DAY_CHANGED,
+		DINNER_CHANGED,
+		DINNER_LABEL_MAX,
+		DINNER_TYPE_LABELS,
+		MAX_DINNERS,
+		hasDishes
+	} from '../menu.ts';
 	import type { Dinner } from '../server/data/dinners.ts';
 	import type { DishRequest } from '../server/data/requests.ts';
 	import EditRequest from './EditRequest.svelte';
@@ -82,7 +89,7 @@
 	let editor = $state<ReturnType<typeof EditRequest>>();
 
 	// What the sheet asks about, as the page showed the date when it opened, so a reload meanwhile
-	// doesn't change the question.
+	// doesn't change the question. A refusal asks again from the date as it is now (MEA-146).
 	let asked = $state<{
 		request: DishRequest;
 		choices: { id: number; label: string | null }[];
@@ -93,8 +100,9 @@
 	let first = $state('');
 	let label = $state('');
 
-	function ask(request: DishRequest) {
-		asked = {
+	/** What the sheet asks about the request, from the date's dinners as the page shows them. */
+	function question(request: DishRequest) {
+		return {
 			request,
 			// A restaurant never goes on a dinner the date has.
 			choices:
@@ -103,10 +111,30 @@
 					: [],
 			count: dinners.length
 		};
+	}
+
+	function ask(request: DishRequest) {
+		asked = question(request);
 		first = '';
 		label = '';
 		sheetProblem = '';
 		open = true;
+	}
+
+	/**
+	 * Once the dinners have reloaded after the sheet's Add was refused, asks again from them,
+	 * keeping what was typed, so the next try can go through (MEA-146). When Add asks nothing now,
+	 * such as for a dish once one of the date's dinners can have it, the sheet closes and the
+	 * message shows with the requests, as for an Add that doesn't ask.
+	 */
+	function askAgain(request: DishRequest) {
+		if (asks(request)) {
+			asked = question(request);
+			return;
+		}
+		problem = sheetProblem;
+		sheetProblem = '';
+		open = false;
 	}
 
 	function failureIn(result: ActionResult): string | null {
@@ -138,10 +166,11 @@
 				try {
 					const message = failureIn(result);
 					if (message !== null) {
-						if (fromSheet) sheetProblem = message;
+						if (fromSheet) sheetProblem = message === DINNER_CHANGED ? DAY_CHANGED : message;
 						else problem = message;
 						// Shows the date's dinners and the requests as they are now.
 						await refreshAll();
+						if (fromSheet) askAgain(request);
 						return;
 					}
 					if (result.type !== 'success') {

@@ -163,6 +163,18 @@ test('asks where it was bought when its grocery line has no store', async ({
 
 	await open(page, '/groceries');
 	await expect(group(page, 'Aldi').getByRole('heading', { name: 'Received today' })).toBeVisible();
+
+	// Unchecking takes off the store picked for it, so checking it off asks again (MEA-275).
+	await open(page, `/groceries/parties/${listId}`);
+	await page.getByRole('button', { name: 'Undo bought: Candles' }).click();
+	await expect(row(page, 'Candles')).toContainText('On Groceries');
+	await open(page, `/groceries/parties/${listId}`);
+	await page.getByRole('button', { name: 'Mark bought: Candles' }).click();
+	await expect(dialog).toContainText('Candles is on Groceries without a store.');
+
+	await open(page, '/groceries');
+	await expect(group(page, 'Aldi')).toHaveCount(0);
+	await expect(group(page, 'No store').getByRole('button', { name: 'Mark received: Candles' })).toBeVisible();
 });
 
 test('a short order on Groceries goes to the party first', async ({ page, db, person }) => {

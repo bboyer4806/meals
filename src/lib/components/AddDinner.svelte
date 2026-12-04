@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
-	import { DINNER_LABEL_MAX } from '../menu.ts';
+	import { DAY_CHANGED, DINNER_CHANGED, DINNER_LABEL_MAX } from '../menu.ts';
 	import Sheet from './Sheet.svelte';
 
 	// Add a dinner (design 6.9, 7): another dinner on a planned date, such as one for the kids and
@@ -26,7 +26,8 @@
 	let problem = $state('');
 	let first = $state('');
 	let label = $state('');
-	// The count the sheet opened with, so a reload meanwhile doesn't change what it asks.
+	// The count the sheet opened with, so a reload meanwhile doesn't change what it asks. A refusal
+	// sets it again from the date as it is now (MEA-146).
 	let asked = $state(1);
 
 	function show() {
@@ -44,11 +45,14 @@
 		return async ({ result, update }) => {
 			try {
 				if (result.type === 'failure') {
-					problem =
+					const error =
 						(result.data as { error?: string } | undefined)?.error ??
 						'Something went wrong. Please try again.';
-					// Shows the date's dinners as they are now, such as one someone else added.
+					problem = error === DINNER_CHANGED ? DAY_CHANGED : error;
+					// Shows the date's dinners as they are now, such as one someone else added, and asks
+					// for the labels they need, so the next try can go through (MEA-146).
 					await refreshAll();
+					asked = count;
 					return;
 				}
 				if (result.type === 'success') open = false;
