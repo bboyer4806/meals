@@ -1757,17 +1757,19 @@ test('shows item suggestions above the tab bar', async ({ page, db, person }) =>
 	addItem(db, person.householdId, 'Sugar');
 	await open(page, '/recipes/new');
 	const item = ingredientRow(page, 1).getByRole('combobox', { name: 'Item' });
-	// Scrolled so the field ends 20px above the tab bar. Its first suggestion starts 9px below the
-	// field (a gap, then the list's border and padding), so it crosses the tab bar's top edge.
+	await item.fill('S');
+	const option = page.getByRole('option', { name: 'Sugar' });
+	await expect(option).toBeVisible();
+	// Then scrolled so the field ends 20px above the tab bar. Typing scrolls the field clear of the
+	// feedback button and the tab bar (MEA-168), so the page is scrolled once it has. The first
+	// suggestion starts 9px below the field (a gap, then the list's border and padding), so it
+	// crosses the tab bar's top edge.
 	const tabBarTop = await page
 		.getByRole('navigation', { name: 'Main' })
 		.evaluate((bar) => bar.getBoundingClientRect().top);
 	await item.evaluate((field, top) => {
 		window.scrollBy(0, field.getBoundingClientRect().bottom - (top - 20));
 	}, tabBarTop);
-	await item.fill('S');
-	const option = page.getByRole('option', { name: 'Sugar' });
-	await expect(option).toBeVisible();
 	const box = (await option.boundingBox())!;
 	expect(box.y).toBeLessThan(tabBarTop);
 	expect(box.y + box.height).toBeGreaterThan(tabBarTop);

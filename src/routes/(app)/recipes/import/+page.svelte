@@ -234,7 +234,9 @@
 
 	.problems p {
 		margin: 0;
-		scroll-margin-top: 6rem;
+		/* Focused and scrolled to, the top of its card shows too, under the sticky header
+		   (MEA-168). */
+		scroll-margin-top: 1.75rem;
 	}
 
 	.problems ul {

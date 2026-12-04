@@ -1977,6 +1977,12 @@ Warmer and food-themed (Q39), following the phone's light or dark setting:
   fit scrolling. When getting shorter would hide the field being typed in, the sheet scrolls
   just far enough to show it. A sheet centered on a wider screen is centered in that part.
   Buttons in a sheet can be tapped with the keyboard open, and what's typed stays (MEA-277).
+- Focus: a control that takes focus, such as with Tab or Shift+Tab, and anything a page
+  scrolls to, stops clear of the header, the tab bar and the feedback button, with its focus
+  ring showing, so none of them covers it (WCAG 2.4.11; MEA-168). Something a page scrolls to
+  the middle of the screen, such as a saved dinner's line on the Menu, goes to the middle of
+  the part between them. The header stays on screen, so tapping, clicking or tabbing to
+  something in it leaves the page where it is.
 
 Colors and fonts are defined once as variables, so changes after you see the first
 deploy are quick.

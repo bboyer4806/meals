@@ -114,6 +114,14 @@
 		padding-top: env(safe-area-inset-top);
 	}
 
+	/* The header stays on screen, so focusing what's in it, as a tap or a click does, doesn't
+	   scroll the page. Moved down by the room html keeps clear under the header, each control
+	   counts as below that room rather than hidden in it (design 8; MEA-168). Not the Help
+	   sheet's controls, which scroll within the sheet. */
+	header :global(:not(dialog, dialog *)) {
+		scroll-margin: calc(-1 * var(--below-header)) 0 var(--below-header);
+	}
+
 	.bar {
 		max-width: 40rem;
 		margin: 0 auto;
@@ -121,7 +129,7 @@
 		display: flex;
 		align-items: center;
 		gap: 0.75rem;
-		min-height: 56px;
+		min-height: var(--header-height);
 	}
 
 	.brand {
