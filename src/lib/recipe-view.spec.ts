@@ -6,6 +6,7 @@ import {
 	groupBySection,
 	nutritionFacts,
 	parseRecipeId,
+	ratingLabel,
 	roundToHalfStar,
 	servingsLabel,
 	sourceLink,
@@ -203,6 +204,13 @@ describe('formatRating', () => {
 	it('shows the rounded average and the number of ratings', () => {
 		expect(formatRating({ average: 4, count: 1 })).toBe('★ 4 (1)');
 		expect(formatRating({ average: 4.25, count: 4 })).toBe('★ 4.5 (4)');
+	});
+});
+
+describe('ratingLabel', () => {
+	it('says the rounded average and how many people rated, in words', () => {
+		expect(ratingLabel({ average: 4, count: 1 })).toBe('Rated 4 by 1 person');
+		expect(ratingLabel({ average: 4.25, count: 2 })).toBe('Rated 4.5 by 2 people');
 	});
 });
 

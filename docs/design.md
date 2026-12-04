@@ -647,8 +647,9 @@ and proposals at it, so revoking it deletes them too.
 
    The email goes out once the invite is saved, outside its transaction, and the page waits for
    it: at most the 10 seconds Meals gives Resend to answer (7, Admin). When Resend accepts it,
-   the page says "Invited pat@example.com. An invite email was sent to them." Accepted isn't
-   delivered, since Resend can still bounce it or a spam filter hold it. When Resend refuses it
+   the page says "Invited pat@example.com. An invite email was sent to them.", which screen
+   readers hear (MEA-172). Accepted isn't delivered, since Resend can still bounce it or a spam
+   filter hold it. When Resend refuses it
    or doesn't answer in time, the invite stays saved: the page lists it and clears the address,
    as for any new invite, and warns "Invited pat@example.com, but the invite email couldn't be
    sent. Tell them to sign in with that Google account." On Admin, both messages say "Invited
@@ -689,10 +690,10 @@ and proposals at it, so revoking it deletes them too.
 | To Order or Ordered | Got fewer (enter the amount you got)                       | A Received line for that amount, and the original is To Order with the rest (Q20). The amount must be less than the line's ("Enter an amount less than 0.2"), and when the rest rounds to nothing (6.5), the whole line is received instead (MEA-92). A store is required. If the line was To Order, the store becomes the item's default store (6.3). |
 | Received today      | Tap again                                                  | Back to Ordered if it had been ordered, otherwise To Order, with the store it had, so a store picked under "Where did you get it?" comes off again (addition 2.2.3, MEA-115). If checking it off made its store the item's default store, the default goes back to what it was, if it's still that store (6.3). |
 
-Lines that are To Order or Ordered can be edited (quantity, unit, store, note) or
-deleted. Received lines leave the list, apart from "received today", and are kept as
-history (Q21). A line can hold quantities for party lists, which these changes keep up to
-date: Got fewer gives them what arrived first (6.15).
+Lines that are To Order or Ordered can be edited (quantity, unit, store, note), dragged to
+another store (section 7, Grocery list; MEA-281) or deleted. Received lines leave the list, apart
+from "received today", and are kept as history (Q21). A line can hold quantities for party lists,
+which these changes keep up to date: Got fewer gives them what arrived first (6.15).
 
 "Mark all ordered" and "Mark all received" ask first ("Mark 7 Walmart items as ordered?"),
 then change only the lines that question counted, and only those still To Order (or Ordered) at
@@ -707,6 +708,13 @@ default store (Q17). Undoing a check-off (6.2) puts back the default store the i
 it, or none, if the default is still that line's store (MEA-115), and so does unchecking a thing on
 a party list when its whole line goes back (6.15, MEA-275). When an item is added to the list, its
 default store is filled in, unless that store is archived (Q18).
+
+Changing a line's store, by dragging it to another store's group (section 7, Grocery list) or with
+its sheet's Save, is a choice for this trip only: it changes the line's store and nothing else
+(MEA-282). The item's default store stays as it was, also when the line goes to or from No store,
+however often it moves, and an item without one gets none, so the item is added at its usual store
+next time. Ordering or receiving the line at its new store then makes that store the default, as
+for any line leaving To Order.
 
 ### 6.4 Adding to the list
 
@@ -853,8 +861,10 @@ The rest of this section describes it as built.
   zone (2.3), since one planned for a later date isn't made yet. Each group shows its dishes,
   how many times it was made, and when it was last made. The most-made groups are listed
   first. Typing, up to 80 characters as in a dish name, filters to groups with a dish whose
-  name matches, most recent first. Copying sets the type and the dishes with their roles. Each
-  dinner counts on its own, so a date with Kids and Adults dinners counts as one make for each.
+  name matches, most recent first. After each change to the search, screen readers hear how many
+  groups it leaves, such as "2 past dinners", or "No past dinners with “fish”." (MEA-171).
+  Copying sets the type and the dishes with their roles. Each dinner counts on its own, so a
+  date with Kids and Adults dinners counts as one make for each.
 - The picker asks for the groups each time it opens, rather than the date's page sending them,
   so the page and its reload after every change stay small however long the household's history
   grows (MEA-102). Until they come, it says "Loading past dinners…". Without an answer from Meals
@@ -1378,7 +1388,7 @@ that tap still goes to the page. Help sits in the header to the left of More.
 | Items            | `/groceries/items`                   | "‹ Groceries", then the catalog: rename, notes, image, archive and restore. Shows each item's image, default store and when and where it was last bought. Saving, archiving or restoring an item keeps the page's address, and with it the list's search and whether it shows archived items (MEA-131). A link to one item, such as from Reports, opens its sheet (see Reports below). |
 | Party lists      | `/groceries/parties`                 | "‹ Groceries", then New list and the household's party lists, each with how many of its things are bought (6.15). |
 | Party list       | `/groceries/parties/[id]`            | "‹ Party lists", the name with Edit, an add form, Add all to Groceries, and the things with their circles, amounts, what's bought and on Groceries, and Add to Groceries (6.15). Tapping a thing opens a sheet with its quantity, Save and Remove. When a thing's circle or Add to Groceries finds that someone else removed it, the list doesn't reload, so the row stays where it was, with its buttons dimmed, and says "This item has been removed by a user" until the list next reloads, as the Grocery list does (MEA-136, MEA-280). Its sheets say the same, and the list reloads behind them. |
-| Recipes          | `/recipes`                           | Search by name, filter by tags, sort by name or rating, or group by when each was last on the Menu (see below), photo thumbnails, total time, the "No recipe" label, the household's rating ("★ 4.5 (2)") in the upper right of rated recipes, a "Tried" badge in the bottom right of tried recipes, Import and New recipe. |
+| Recipes          | `/recipes`                           | Search by name, filter by tags, sort by name or rating, or group by when each was last on the Menu (see below), photo thumbnails, total time, the "No recipe" label, the household's rating ("★ 4.5 (2)", which screen readers hear as "Rated 4.5 by 2 people", MEA-175) in the upper right of rated recipes, a "Tried" badge in the bottom right of tried recipes, Import and New recipe. |
 | Import recipes   | `/recipes/import`                    | See below.                                                                                                                           |
 | Recipe           | `/recipes/[id]`                      | See below.                                                                                                                           |
 | Edit recipe      | `/recipes/new`, `/recipes/[id]/edit` | See below.                                                                                                                           |
@@ -1387,7 +1397,7 @@ that tap still goes to the page. Help sits in the header to the left of More.
 | Dinner           | `/menu/[date]`                       | See below.                                                                                                                           |
 | Pantry checklist | `/pantry`                            | Section 6.8. Hidden for now: nothing leads to it, and the page is not found.                                                         |
 | Reports          | `/reports`                           | See below.                                                                                                                           |
-| Household        | `/household`                         | Name, usual servings and time zone, where what's typed stays until Save, also when the page's data reloads (6.11, MEA-130); members; invites; stores, where the store name or Add keeps focus once a store is added, for the next one (MEA-167). |
+| Household        | `/household`                         | Name, usual servings and time zone, where what's typed stays until Save, also when the page's data reloads (6.11, MEA-130), and each Save says "Saved.", which screen readers hear every time (MEA-172); members; invites; stores, where the store name or Add keeps focus once a store is added, for the next one (MEA-167). |
 | What's new       | `/whats-new`                         | See below.                                                                                                                           |
 | Admin            | `/admin`                             | Invite households, list households with their members and invites, last backup date, send a test email, AI assistants. See below.   |
 | Connect an assistant | `/oauth/authorize`               | "Connect ChatGPT to Meals?" (or Claude): what it will be able to do, Allow and Deny. Admin only (6.17).                             |
@@ -1421,7 +1431,10 @@ and the server attaches the screenshot to that ticket instead of creating anothe
 without Jira if the screenshot was removed. A token that was changed or made for another person
 or message is refused, and nothing is sent. A changed message is sent as new feedback. Feedback
 and screenshots aren't stored in the app. The sheet sends its form to `/feedback`, which has no
-page or help of its own, so opening that address goes to the Grocery list (MEA-161).
+page or help of its own, so opening that address goes to the Grocery list (MEA-161). Screen
+readers announce the limit warning when it appears and the thanks when feedback is sent, since
+each is in a status line that's always in the sheet: the thanks outside the form, which sending
+takes away along with the focused Send button (MEA-169).
 
 **Help.** Every screen after household setup, from Grocery list to Admin, has a Help button in
 the header to the left of More, which printing hides with the rest of the header. It opens a
@@ -1489,6 +1502,25 @@ fewer, and Delete. When a change closes the sheet and the row can still be tappe
 to the row, also when the change moved it, as Mark ordered does (MEA-167). An item's notes (brand,
 size) show under its name, and its image, if it has one, beside it (Item images, below).
 
+Dragging a line To Order or Ordered onto another store's group moves it there, without opening its
+sheet (MEA-281). A mouse drags once it moves a few pixels, as a day does on the Menu, so a click
+without that still opens the sheet. A finger holds the line still for half a second first, so a tap
+still opens the sheet and a swipe still scrolls; holding it selects no text and opens no menu, and
+while it drags, the page doesn't scroll under it. A line drags by what opens its sheet, never by
+its circle, and a drag never checks a line off or opens its sheet. While a line is dragged it's
+dimmed, the groups it can go to have a dashed outline, and the one under the pointer a solid one:
+the other stores' groups, but not an archived store's, and "No store", where there is one, for a
+line To Order only, since an ordered line needs a store (6.2). Over the header or the tab bar, or
+within 48 px of them, the page scrolls, faster the nearer the pointer is, so a group off the screen
+can be reached. Let go on one of those groups, the line goes there once its new store is saved, and
+its buttons are dimmed until then. Only its store changes: its amount, note and status stay, and so
+does the item's usual store (6.3, MEA-282). Let go anywhere else, such as on its own group, or a
+touch the browser takes over, as for a pinch, and nothing changes. When the move can't be saved,
+the line stays in its group and says why beside it, as its circle does: that Meals can't be
+reached, that someone else archived the store, with the list then as it is now (6.11), or for a
+line someone else deleted, "This line is no longer on the list." (MEA-136). Received lines don't
+drag. With a keyboard or a screen reader, a line's sheet changes its store.
+
 **Item images.** An item can have one image, so the household can tell items apart at a glance
 (MEA-50). A standard item starts with a photo (6.14). An item's sheet on Items has Image above Name and Notes. Add image picks a photo or file
 on the device. Image link, with Get image, has the server download the image a link points at
@@ -1520,7 +1552,11 @@ replaces the address instead of adding Back steps: Back from a searched list lea
 Back from a recipe opened from a search returns to that search. A search box only matches what
 its list already matched; there are no suggestions under it. While the device says it's offline,
 typing doesn't search, so the list and what's typed stay on screen; Enter still searches
-(MEA-80).
+(MEA-80). After each search, screen readers hear what it found, even when it's what the last one
+found: how many the list shows, such as "12 recipes", "2 archived recipes", "3 items" or "3 items
+received" ("More than 100 items received" when Show older has more), or the list's sentence for
+none, such as "No recipes matching “pie”." They also hear other changes to how many it shows, such
+as after tapping a tag (MEA-171).
 
 **Recipes.** Import and New recipe sit beside the title, and go under it together on a screen too
 narrow for both, such as a 320 px phone, so the title's words stay whole (MEA-159).
@@ -1587,8 +1623,8 @@ up to 10,000 characters, and the header and the cells in columns that aren't ign
 100,000 in all, not counting a row refused for a cell over 10,000 (4.5). If anything is wrong,
 nothing is imported, and the page lists each problem with its row number (the header is row 1),
 such as "Row 7: enter an amount like 1 1/2." Problems include a missing Recipe column, a repeated
-column, listed once however many times it repeats ("Row 1: Steps is there twice. Keep one Steps
-column.", MEA-153), a cell
+column, listed once however many times it repeats ("Row 1: Steps is there more than once. Keep
+one Steps column.", MEA-153), a cell
 over 10,000 characters ("Row 3: keep each cell under 10000 characters."), cells passing 100,000
 characters in all, on the row where they do, after which no row is read ("Row 57: the file is
 too long to import at once. Split it into smaller files."), a 1,001st recipe, after which no
@@ -1626,7 +1662,8 @@ it did until the next navigation, such as "Imported 9
 recipes, replaced 2 and skipped 3. Ignored columns: Step and Rating.", leaving out the parts that
 are 0 or empty, as in "Replaced 3 recipes." for an import that only replaced (MEA-154). It names
 at most three ignored columns and counts the rest, as in "Ignored columns: Step, Rating and 12
-more." The import page hands this to Recipes as navigation state,
+more." It shows a moment after the list, once the status it goes in is on the page, so screen
+readers hear it (MEA-172). The import page hands this to Recipes as navigation state,
 not in the address, so a link can't make Recipes say something else, a file with hundreds of
 extra columns still gets there, and a reload or coming back with Back doesn't say it again
 (MEA-81). New item names join the catalog, as from the editor.
@@ -1643,7 +1680,8 @@ rating instead of clearing it (MEA-86). Once saved, Tried it or the star tapped 
 someone with a keyboard or a screen reader goes on from there, not from the top of the page
 (MEA-167). Beside the stars is the household's average, rounded
 to the nearest half star, with the number of ratings, such as "★ 4.5 (2)". A removed member's
-ratings stay in it.
+ratings stay in it. Screen readers hear it in words instead, such as "Rated 4.5 by 2 people" or
+"Rated 4 by 1 person", here and on Recipes (MEA-175).
 Under the stars, each rating is listed with the name of the person who gave it (6.1) and their stars,
 such as "Sam ★★★★☆", yours included (MEA-32): members by name ignoring case, then a removed
 member's ratings, each as "Former member" with its stars and nothing that says who they were.
@@ -1824,7 +1862,8 @@ shows it, then "Completed" and the date, such as "Completed Sat, Nov 7" (with th
 isn't this year), and no buttons.
 
 **Dinner.** "‹ Week of" goes to the dinner's week. Type (four buttons), note, servings,
-and dishes. You add a dish by searching existing dishes or typing a new name (MEA-56). Picking
+and dishes. The four types are two by two on a phone, a 320 px one too, and in one row on a wider
+screen (MEA-152). You add a dish by searching existing dishes or typing a new name (MEA-56). Picking
 an existing dish from the suggestions, with a tap, a click or the keyboard, adds it right away
 with the role shown under the field, so a different role is picked first. A new name is added
 with Add; picking "Add ... as a new dish" only fills it in. The suggestions show in the page
@@ -1841,7 +1880,10 @@ afterwards, they pass beneath it, so a tap there does what it says (MEA-143). On
 added, the field is empty and ready for the next. Each dish links to its
 recipe at this dinner's servings. A dish whose recipe has a photo shows its thumbnail, a 40 px
 square, left of its name as part of that link, so tapping it opens the recipe too; a dish without
-one shows its name alone, with no space kept for a photo (MEA-269). The page shows the photo each
+one shows its name alone, with no space kept for a photo (MEA-269). Each dish's role and Remove
+sit together at the end of its row: beside its name, or under it when the name's photo and longest
+word don't fit beside them, such as on a 320 px phone, so its words stay whole (MEA-152). The page
+shows the photo each
 recipe has when its data loads, so one added, replaced or removed shows once the day reloads
 (6.11). Eating out has a Restaurant field, with "Where to go" as its
 hint, in place of servings and dishes (MEA-58; 6.9). Actions: Copy a dinner, Add to party list on
@@ -1993,7 +2035,8 @@ Warmer and food-themed (Q39), following the phone's light or dark setting:
   green for Received and Have, and mustard for Ordered. Final values are checked for
   contrast (WCAG AA) in both light and dark.
 - Type: Fraunces, a soft serif, for headings, and Nunito, a rounded sans serif, for
-  everything else. Both are self-hosted.
+  everything else. Both are self-hosted. Text grows with the browser's font size setting
+  (MEA-173).
 - Phone details: tap targets at least 44 px, edit sheets that slide up from the bottom,
   and nothing that depends on hovering. Dragging on an open sheet scrolls only the sheet,
   and the page behind stays where it was (MEA-164). Sheets keep to the part of the screen a

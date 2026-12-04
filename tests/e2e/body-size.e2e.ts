@@ -1,5 +1,5 @@
 import { statSync } from 'node:fs';
-import { addItem, expect, makeJpeg, open, photoFile, test } from './fixtures.ts';
+import { addItem, expect, importSummary, makeJpeg, open, photoFile, test } from './fixtures.ts';
 
 // Request bodies over 64 KB are refused before anything reads them, except a photo, an image or a
 // file sent to the recipe editor, Items or Import recipes (design 4.5).
@@ -142,5 +142,5 @@ test('imports a file over 64 KB', async ({ page, person: _signedIn }) => {
 	});
 	await page.getByRole('button', { name: 'Import' }).click();
 	await expect(page).toHaveURL(/\/recipes$/);
-	await expect(page.getByRole('status')).toHaveText('Imported 10 recipes.');
+	await expect(importSummary(page)).toHaveText('Imported 10 recipes.');
 });

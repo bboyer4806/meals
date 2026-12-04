@@ -18,6 +18,7 @@ import {
 	lineCount,
 	makeJpeg,
 	open,
+	paragraph,
 	photoFile,
 	signInAs,
 	test,
@@ -1108,7 +1109,8 @@ test("rates a recipe from its page, shown with the household's average on its ca
 	addRecipe(db, person.householdId, { name: 'Pancakes' });
 	const card = page.getByRole('link', { name: /^Omelet/ });
 	const cardRating = page.locator('.recipes .rating');
-	const average = page.locator('.rating .average');
+	// The average as it's shown. Screen readers hear it in words instead (MEA-175).
+	const average = page.locator('.rating .average [aria-hidden="true"]');
 	const fourStars = page.getByRole('button', { name: '4 stars' });
 
 	await open(page, `/recipes/${dishId}`);
@@ -1116,6 +1118,9 @@ test("rates a recipe from its page, shown with the household's average on its ca
 	// Saved on tap, with no Save button.
 	await fourStars.click();
 	await expect(average).toHaveText('★ 4 (1)');
+	await expect(page.locator('.rating .average')).toMatchAriaSnapshot(
+		'- text: Rated 4 by 1 person'
+	);
 	await expect(fourStars).toHaveAttribute('aria-pressed', 'true');
 	await page.reload();
 	await expect(average).toHaveText('★ 4 (1)');
@@ -1127,10 +1132,12 @@ test("rates a recipe from its page, shown with the household's average on its ca
 	await expect(average).toBeHidden();
 	await page.emulateMedia({ media: 'screen' });
 
-	// In the upper right corner of the rated recipe's card only.
+	// In the upper right corner of the rated recipe's card only, which screen readers name with the
+	// rating in words (MEA-175).
 	await page.goto('/recipes');
 	await expect(cardRating).toHaveCount(1);
-	await expect(card.locator('.rating')).toHaveText('★ 4 (1)');
+	await expect(card.locator('.rating [aria-hidden="true"]')).toHaveText('★ 4 (1)');
+	await expect(card).toHaveAccessibleName('Omelet No recipe Rated 4 by 1 person');
 	const cardBox = await card.boundingBox();
 	const ratingBox = await cardRating.boundingBox();
 	expect(cardBox && ratingBox).toBeTruthy();
@@ -1180,7 +1187,7 @@ test('keeps what a star did when it is tapped again before the page shows it (ME
 	const dishId = addRecipe(db, person.householdId, { name: 'Omelet' });
 	const ownStars = () =>
 		db.prepare('select stars from dish_ratings where dish_id = ?').pluck().get(dishId);
-	const average = page.locator('.rating .average');
+	const average = page.locator('.rating .average [aria-hidden="true"]');
 	const fourStars = page.getByRole('button', { name: '4 stars' });
 
 	// Shown unrated, both taps set 4 stars.
@@ -1229,7 +1236,7 @@ test('lists who rated a recipe, with a removed member as Former member', async (
 
 	const list = page.getByRole('list', { name: 'Ratings' });
 	const ratings = list.getByRole('listitem');
-	const average = page.locator('.rating .average');
+	const average = page.locator('.rating .average [aria-hidden="true"]');
 	const fourStars = page.getByRole('button', { name: '4 stars' });
 
 	await open(page, `/recipes/${unratedId}`);
@@ -1273,7 +1280,7 @@ test('lists who rated a recipe, with a removed member as Former member', async (
 	// The card on Recipes shows only the household's average.
 	await page.goto('/recipes?archived=1');
 	const card = page.getByRole('link', { name: /^Omelet/ });
-	await expect(card.locator('.rating')).toHaveText('★ 3 (3)');
+	await expect(card.locator('.rating [aria-hidden="true"]')).toHaveText('★ 3 (3)');
 	await expect(card).not.toContainText('Robin');
 });
 
@@ -1293,7 +1300,7 @@ test('keeps the servings shown when marking a recipe tried and rating it', async
 	const dishId = addRecipe(db, person.householdId, scaled);
 	const tried = () => db.prepare('select tried from dishes where id = ?').pluck().get(dishId);
 	const box = page.getByRole('checkbox', { name: 'Tried it' });
-	const average = page.locator('.rating .average');
+	const average = page.locator('.rating .average [aria-hidden="true"]');
 	const fourStars = page.getByRole('button', { name: '4 stars' });
 	const twoStars = page.getByRole('button', { name: '2 stars' });
 
@@ -1362,7 +1369,7 @@ test("keeps the servings shown when Tried it or a star isn't saved", async ({
 test('keeps focus on Tried it and the stars once they are saved', async ({ page, db, person }) => {
 	const dishId = addRecipe(db, person.householdId, { name: 'Omelet' });
 	const box = page.getByRole('checkbox', { name: 'Tried it' });
-	const average = page.locator('.rating .average');
+	const average = page.locator('.rating .average [aria-hidden="true"]');
 	const fourStars = page.getByRole('button', { name: '4 stars' });
 	await open(page, `/recipes/${dishId}`);
 
@@ -1906,6 +1913,8 @@ test('scales the amounts with the servings control and warns on steps with amoun
 
 	await open(page, '/recipes');
 	await page.getByRole('link', { name: /^Scaling test/ }).click();
+	// The recipe's status, once it shows, not the list's, which has two (MEA-172).
+	await expect(page.getByRole('heading', { name: 'Scaling test', level: 1 })).toBeVisible();
 	await expect(servings).toHaveText('2 servings');
 	// As entered at the recipe's own servings, and no warnings.
 	await expect(ingredients(page)).toHaveText([
@@ -2286,7 +2295,7 @@ test('finds recipes by name and tag, and archives and restores one', async ({
 	await expect(page).toHaveURL(/\?q=CAKE&sort=name$/);
 	await expect(names).toHaveText(['Pound cake']);
 	await search.fill('zzz');
-	await expect(page.getByText('No recipes matching “zzz”.')).toBeVisible();
+	await expect(paragraph(page, 'No recipes matching “zzz”.')).toBeVisible();
 	await page.getByRole('link', { name: 'Show all recipes' }).click();
 	await expect(names).toHaveCount(4);
 
@@ -2338,7 +2347,7 @@ test('finds recipes by name and tag, and archives and restores one', async ({
 	await page.getByRole('link', { name: 'Recipes', exact: true }).click();
 	await expect(names).toHaveText(['Chili', 'Lemon bars', 'Pound cake', 'Tacos']);
 	await page.getByRole('link', { name: 'Show archived' }).click();
-	await expect(page.getByText('No archived recipes.')).toBeVisible();
+	await expect(paragraph(page, 'No archived recipes.')).toBeVisible();
 });
 
 /** The Recipes list's tag chips, one of them by name, and the ones it's filtered by. */
@@ -2408,7 +2417,7 @@ test('filters recipes by several tags, each tapped on and off', async ({ page, d
 	// When no recipe has them all, the list says so and the chips stay, to remove one.
 	await chip('Breakfast').tap();
 	await expect(page).toHaveURL(/\/recipes\?tag=Dessert&tag=Chocolate&tag=Breakfast$/);
-	await expect(page.getByText('No recipes tagged Dessert, Chocolate and Breakfast.')).toBeVisible();
+	await expect(paragraph(page, 'No recipes tagged Dessert, Chocolate and Breakfast.')).toBeVisible();
 	await expect(names).toHaveCount(0);
 	await expect(selected).toHaveText(['Breakfast', 'Chocolate', 'Dessert']);
 	await chip('Dessert').tap();
@@ -2502,7 +2511,7 @@ test('keeps every selected tag with the search, sort and archived switch', async
 	await expect(names).toHaveText(['Pecan pie', 'Apple pie']);
 	await search.fill('zzz');
 	await search.press('Enter');
-	await expect(page.getByText('No recipes matching “zzz” tagged Dessert and Baking.')).toBeVisible();
+	await expect(paragraph(page, 'No recipes matching “zzz” tagged Dessert and Baking.')).toBeVisible();
 	await expect(selected).toHaveText(['Baking', 'Dessert']);
 	await page.getByRole('link', { name: 'Show all recipes' }).click();
 	await expect(page).toHaveURL(/\/recipes\?sort=rating$/);
@@ -2690,7 +2699,7 @@ test('keeps the search, tags and sort across views, and only lists archived reci
 	// Nothing matching says so, and Show all recipes keeps the view.
 	await search.fill('zzz');
 	await search.press('Enter');
-	await expect(page.getByText('No recipes matching “zzz”.')).toBeVisible();
+	await expect(paragraph(page, 'No recipes matching “zzz”.')).toBeVisible();
 	await page.getByRole('link', { name: 'Show all recipes' }).click();
 	await expect(page).toHaveURL(/\/recipes\?view=grouped&sort=rating$/);
 	await expect(groupNames(page, 'Never made')).toHaveText(['Brownies', 'Key lime pie', 'Pot pie']);

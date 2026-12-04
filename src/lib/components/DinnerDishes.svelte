@@ -318,34 +318,36 @@
 					<span class="name">
 						<a class="link-tap" href="/recipes/{dish.dishId}?servings={servings}">
 							<ItemThumb photoKey={dish.photoKey} size={40} />
-							{dish.name}
+							<span>{dish.name}</span>
 						</a>
 						{#if dish.archived}<span class="badge">Archived</span>{/if}
 					</span>
-					<form method="POST" action="?/role" use:enhance={send(roleSubmit(dish.dishId))}>
-						<input type="hidden" name="dishId" value={dish.dishId} />
-						{@render shownDinner()}
-						<label class="visually-hidden" for={roleId(dish.dishId)}>
-							Role for {dish.name}
-						</label>
-						<select
-							id={roleId(dish.dishId)}
-							name="role"
-							value={dish.role}
-							onchange={(event) => event.currentTarget.form?.requestSubmit()}
-						>
-							{#each DISH_ROLES as option (option)}
-								<option value={option}>{DISH_ROLE_LABELS[option]}</option>
-							{/each}
-						</select>
-					</form>
-					<form method="POST" action="?/removeDish" use:enhance={send(removeSubmit(dish.dishId))}>
-						<input type="hidden" name="dishId" value={dish.dishId} />
-						{@render shownDinner()}
-						<button id={removeId(dish.dishId)} class="remove" aria-label="Remove {dish.name}">
-							✕
-						</button>
-					</form>
+					<div class="controls">
+						<form method="POST" action="?/role" use:enhance={send(roleSubmit(dish.dishId))}>
+							<input type="hidden" name="dishId" value={dish.dishId} />
+							{@render shownDinner()}
+							<label class="visually-hidden" for={roleId(dish.dishId)}>
+								Role for {dish.name}
+							</label>
+							<select
+								id={roleId(dish.dishId)}
+								name="role"
+								value={dish.role}
+								onchange={(event) => event.currentTarget.form?.requestSubmit()}
+							>
+								{#each DISH_ROLES as option (option)}
+									<option value={option}>{DISH_ROLE_LABELS[option]}</option>
+								{/each}
+							</select>
+						</form>
+						<form method="POST" action="?/removeDish" use:enhance={send(removeSubmit(dish.dishId))}>
+							<input type="hidden" name="dishId" value={dish.dishId} />
+							{@render shownDinner()}
+							<button id={removeId(dish.dishId)} class="remove" aria-label="Remove {dish.name}">
+								✕
+							</button>
+						</form>
+					</div>
 					{#if rowError?.dishId === dish.dishId}
 						<p class="error row-error" role="alert">{rowError.message}</p>
 					{/if}
@@ -438,14 +440,19 @@
 		padding: 0.25rem 0;
 	}
 
+	/* The name takes the rest of the row, but is never narrower than its photo and longest word,
+	   since break-word, unlike the section's anywhere, doesn't break words to make it narrower.
+	   Where that doesn't fit beside the role and Remove, such as beside a photo on a 320 px phone,
+	   they go under it and it takes the whole row (design 7, Dinner; MEA-152). */
 	.name {
-		flex: 1 1 8rem;
-		min-width: 0;
+		flex: 1 1 0;
+		max-width: 100%;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		column-gap: 0.5rem;
 		font-weight: 700;
+		overflow-wrap: break-word;
 	}
 
 	/* A short name, such as "Pie", is still a full-size tap target. A dish's photo is part of its
@@ -454,6 +461,21 @@
 	.name a {
 		min-width: var(--tap);
 		gap: 0.5rem;
+	}
+
+	/* A word wider than the whole row, which only an unusual name has, still wraps within it: the
+	   name is never wider than the row, and its text can be narrower than the word. */
+	.name a > span {
+		min-width: 0;
+	}
+
+	/* A dish's role and Remove stay together at the end of its row, beside its name or under it
+	   (MEA-152). */
+	.controls {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin-left: auto;
 	}
 
 	select {

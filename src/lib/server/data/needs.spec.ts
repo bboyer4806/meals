@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db/index.ts';
 import { groceryNeeds, items, stores } from '../db/schema.ts';
 import { expectHttpError, freshDb, makeHousehold, makeStore } from '../testing.ts';
-import { setItemArchived } from './items.ts';
+import { setDefaultStore, setItemArchived } from './items.ts';
 import {
 	addNeed,
 	deleteLine,
@@ -16,6 +16,7 @@ import {
 	markGotFewer,
 	markOrdered,
 	markReceived,
+	moveLine,
 	undoReceived,
 	updateLine,
 	withLineChanges,
@@ -536,6 +537,97 @@ describe('status changes', () => {
 	});
 });
 
+// Dragging a line onto another store's group on the list (design 7, Grocery list; MEA-281). It
+// changes only the line's store, never the item's default store (6.3, MEA-282).
+describe('moving a line to another store', () => {
+	it("changes only the line's store, and the item keeps its default store for next time", () => {
+		add(householdId, { itemName: 'Milk', quantity: 2, unit: 'gal', store: walmart });
+		const added = onlyLine(householdId);
+		updateLine(householdId, added.id, { quantity: 2, unit: 'gal', storeId: walmart, note: 'blue cap' });
+		setDefaultStore(householdId, added.itemId, walmart);
+		const line = onlyLine(householdId);
+
+		moveLine(householdId, line.id, aldi);
+		expect(onlyLine(householdId)).toEqual({ ...line, storeId: aldi, storeName: 'Aldi' });
+		expect(defaultStoreOf(line.itemId)).toBe(walmart);
+
+		// Again and again, to No store and back, the default store stays.
+		moveLine(householdId, line.id, null);
+		expect(onlyLine(householdId)).toEqual({ ...line, storeId: null, storeName: null });
+		moveLine(householdId, line.id, walmart);
+		moveLine(householdId, line.id, aldi);
+		expect(onlyLine(householdId)).toEqual({ ...line, storeId: aldi, storeName: 'Aldi' });
+		expect(defaultStoreOf(line.itemId)).toBe(walmart);
+
+		// Added again later, it goes to its usual store.
+		deleteLine(householdId, line.id);
+		add(householdId, { itemName: 'Milk' });
+		expect(onlyLine(householdId).storeId).toBe(walmart);
+	});
+
+	it('gives an item without a default store none', () => {
+		add(householdId, { itemName: 'Paper towels', store: 'none' });
+		const line = onlyLine(householdId);
+		moveLine(householdId, line.id, aldi);
+		expect(onlyLine(householdId).storeId).toBe(aldi);
+		expect(defaultStoreOf(line.itemId)).toBeNull();
+		moveLine(householdId, line.id, null);
+		expect(onlyLine(householdId).storeId).toBeNull();
+		expect(defaultStoreOf(line.itemId)).toBeNull();
+	});
+
+	it('keeps an ordered line ordered at its new store, and never takes it to No store', () => {
+		add(householdId, { itemName: 'Yogurt', store: walmart });
+		const id = onlyLine(householdId).id;
+		markOrdered(householdId, id, undefined, NOON);
+		const line = onlyLine(householdId);
+
+		moveLine(householdId, id, aldi);
+		expect(onlyLine(householdId)).toEqual({ ...line, storeId: aldi, storeName: 'Aldi' });
+		expect(defaultStoreOf(line.itemId)).toBe(walmart);
+		expect(refusal(() => moveLine(householdId, id, null))).toBe('An ordered line needs a store');
+		expect(onlyLine(householdId).storeId).toBe(aldi);
+	});
+
+	it('leaves the default store to be learned as before, once the line leaves To Order (6.3)', () => {
+		add(householdId, { itemName: 'Milk', store: walmart });
+		const line = onlyLine(householdId);
+		setDefaultStore(householdId, line.itemId, walmart);
+		moveLine(householdId, line.id, aldi);
+		expect(defaultStoreOf(line.itemId)).toBe(walmart);
+		markOrdered(householdId, line.id, undefined, NOON);
+		expect(defaultStoreOf(line.itemId)).toBe(aldi);
+	});
+
+	it("refuses a received line, an archived store and another household's store, changing nothing", () => {
+		add(householdId, { itemName: 'Bread', store: walmart });
+		const id = onlyLine(householdId).id;
+		setDefaultStore(householdId, onlyLine(householdId).itemId, walmart);
+		const line = onlyLine(householdId);
+
+		db().update(stores).set({ archivedAt: 1 }).where(eq(stores.id, aldi)).run();
+		expect(refusal(() => moveLine(householdId, id, aldi))).toBe('Aldi is archived');
+		const theirs = makeStore(makeHousehold(TZ).householdId, 'Target');
+		expectHttpError(() => moveLine(householdId, id, theirs), 404);
+		expect(onlyLine(householdId)).toEqual(line);
+
+		markReceived(householdId, id, undefined, NOON);
+		expect(refusal(() => moveLine(householdId, id, null))).toBe(
+			'Received lines can no longer be edited'
+		);
+		expect(onlyLine(householdId)).toMatchObject({ status: 'received', storeId: walmart });
+		expect(defaultStoreOf(line.itemId)).toBe(walmart);
+	});
+
+	it('keeps working for a line whose own store was archived (design 6.10)', () => {
+		add(householdId, { itemName: 'Bread', store: aldi });
+		const id = onlyLine(householdId).id;
+		db().update(stores).set({ archivedAt: 1 }).where(eq(stores.id, aldi)).run();
+		moveLine(householdId, id, walmart);
+		expect(onlyLine(householdId).storeId).toBe(walmart);
+	});
+});
+
 describe('listing', () => {
 	it('shows received lines only on the day they were received', () => {
 		add(householdId, { itemName: 'Milk', store: walmart });
@@ -610,7 +702,7 @@ describe("another household's lines", () => {
 		};
 	}
 
-	it("can't be ordered, received, edited, undone or deleted, and stay as they were (4.5)", () => {
+	it("can't be ordered, received, edited, moved, undone or deleted, and stay as they were (4.5)", () => {
 		const other = makeHousehold(TZ).householdId;
 		const target = makeStore(other, 'Target');
 		for (const itemName of ['Eggs', 'Milk', 'Bread']) add(other, { itemName, quantity: 2, store: target });
@@ -635,6 +727,7 @@ describe("another household's lines", () => {
 				),
 			404
 		);
+		expectHttpError(() => moveLine(householdId, eggs, null), 404);
 		expectHttpError(() => deleteLine(householdId, eggs), 404);
 		expect(rowsOf(other)).toEqual(before);
 	});

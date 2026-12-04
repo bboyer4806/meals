@@ -1,6 +1,15 @@
 import { readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { UNREACHABLE, addItem, addRecipe, dropActions, expect, open, test } from './fixtures.ts';
+import {
+	UNREACHABLE,
+	addItem,
+	addRecipe,
+	dropActions,
+	expect,
+	importSummary,
+	open,
+	test
+} from './fixtures.ts';
 
 // Import recipes (design 7): a CSV file of recipes, one per row, added from the Recipes page.
 
@@ -83,7 +92,7 @@ test('imports a recipe with a section, a range and an extra column', async ({
 	await page.getByRole('button', { name: 'Import' }).click();
 
 	await expect(page).toHaveURL(/\/recipes$/);
-	await expect(page.getByRole('status')).toHaveText('Imported 1 recipe. Ignored column: Rating.');
+	await expect(importSummary(page)).toHaveText('Imported 1 recipe. Ignored column: Rating.');
 	await recipeLink(page, 'Garlic bread').click();
 
 	const ingredients = page
@@ -153,7 +162,7 @@ test('Skip, Replace and Rename a recipe already in Recipes', async ({ page, db, 
 	await duplicate(page, 'Toast').getByLabel('New name').fill('Cinnamon toast');
 	await page.getByRole('button', { name: 'Import' }).click();
 	await expect(page).toHaveURL(/\/recipes$/);
-	await expect(page.getByRole('status')).toHaveText(
+	await expect(importSummary(page)).toHaveText(
 		'Imported 2 recipes, replaced 1 and skipped 1.'
 	);
 
@@ -191,7 +200,7 @@ test('says only that it replaced recipes when it imported none (MEA-154)', async
 	await page.getByRole('button', { name: 'Import' }).click();
 
 	await expect(page).toHaveURL(/\/recipes$/);
-	await expect(page.getByRole('status')).toHaveText('Replaced 3 recipes.');
+	await expect(importSummary(page)).toHaveText('Replaced 3 recipes.');
 });
 
 test('a file with a problem imports nothing and lists it by row', async ({ page, db, person }) => {
@@ -228,8 +237,8 @@ test('lists a column repeated three times once, instead of an error page (MEA-15
 	await page.getByRole('button', { name: 'Import' }).click();
 
 	await expect(page.getByRole('alert').getByRole('listitem')).toHaveText([
-		'Row 1: Ingredients is there twice. Keep one Ingredients column.',
-		'Row 1: Steps is there twice. Keep one Steps column.'
+		'Row 1: Ingredients is there more than once. Keep one Ingredients column.',
+		'Row 1: Steps is there more than once. Keep one Steps column.'
 	]);
 });
 
@@ -249,7 +258,7 @@ test('after problems, the fixed file imports once chosen again (MEA-129)', async
 	await page.getByLabel('CSV file').setInputFiles(file);
 	await page.getByRole('button', { name: 'Import' }).click();
 	await expect(page).toHaveURL(/\/recipes$/);
-	await expect(page.getByRole('status')).toHaveText('Imported 1 recipe.');
+	await expect(importSummary(page)).toHaveText('Imported 1 recipe.');
 });
 
 test("a file changed after it was sent is chosen again, and the connection isn't blamed (MEA-129)", async ({
@@ -276,7 +285,7 @@ test("a file changed after it was sent is chosen again, and the connection isn't
 	await page.getByLabel('CSV file').setInputFiles(file);
 	await page.getByRole('button', { name: 'Import' }).click();
 	await expect(page).toHaveURL(/\/recipes$/);
-	await expect(page.getByRole('status')).toHaveText('Imported 1 recipe.');
+	await expect(importSummary(page)).toHaveText('Imported 1 recipe.');
 });
 
 test("says when Meals can't be reached or something went wrong there, keeping the file (MEA-129)", async ({
@@ -304,7 +313,7 @@ test("says when Meals can't be reached or something went wrong there, keeping th
 
 	await page.getByRole('button', { name: 'Import' }).click();
 	await expect(page).toHaveURL(/\/recipes$/);
-	await expect(page.getByRole('status')).toHaveText('Imported 1 recipe.');
+	await expect(importSummary(page)).toHaveText('Imported 1 recipe.');
 });
 
 test('a file with hundreds of extra columns imports, naming a few of them (MEA-81)', async ({
@@ -318,7 +327,7 @@ test('a file with hundreds of extra columns imports, naming a few of them (MEA-8
 	await page.getByRole('button', { name: 'Import' }).click();
 
 	await expect(page).toHaveURL(/\/recipes$/);
-	await expect(page.getByRole('status')).toHaveText(
+	await expect(importSummary(page)).toHaveText(
 		'Imported 1 recipe. Ignored columns: Extra column 1, Extra column 2 and 998 more.'
 	);
 	await expect(recipeLink(page, 'Toast')).toBeVisible();
@@ -331,18 +340,46 @@ test('says what it imported until the next navigation, not after Back or a reloa
 	await open(page, '/recipes/import');
 	await chooseFile(page, 'Recipe\nToast\n');
 	await page.getByRole('button', { name: 'Import' }).click();
-	await expect(page.getByRole('status')).toHaveText('Imported 1 recipe.');
+	await expect(importSummary(page)).toHaveText('Imported 1 recipe.');
 
 	await recipeLink(page, 'Toast').click();
 	await expect(page.getByRole('heading', { name: 'Toast', level: 1 })).toBeVisible();
 	await page.goBack();
 	await expect(recipeLink(page, 'Toast')).toBeVisible();
-	await expect(page.getByRole('status')).toHaveCount(0);
+	// Longer than the wait before the summary goes in (MEA-172).
+	await page.waitForTimeout(500);
+	await expect(importSummary(page)).toHaveText('');
 
 	await page.reload();
 	await expect(page.locator('html[data-started]')).toBeAttached();
 	await expect(recipeLink(page, 'Toast')).toBeVisible();
-	await expect(page.getByRole('status')).toHaveCount(0);
+	await page.waitForTimeout(500);
+	await expect(importSummary(page)).toHaveText('');
+});
+
+// The list is new after an import, and its status came with the summary, which screen readers
+// often didn't announce (MEA-172).
+test('puts what it imported in a status that Recipes already shows (MEA-172)', async ({
+	page,
+	person: _signedIn
+}) => {
+	await open(page, '/recipes/import');
+	await chooseFile(page, 'Recipe\nToast\n');
+	// What the status says in each frame the page draws, from when it's there.
+	const drawn = await page.evaluateHandle(() => {
+		const texts: string[] = [];
+		const draw = () => {
+			const status = document.querySelector('.imported');
+			const text = status?.textContent ?? '';
+			if (status && text !== texts.at(-1)) texts.push(text);
+			requestAnimationFrame(draw);
+		};
+		requestAnimationFrame(draw);
+		return texts;
+	});
+	await page.getByRole('button', { name: 'Import' }).click();
+	await expect(importSummary(page)).toHaveText('Imported 1 recipe.');
+	await expect.poll(() => drawn.jsonValue()).toEqual(['', 'Imported 1 recipe.']);
 });
 
 test("a link can't make Recipes say it imported something (MEA-81)", async ({
@@ -351,5 +388,7 @@ test("a link can't make Recipes say it imported something (MEA-81)", async ({
 }) => {
 	await open(page, '/recipes?imported=0&ignored=Your%20session%20expired.%20Sign%20in%20again');
 	await expect(page.getByRole('heading', { name: 'Recipes', level: 1 })).toBeVisible();
-	await expect(page.getByRole('status')).toHaveCount(0);
+	// Longer than the wait before a summary goes in (MEA-172).
+	await page.waitForTimeout(500);
+	await expect(importSummary(page)).toHaveText('');
 });

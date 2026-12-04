@@ -71,11 +71,13 @@ html {
 	overflow: hidden;
 }
 
+/* 17px at the browser's usual 16px font size, and in rem, like the rest of the page, so text grows
+   with that setting (design 8; MEA-173). */
 body {
 	margin: 0;
 	background: var(--bg);
 	color: var(--text);
-	font: 17px/1.5 var(--font-body);
+	font: 1.0625rem/1.5 var(--font-body);
 }
 
 h1,
@@ -101,6 +103,12 @@ h3 {
 
 p {
 	margin: 0 0 0.75rem;
+}
+
+/* A status that's always in the page, so a screen reader announces its message, takes no room
+   until it has one (MEA-172). */
+p[role='status']:empty {
+	margin: 0;
 }
 
 a {

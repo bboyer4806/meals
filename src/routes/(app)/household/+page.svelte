@@ -62,6 +62,14 @@
 	<title>Household · Meals</title>
 </svelte:head>
 
+<!-- A section's status, always there, so a screen reader announces its message, such as "Saved.",
+	when it appears, even as focus goes back to the start of the page. One that came with its
+	message often wasn't announced (MEA-172). Each answer puts its message in as new text, so a
+	second "Saved." is announced too. -->
+{#snippet status(action: string)}
+	<p role="status">{#key form}{messageFor(action)?.message}{/key}</p>
+{/snippet}
+
 <h1>Household</h1>
 
 <section class="card">
@@ -72,7 +80,7 @@
 		use:enhance={send('settings', saveSettings)}
 	>
 		{#if messageFor('settings')?.error}<p class="error" role="alert">{form?.error}</p>{/if}
-		{#if messageFor('settings')?.message}<p role="status">{form?.message}</p>{/if}
+		{@render status('settings')}
 		<div class="field">
 			<label for="name">Household name</label>
 			<input id="name" name="name" required maxlength="60" bind:value={settings.name} />
@@ -140,7 +148,7 @@
 		<button class="primary">Invite</button>
 	</form>
 	{#if messageFor('invite')?.error}<p class="error" role="alert">{form?.error}</p>{/if}
-	{#if messageFor('invite')?.message}<p role="status">{form?.message}</p>{/if}
+	{@render status('invite')}
 	{#if data.invites.length > 0}
 		<p class="muted">Waiting for them to join:</p>
 		<ul class="list">

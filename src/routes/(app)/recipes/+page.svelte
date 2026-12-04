@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import HouseholdRating from '#lib/components/HouseholdRating.svelte';
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import { formatDateLabel } from '#lib/dates.ts';
-	import { formatMinutes, formatRating, totalMinutes } from '#lib/recipe-view.ts';
+	import { formatMinutes, totalMinutes } from '#lib/recipe-view.ts';
 	import type { DishSummary, MadeDishSummary } from '#lib/server/data/dishes.ts';
 	import { foldCase, joinAnd } from '#lib/text.ts';
 
@@ -13,12 +14,21 @@
 	// and the list says so until the next navigation. Only the app sets that state, so a link
 	// can't make the list say something else (MEA-81). A reload doesn't apply it, and it's
 	// dropped straight away, so coming back with Back doesn't say it again either.
-	let imported = $state<string | null>(null);
+	// The list is new after an import, and its status with it. A status that comes with its message
+	// often isn't announced, so the summary goes in a moment later, once the status is in the page
+	// (MEA-172).
+	const IMPORTED_DELAY = 100;
+	let imported = $state('');
+	let importedTimer: ReturnType<typeof setTimeout> | undefined;
 	afterNavigate(({ to, shallow }) => {
 		// Dropping it is a navigation too.
 		if (shallow || !to) return;
-		imported = page.state.importSummary ?? null;
-		if (imported !== null) void goto(to.url, { state: {}, shallow: true, replace: true });
+		clearTimeout(importedTimer);
+		imported = '';
+		const summary = page.state.importSummary;
+		if (summary === undefined) return;
+		void goto(to.url, { state: {}, shallow: true, replace: true });
+		importedTimer = setTimeout(() => (imported = summary), IMPORTED_DELAY);
 	});
 
 	// Every tag being filtered by gets a chip, so it can be removed, even when no active recipe
@@ -105,6 +115,17 @@
 			(data.selectedTags.length > 0 ? ` tagged ${joinAnd(data.selectedTags)}` : '') +
 			'.'
 	);
+
+	// What the search box says each search found (MEA-171): how many recipes the page shows, in
+	// either view, or that none match.
+	const results = $derived.by(() => {
+		const count =
+			data.view === 'grouped'
+				? groups.reduce((sum, group) => sum + group.cards.length, 0)
+				: data.recipes.length;
+		if (count === 0) return noMatches;
+		return `${count} ${data.archived ? 'archived ' : ''}${count === 1 ? 'recipe' : 'recipes'}`;
+	});
 </script>
 
 <svelte:head>
@@ -119,13 +140,14 @@
 	</div>
 </div>
 
-{#if imported}<p class="imported" role="status">{imported}</p>{/if}
+<!-- Always there, so a screen reader announces what an import did (MEA-172). -->
+<p class="imported" role="status">{imported}</p>
 
 <form method="GET" class="row search" data-sveltekit-replacestate data-sveltekit-reset="false">
 	{#each data.selectedTags as tag (tag)}<input type="hidden" name="tag" value={tag} />{/each}
 	{#if data.archived}<input type="hidden" name="archived" value="1" />{/if}
 	{#if data.view === 'grouped'}<input type="hidden" name="view" value="grouped" />{/if}
-	<SearchBox label="Search recipes" value={data.search} />
+	<SearchBox label="Search recipes" value={data.search} {results} />
 	{#if data.view === 'list'}
 		<!-- Reorders right away (section 7, "Recipes"). -->
 		<label class="visually-hidden" for="sort">Sort</label>
@@ -203,7 +225,7 @@
 		</span>
 		{#if recipe.rating || recipe.tried}
 			<span class="corner">
-				{#if recipe.rating}<span class="rating">{formatRating(recipe.rating)}</span>{/if}
+				{#if recipe.rating}<span class="rating"><HouseholdRating rating={recipe.rating} /></span>{/if}
 				{#if recipe.tried}<span class="badge tried">Tried</span>{/if}
 			</span>
 		{/if}

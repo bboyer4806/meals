@@ -130,7 +130,10 @@
 		<button class="primary">Invite</button>
 	</form>
 	{#if messageFor('invite')?.error}<p class="error" role="alert">{form?.error}</p>{/if}
-	{#if messageFor('invite')?.message}<p role="status">{form?.message}</p>{/if}
+	<!-- Always there, so a screen reader announces "Invited …" when it appears, even as focus goes
+		back to the start of the page. One that came with its message often wasn't announced. Each
+		answer puts its message in as new text, so the same words are announced again (MEA-172). -->
+	<p role="status">{#key form}{messageFor('invite')?.message}{/key}</p>
 	{#if data.invites.length > 0}
 		<p class="muted">Waiting for them to set up their household:</p>
 		<ul class="list">

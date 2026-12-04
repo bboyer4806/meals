@@ -95,9 +95,11 @@
 </button>
 
 <Sheet bind:open title="Send feedback">
+	<!-- Always there, outside the form that sending takes away, so a screen reader announces the
+	     thanks. The focused Send button goes with the form, so nothing else is said (MEA-169). -->
+	<p class="thanks" role="status">{sent ? 'Thanks, your feedback was sent.' : ''}</p>
 	{#if sent}
-		<p>Thanks, your feedback was sent.</p>
-		<button type="button" class="wide" onclick={() => (open = false)}>Close</button>
+		<button type="button" class="wide close" onclick={() => (open = false)}>Close</button>
 	{:else}
 		<form method="POST" action="/feedback" enctype="multipart/form-data" use:enhance={submit}>
 			<label for="{uid}-message">Feedback</label>
@@ -110,9 +112,10 @@
 				bind:value={message}
 			></textarea>
 			<div class="count" id="{uid}-count">
-				{#if message.length >= MAX_FEEDBACK}
-					<span class="limit">You've reached the {limit}-character limit.</span>
-				{/if}
+				<!-- Always there, so a screen reader announces the warning when it appears (MEA-169). -->
+				<span class="limit" role="status">
+					{message.length >= MAX_FEEDBACK ? `You've reached the ${limit}-character limit.` : ''}
+				</span>
 				<span class="muted">{message.length.toLocaleString('en-US')} / {limit}</span>
 			</div>
 			<div class="field" role="group" aria-labelledby="{uid}-screenshot">
@@ -171,6 +174,15 @@
 		stroke-width: 2;
 		stroke-linecap: round;
 		stroke-linejoin: round;
+	}
+
+	/* Takes no room while empty. The room between the thanks and Close is Close's own. */
+	.thanks {
+		margin: 0;
+	}
+
+	.close {
+		margin-top: 0.75rem;
 	}
 
 	.count {

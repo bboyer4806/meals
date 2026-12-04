@@ -87,3 +87,25 @@ test('Show older keeps the search', async ({ page, db, person }) => {
 	await expect(page).toHaveURL(/\/groceries\/history\?q=milk&show=200$/);
 	await expect(page.getByLabel('Search history')).toHaveValue('milk');
 });
+
+test('says when a search found more than the page shows (MEA-171)', async ({
+	page,
+	db,
+	person
+}) => {
+	const aldi = addStore(db, person.householdId, 'Aldi');
+	receiveLines(db, person.householdId, aldi, 'Milk', 150);
+	receiveLines(db, person.householdId, aldi, 'Bread', 1);
+	const search = page.getByLabel('Search history');
+	const status = page.getByRole('status');
+
+	await open(page, '/groceries/history');
+	await expect(status).toHaveText('More than 100 items received');
+	await search.fill('bread');
+	await expect(status).toHaveText('1 item received');
+	await search.fill('milk');
+	await expect(status).toHaveText('More than 100 items received');
+	// Show older shows the rest, and says how many there are.
+	await page.getByRole('link', { name: 'Show older' }).click();
+	await expect(status).toHaveText('150 items received');
+});

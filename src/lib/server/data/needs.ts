@@ -625,22 +625,44 @@ export type LineChanges = {
 	note: string | null;
 };
 
+/**
+ * Refuses a change to a line that's received, or one that gives it a store it can't have (6.2): an
+ * ordered line needs one, and a store other than its own must be active. Its own keeps working if
+ * it was archived since (6.10). Its sheet and dragging it to another store share these rules
+ * (MEA-282).
+ */
+function checkEditable(householdId: number, line: GroceryLine, storeId: number | null): void {
+	if (line.status === 'received') error(400, 'Received lines can no longer be edited');
+	if (storeId === null && line.status === 'ordered') error(400, 'An ordered line needs a store');
+	if (storeId !== null && storeId !== line.storeId) requireActiveStore(householdId, storeId);
+}
+
 export function updateLine(householdId: number, needId: number, changes: LineChanges): void {
 	transaction(() => {
-		const line = getLine(householdId, needId);
-		if (line.status === 'received') error(400, 'Received lines can no longer be edited');
-		if (changes.storeId === null && line.status === 'ordered') {
-			error(400, 'An ordered line needs a store');
-		}
-		if (changes.storeId !== null && changes.storeId !== line.storeId) {
-			requireActiveStore(householdId, changes.storeId);
-		}
+		checkEditable(householdId, getLine(householdId, needId), changes.storeId);
 		db()
 			.update(groceryNeeds)
 			.set(changes)
 			.where(and(eq(groceryNeeds.id, needId), eq(groceryNeeds.householdId, householdId)))
 			.run();
 		fitAllocations(householdId, needId, changes.quantity, changes.unit);
+	});
+}
+
+/**
+ * Moves a line To Order or Ordered to another store, or a line To Order to No store, as dragging
+ * it onto that store's group on the list does (design 7, Grocery list; MEA-281). Only the line's
+ * store changes: its amount, note and status stay as they are, and so does the item's default
+ * store, which only a line leaving To Order changes (6.3, MEA-282).
+ */
+export function moveLine(householdId: number, needId: number, storeId: number | null): void {
+	transaction(() => {
+		checkEditable(householdId, getLine(householdId, needId), storeId);
+		db()
+			.update(groceryNeeds)
+			.set({ storeId })
+			.where(and(eq(groceryNeeds.id, needId), eq(groceryNeeds.householdId, householdId)))
+			.run();
 	});
 }
 
