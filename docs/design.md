@@ -1833,7 +1833,9 @@ date's dinners, and a restaurant request's Add makes a new Eating out dinner the
 completes its request (6.12). Edit, beside Add, changes a request's name and note as on the
 Menu, and leaves the dinners, and anything typed in them, as they are. The type,
 dishes, copying, moving, clearing and adding a request save as soon as they're made, and keep
-anything typed in the servings, restaurant and note for Save. On a date with no dinner, what's
+anything typed in the servings, restaurant and note for Save. A type picked fills in at once, and
+the other types are dimmed and can't be tapped until it's saved. When it can't be, the page says
+why, and the types show what's saved (MEA-145). On a date with no dinner, what's
 done while the change that plans it is still on its way, such as picking a dish or tapping Save
 just after a type, waits for it, then goes to the dinner it planned as if done then, so quick
 changes in a row all go through; a switch that would now take a dish off asks first. When that
