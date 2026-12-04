@@ -830,6 +830,12 @@ The rest of this section describes it as built.
   needs one: up to 30 characters, unique within the date ignoring case. Adding the second
   dinner asks for both labels. When clearing leaves one dinner, its label is removed. A new
   dinner starts as Cooking at home with the usual servings, an empty note and no dishes.
+- Add a dinner asks for the labels the date needs when it opens, and a reload while it's open
+  doesn't change what it asks. When Add dinner is refused, the sheet asks again from the date's
+  dinners as they are now, keeping what was typed (MEA-146). So when someone else added or
+  cleared a dinner meanwhile, and the sheet asked for a label too many or too few, nothing is
+  added, it says "This day's dinners changed. Check the labels and try again.", and the next try
+  can go through.
 - Servings start at the household's usual number (Q28).
 - A date with no dinner shows Cooking at home, with the usual servings and an empty note,
   without saving it. The date stays not planned until a dish, a copy, a type or Save plans it.
@@ -973,6 +979,12 @@ when someone else checked it off first, the row says "This line was already rece
   one dinner, with the new dinner's label). Nothing changes, the request stays active, and the
   page says why, when a label isn't right, someone changed the date's dinners meanwhile, or
   someone completed or removed the request (6.11).
+- When Add's sheet, asking which dinner or for labels, is refused, it asks again from the date's
+  dinners as they are now, keeping the labels typed, as Add a dinner does (6.9, MEA-146). When
+  someone changed the date's dinners meanwhile, it says "This day's dinners changed. Check the
+  labels and try again." When Add would now ask nothing, as for a dish once just one of the
+  date's dinners can have it, or on a date that now has 5 dinners, the sheet closes, its message
+  shows under Requests, and Add then does what it does without asking.
 - **Edit** (MEA-251), on each active request on the Menu and on a date's page, opens a sheet
   titled "Edit request" with the request's name and note as they are now: Dish, with suggestions
   as when asking for one, or Restaurant, then Note, with the same limits, and **Save** and

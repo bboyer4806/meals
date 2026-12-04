@@ -341,6 +341,8 @@ async function saveToWeek(page: Page, date: string) {
 
 const LEAVE = 'Leave without saving? What you typed may be lost.';
 const CHANGED = 'Someone changed this dinner since you opened it.';
+/** What Add a dinner's sheet and a request's Add sheet say in place of CHANGED (MEA-146). */
+const DAY_CHANGED = "This day's dinners changed. Check the labels and try again.";
 /** What a day says when someone cleared a dinner while something typed for it isn't saved. */
 const CLEARED = 'Someone cleared this dinner. Save to plan it again with what you typed.';
 
@@ -4728,6 +4730,69 @@ test('asks which dinner when several can have dishes, and labels a new one when 
 	await expect(section.getByText('No requests yet.')).toBeVisible();
 });
 
+test("asks again where a requested dish goes when someone else changed the day's dinners (MEA-146)", async ({
+	page,
+	db,
+	person
+}) => {
+	const gumbo = addRecipe(db, person.householdId, { name: 'Gumbo' });
+	const lasagna = addRecipe(db, person.householdId, { name: 'Lasagna' });
+	askFor(db, person, 'Gumbo', { dishId: gumbo, at: 1 });
+	askFor(db, person, 'Lasagna', { dishId: lasagna, at: 2 });
+	const section = requestsSection(page);
+
+	// The day's dinner can't have dishes, so the sheet asks for labels for a new one. Someone else
+	// adds a dinner meanwhile, Cooking at home, which can.
+	const one = addDays(today(), 1);
+	const out = addDinner(db, person.householdId, one, { type: 'eat_out', note: 'Pizza' });
+	await open(page, `/menu/${one}`);
+	await section.getByRole('button', { name: 'Add Gumbo' }).click();
+	const labels = page.getByRole('dialog', { name: 'Add Gumbo' });
+	await labels.getByLabel('Label for the dinner already planned').fill('Adults');
+	await labels.getByLabel('Label for the new dinner').fill('Kids');
+	labelDinner(db, out, 'Adults');
+	const kids = addDinner(db, person.householdId, one);
+	labelDinner(db, kids, 'Kids');
+	await labels.getByRole('button', { name: 'Add', exact: true }).click();
+	// Add asks nothing now, so the sheet closes and the requests say why.
+	await expect(labels).toBeHidden();
+	await expect(section.getByRole('alert')).toHaveText(DAY_CHANGED);
+	await expect(page.getByRole('region', { name: 'Kids' })).toBeVisible();
+	expect(dinnerDishes(db, kids)).toEqual([]);
+	expect(requestIds(db, person.householdId)).toHaveLength(2);
+	// Add then puts it on the one dinner that can have it.
+	await section.getByRole('button', { name: 'Add Gumbo' }).click();
+	await expect(section.getByText('Added Gumbo to Kids.', { exact: true })).toBeFocused();
+	expect(dinnerDishes(db, kids)).toEqual([{ name: 'Gumbo', role: 'main' }]);
+	expect(dinnerRows(db, person.householdId, one)).toHaveLength(2);
+
+	// Two dinners can have it, so the sheet asks which. Someone else clears one and adds another
+	// meanwhile.
+	const two = addDays(today(), 2);
+	const adults = addDinner(db, person.householdId, two);
+	const teens = addDinner(db, person.householdId, two, { type: 'going' });
+	labelDinner(db, adults, 'Adults');
+	labelDinner(db, teens, 'Teens');
+	await open(page, `/menu/${two}`);
+	await section.getByRole('button', { name: 'Add Lasagna' }).click();
+	const pick = page.getByRole('dialog', { name: 'Add Lasagna' });
+	await expect(pick.getByRole('button', { name: 'Teens' })).toBeVisible();
+	db.prepare('delete from dinners where id = ?').run(teens);
+	const guests = addDinner(db, person.householdId, two);
+	labelDinner(db, guests, 'Guests');
+	await pick.getByRole('button', { name: 'Teens' }).click();
+	await expect(pick.getByRole('alert')).toHaveText(DAY_CHANGED);
+	// It asks again from the dinners as they are now.
+	await expect(pick.getByRole('button', { name: 'Teens' })).toHaveCount(0);
+	await expect(pick.getByRole('button', { name: 'Adults' })).toBeVisible();
+	await pick.getByRole('button', { name: 'Guests' }).click();
+	await expect(pick).toBeHidden();
+	await expect(section.getByText('Added Lasagna to Guests.', { exact: true })).toBeFocused();
+	expect(dinnerDishes(db, guests)).toEqual([{ name: 'Lasagna', role: 'main' }]);
+	expect(dinnerDishes(db, adults)).toEqual([]);
+	await expect(section.getByText('No requests yet.')).toBeVisible();
+});
+
 test("plans a day with no dinner, and changes nothing when a request can't go on the day", async ({
 	page,
 	db,
@@ -5028,6 +5093,82 @@ test("changes nothing when a requested restaurant can't go on the day", async ({
 	await expect(page.getByText('Not planned yet.')).toBeVisible();
 	expect(dinnerRows(db, person.householdId, empty)).toEqual([]);
 	expect(requestIds(db, person.householdId)).toEqual([kept]);
+});
+
+test("asks again for a requested restaurant's labels when someone else changed the day's dinners (MEA-146)", async ({
+	page,
+	db,
+	person
+}) => {
+	askFor(db, person, 'Olive Garden', { note: 'For her birthday', at: 1 });
+	const tacoBar = askFor(db, person, 'Taco Bar', { at: 2 });
+	const section = requestsSection(page);
+
+	// The day has one dinner, so the sheet asks for both labels. Someone else adds a second
+	// meanwhile, labeling both.
+	const date = addDays(today(), 1);
+	const home = addDinner(db, person.householdId, date, { note: 'Grandma visits' });
+	await open(page, `/menu/${date}`);
+	await section.getByRole('button', { name: 'Add Olive Garden' }).click();
+	const sheet = page.getByRole('dialog', { name: 'Add Olive Garden' });
+	const firstLabel = sheet.getByLabel('Label for the dinner already planned');
+	const newLabel = sheet.getByLabel('Label for the new dinner');
+	await firstLabel.fill('Kids');
+	await newLabel.fill('Adults');
+	labelDinner(db, home, 'Family');
+	const lunch = addDinner(db, person.householdId, date, { type: 'leftovers' });
+	labelDinner(db, lunch, 'Lunch');
+	await sheet.getByRole('button', { name: 'Add', exact: true }).click();
+	await expect(sheet.getByRole('alert')).toHaveText(DAY_CHANGED);
+	// It asks again, now only for the new dinner's label, as typed.
+	await expect(sheet).toContainText(
+		'Olive Garden goes on a new Eating out dinner. Give it a label, such as Kids or Adults.'
+	);
+	await expect(firstLabel).toHaveCount(0);
+	await expect(newLabel).toHaveValue('Adults');
+	expect(dinnerRows(db, person.householdId, date)).toHaveLength(2);
+	expect(requestIds(db, person.householdId)).toHaveLength(2);
+	// So trying again adds it.
+	await sheet.getByRole('button', { name: 'Add', exact: true }).click();
+	await expect(sheet).toBeHidden();
+	await expect(section.getByText('Added Olive Garden to Adults.', { exact: true })).toBeFocused();
+	expect(dinnerRows(db, person.householdId, date)).toEqual([
+		{ id: home, label: 'Family', type: 'cook', restaurant: null, note: 'Grandma visits' },
+		{ id: lunch, label: 'Lunch', type: 'leftovers', restaurant: null, note: null },
+		{
+			id: expect.any(Number),
+			label: 'Adults',
+			type: 'eat_out',
+			restaurant: 'Olive Garden',
+			note: 'For her birthday'
+		}
+	]);
+	expect(requestIds(db, person.householdId)).toEqual([tacoBar]);
+
+	// The day has four dinners, so the sheet asks for the new one's label. Someone else adds a fifth
+	// meanwhile, so it can't go on the day: Add asks nothing now, and the requests say why.
+	const four = addDays(today(), 2);
+	for (const label of ['A', 'B', 'C', 'D']) {
+		labelDinner(db, addDinner(db, person.householdId, four, { type: 'leftovers' }), label);
+	}
+	await open(page, `/menu/${four}`);
+	await section.getByRole('button', { name: 'Add Taco Bar' }).click();
+	const fifth = page.getByRole('dialog', { name: 'Add Taco Bar' });
+	await fifth.getByLabel('Label for the new dinner').fill('F');
+	labelDinner(db, addDinner(db, person.householdId, four, { type: 'leftovers' }), 'E');
+	await fifth.getByRole('button', { name: 'Add', exact: true }).click();
+	await expect(fifth).toBeHidden();
+	await expect(section.getByRole('alert')).toHaveText(
+		'This day already has 5 dinners. Clear one to add another.'
+	);
+	expect(dinnerRows(db, person.householdId, four).map(({ label }) => label)).toEqual([
+		'A',
+		'B',
+		'C',
+		'D',
+		'E'
+	]);
+	expect(requestIds(db, person.householdId)).toEqual([tacoBar]);
 });
 
 test('fits a long requested restaurant on a phone and a computer, on the day and the week', async ({
@@ -5510,6 +5651,71 @@ test('plans two dinners on a day, each with its own label, dishes, Save and Clea
 	await expect(page.getByLabel('Note', { exact: true })).toHaveValue('Early');
 	expect(labels()).toEqual([null]);
 	expect(dinnerRow(db, person.householdId, date)?.id).not.toBe(adultsId);
+});
+
+test("asks again for Add a dinner's labels when someone else changed the day's dinners (MEA-146)", async ({
+	page,
+	db,
+	person
+}) => {
+	const labels = (date: string) =>
+		db
+			.prepare('select label from dinners where household_id = ? and date = ? order by id')
+			.pluck()
+			.all(person.householdId, date);
+	const sheet = page.getByRole('dialog', { name: 'Add a dinner' });
+	const firstLabel = sheet.getByLabel('Label for the dinner already planned');
+	const newLabel = sheet.getByLabel('Label for the new dinner');
+	const addIt = sheet.getByRole('button', { name: 'Add dinner' });
+
+	// The day has one dinner, so the sheet asks for both labels. Someone else adds a second
+	// meanwhile, labeling both.
+	const one = addDays(today(), 1);
+	const first = addDinner(db, person.householdId, one, { note: 'After bedtime' });
+	await open(page, `/menu/${one}`);
+	await page.getByRole('button', { name: 'Add a dinner' }).click();
+	await firstLabel.fill('Adults');
+	await newLabel.fill('Teens');
+	labelDinner(db, first, 'Grown-ups');
+	labelDinner(db, addDinner(db, person.householdId, one), 'Kids');
+	await addIt.click();
+	await expect(sheet.getByRole('alert')).toHaveText(DAY_CHANGED);
+	// It asks again, now only for the new dinner's label, as typed.
+	await expect(firstLabel).toHaveCount(0);
+	await expect(newLabel).toHaveValue('Teens');
+	expect(labels(one)).toEqual(['Grown-ups', 'Kids']);
+	// So trying again adds it.
+	await addIt.click();
+	await expect(sheet).toBeHidden();
+	await expect(page.getByRole('heading', { name: 'Teens' })).toBeFocused();
+	await expect(page.getByRole('region', { name: 'Kids' })).toBeVisible();
+	expect(labels(one)).toEqual(['Grown-ups', 'Kids', 'Teens']);
+
+	// The day has three dinners, so the sheet asks only for the new one's label. Someone else
+	// clears two meanwhile, which takes the label off the one left (6.9).
+	const three = addDays(today(), 2);
+	const [kept, ...cleared] = ['Adults', 'Kids', 'Teens'].map((label) => {
+		const dinnerId = addDinner(db, person.householdId, three);
+		labelDinner(db, dinnerId, label);
+		return dinnerId;
+	});
+	await open(page, `/menu/${three}`);
+	await page.getByRole('button', { name: 'Add a dinner' }).click();
+	await expect(firstLabel).toHaveCount(0);
+	await newLabel.fill('Guests');
+	for (const dinnerId of cleared) db.prepare('delete from dinners where id = ?').run(dinnerId);
+	db.prepare('update dinners set label = null where id = ?').run(kept);
+	await addIt.click();
+	await expect(sheet.getByRole('alert')).toHaveText(DAY_CHANGED);
+	// It asks again, now for both labels, keeping the new dinner's.
+	await expect(firstLabel).toHaveValue('');
+	await expect(newLabel).toHaveValue('Guests');
+	expect(labels(three)).toEqual([null]);
+	await firstLabel.fill('Adults');
+	await addIt.click();
+	await expect(sheet).toBeHidden();
+	await expect(page.getByRole('heading', { name: 'Guests' })).toBeFocused();
+	expect(labels(three)).toEqual(['Adults', 'Guests']);
 });
 
 // Dragging a day onto another in the week (design 7, Menu; 2.2.2). Only a mouse or trackpad drags,

@@ -22,6 +22,15 @@ export function hasDishes(type: DinnerType): boolean {
 /** Why a dish can't go on a dinner of the other types. */
 export const NO_DISHES = 'Switch to Cooking at home or Bringing a dish to add dishes';
 
+/** Why a change the page made for a date's dinners is refused when someone changed them since. */
+export const DINNER_CHANGED = 'Someone changed this dinner since you opened it.';
+
+/**
+ * What Add a dinner's sheet and a request's Add sheet say in place of DINNER_CHANGED, as they ask
+ * again from the date's dinners as they are now (MEA-146).
+ */
+export const DAY_CHANGED = "This day's dinners changed. Check the labels and try again.";
+
 /** Only Eating out has a restaurant, an optional name as typed (6.9). */
 export function hasRestaurant(type: DinnerType): boolean {
 	return type === 'eat_out';
