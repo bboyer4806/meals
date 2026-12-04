@@ -1,6 +1,18 @@
 import type Database from 'better-sqlite3';
 import type { Page } from '@playwright/test';
-import { addItem, addRecipe, addStore, expect, open, test } from './fixtures.ts';
+import {
+	addDays,
+	addDinner,
+	addItem,
+	addRecipe,
+	addStore,
+	announcements,
+	expect,
+	open,
+	paragraph,
+	test,
+	today
+} from './fixtures.ts';
 
 // Recipes, History and Items search as people type (design 7, "Search").
 
@@ -25,10 +37,30 @@ function countLoads(page: Page) {
 	return loads;
 }
 
+// What each list's status says when it shows both of its two, one of them, or none for "zzz".
 const lists = [
-	{ path: '/recipes', label: 'Search recipes', names: '.recipes .name' },
-	{ path: '/groceries/history', label: 'Search history', names: 'section.card strong' },
-	{ path: '/groceries/items', label: 'Search items', names: '.list .name' }
+	{
+		path: '/recipes',
+		label: 'Search recipes',
+		names: '.recipes .name',
+		said: { both: '2 recipes', one: '1 recipe', none: 'No recipes matching “zzz”.' }
+	},
+	{
+		path: '/groceries/history',
+		label: 'Search history',
+		names: 'section.card strong',
+		said: {
+			both: '2 items received',
+			one: '1 item received',
+			none: 'Nothing received yet matching “zzz”.'
+		}
+	},
+	{
+		path: '/groceries/items',
+		label: 'Search items',
+		names: '.list .name',
+		said: { both: '2 items', one: '1 item', none: 'No items matching “zzz”.' }
+	}
 ];
 
 for (const list of lists) {
@@ -68,7 +100,58 @@ for (const list of lists) {
 		await page.goBack();
 		await expect(page).toHaveURL(/\/menu$/);
 	});
+
+	test(`says what each search of ${list.path} found (MEA-171)`, async ({ page, db, person }) => {
+		addRecipe(db, person.householdId, { name: 'Banana bread' });
+		addRecipe(db, person.householdId, { name: 'Milkshake' });
+		addReceived(db, person.householdId);
+		const search = page.getByLabel(list.label);
+		// Always there, so a screen reader announces each change to it.
+		const status = page.getByRole('status');
+
+		await open(page, list.path);
+		await expect(status).toHaveText(list.said.both);
+		const said = await announcements(status);
+
+		await search.fill('mil');
+		await expect(status).toHaveText(list.said.one);
+		// A search that finds what the last one did says it again.
+		await search.press('k');
+		await expect(page).toHaveURL(/\?q=milk(&|$)/);
+		await expect.poll(said).toEqual([list.said.one, list.said.one]);
+		await search.fill('zzz');
+		await expect(status).toHaveText(list.said.none);
+		// Clearing the box says how many the whole list has.
+		await search.fill('');
+		await expect.poll(said).toEqual([list.said.one, list.said.one, list.said.none, list.said.both]);
+	});
 }
+
+test('counts the recipes a search found in either view, and says when they are archived (MEA-171)', async ({
+	page,
+	db,
+	person
+}) => {
+	const applePie = addRecipe(db, person.householdId, { name: 'Apple pie' });
+	addRecipe(db, person.householdId, { name: 'Pecan pie' });
+	addRecipe(db, person.householdId, { name: 'Tacos' });
+	addRecipe(db, person.householdId, { name: 'Pie crust', archived: true });
+	// Made yesterday, so Grouped shows it in one group and the others in another.
+	addDinner(db, person.householdId, addDays(today(), -1), { dishes: [[applePie, 'main']] });
+	const search = page.getByLabel('Search recipes');
+	const status = page.getByRole('status');
+
+	await open(page, '/recipes?view=grouped');
+	await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Recently made', 'Never made']);
+	await expect(status).toHaveText('3 recipes');
+	await search.fill('pie');
+	await expect(status).toHaveText('2 recipes');
+	// Other changes to how many the list shows are said too.
+	await page.getByRole('link', { name: 'Show archived' }).click();
+	await expect(status).toHaveText('1 archived recipe');
+	await search.fill('zzz');
+	await expect(status).toHaveText('No archived recipes matching “zzz”.');
+});
 
 test('keeps what is typed while the list is updating', async ({ page, db, person }) => {
 	addRecipe(db, person.householdId, { name: 'Apple pie' });
@@ -227,7 +310,7 @@ test('sets the box from the address on other navigations', async ({ page, db, pe
 
 	await open(page, '/recipes');
 	await search.fill('zzz');
-	await expect(page.getByText('No recipes matching “zzz”.')).toBeVisible();
+	await expect(paragraph(page, 'No recipes matching “zzz”.')).toBeVisible();
 	await page.getByRole('link', { name: 'Show all recipes' }).click();
 	await expect(page).toHaveURL(/\/recipes$/);
 	await expect(search).toHaveValue('');

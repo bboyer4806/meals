@@ -5,7 +5,16 @@
 	// The search box of a list's GET form, which searches as people type (section 7, "Search").
 	// The form carries data-sveltekit-replacestate and data-sveltekit-reset="false", so the box
 	// keeps focus and typing adds no Back steps.
-	let { label, value }: { label: string; value: string } = $props();
+	let {
+		label,
+		value,
+		results
+	}: {
+		label: string;
+		value: string;
+		/** How many the list shows, such as "12 recipes", or its sentence for when none match. */
+		results: string;
+	} = $props();
 
 	const DELAY = 300;
 
@@ -66,3 +75,8 @@
 	enterkeyhint="search"
 	oninput={typed}
 />
+<!-- Always there, so a screen reader announces what each search found, and any other change to
+	what the list shows, such as a tag (MEA-171). A new search puts its words in as new text, so
+	they're announced even when the last search's were the same, such as "2 recipes" for "pi" and
+	then "pie". -->
+<p class="visually-hidden" role="status">{#key value}{results}{/key}</p>

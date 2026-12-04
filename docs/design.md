@@ -853,8 +853,10 @@ The rest of this section describes it as built.
   zone (2.3), since one planned for a later date isn't made yet. Each group shows its dishes,
   how many times it was made, and when it was last made. The most-made groups are listed
   first. Typing, up to 80 characters as in a dish name, filters to groups with a dish whose
-  name matches, most recent first. Copying sets the type and the dishes with their roles. Each
-  dinner counts on its own, so a date with Kids and Adults dinners counts as one make for each.
+  name matches, most recent first. After each change to the search, screen readers hear how many
+  groups it leaves, such as "2 past dinners", or "No past dinners with “fish”." (MEA-171).
+  Copying sets the type and the dishes with their roles. Each dinner counts on its own, so a
+  date with Kids and Adults dinners counts as one make for each.
 - The picker asks for the groups each time it opens, rather than the date's page sending them,
   so the page and its reload after every change stay small however long the household's history
   grows (MEA-102). Until they come, it says "Loading past dinners…". Without an answer from Meals
@@ -1520,7 +1522,11 @@ replaces the address instead of adding Back steps: Back from a searched list lea
 Back from a recipe opened from a search returns to that search. A search box only matches what
 its list already matched; there are no suggestions under it. While the device says it's offline,
 typing doesn't search, so the list and what's typed stay on screen; Enter still searches
-(MEA-80).
+(MEA-80). After each search, screen readers hear what it found, even when it's what the last one
+found: how many the list shows, such as "12 recipes", "2 archived recipes", "3 items" or "3 items
+received" ("More than 100 items received" when Show older has more), or the list's sentence for
+none, such as "No recipes matching “pie”." They also hear other changes to how many it shows, such
+as after tapping a tag (MEA-171).
 
 **Recipes.** Import and New recipe sit beside the title, and go under it together on a screen too
 narrow for both, such as a 320 px phone, so the title's words stay whole (MEA-159).
