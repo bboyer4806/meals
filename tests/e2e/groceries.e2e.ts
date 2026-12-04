@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { UNREACHABLE, addStore, dropActions, expect, open, test } from './fixtures.ts';
+import { UNREACHABLE, addStore, dropActions, expect, lineCount, open, test } from './fixtures.ts';
 
 function addForm(page: Page) {
 	return page.getByRole('form', { name: 'Add to the list' });
@@ -452,6 +452,19 @@ test('puts the store under quantity and unit on a phone too narrow for it beside
 	expect((await where(store)).y).toBeGreaterThanOrEqual(below);
 	const across = await where(item);
 	expect(await where(store)).toMatchObject({ x: across.x, width: across.width });
+});
+
+test('keeps the Groceries title whole on phones', async ({ page, person: _ }) => {
+	await open(page, '/groceries');
+	const title = page.getByRole('heading', { name: 'Groceries', level: 1 });
+
+	// Beside Items, Grocery History and Party lists, it would break mid-word on phones from 340 px
+	// wide to the Pixel 7 the tests run as, on as many as 8 lines, so they go under it and it shows
+	// on one line (MEA-283).
+	for (const width of [340, 360, 375, 390, 412]) {
+		await page.setViewportSize({ width, height: 640 });
+		expect(await lineCount(title), `${width} px`).toBe(1);
+	}
 });
 
 test('offers to add a name that matches no item as a new item', async ({ page, person: _ }) => {

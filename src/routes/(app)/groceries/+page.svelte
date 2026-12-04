@@ -328,7 +328,7 @@
 {/if}
 
 <div class="title row">
-	<h1 class="grow">Groceries</h1>
+	<h1>Groceries</h1>
 	<div class="row">
 		<a class="link-tap" href="/groceries/items">Items</a>
 		<a class="link-tap" href="/groceries/history">Grocery History</a>
@@ -704,7 +704,9 @@
 </Sheet>
 
 <style>
-	/* The links go under the heading together when they don't fit beside it. */
+	/* The title takes the rest of the row but keeps its word whole: where there isn't room for it
+	   beside the links, they go under it together (design 7, Grocery list; MEA-247). Not .grow,
+	   which would let it shrink to a letter wide (MEA-283). */
 	.title {
 		margin-bottom: 0.5rem;
 		flex-wrap: wrap;
@@ -712,8 +714,8 @@
 	}
 
 	.title h1 {
+		flex: 1;
 		margin: 0;
-		min-width: auto;
 	}
 
 	.title a {

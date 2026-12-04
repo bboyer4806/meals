@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import Database from 'better-sqlite3';
 
 export { expect };
@@ -46,6 +46,15 @@ export const test = base.extend<Fixtures>({
 export async function open(page: Page, path: string) {
 	await page.goto(path);
 	await expect(page.locator('html[data-started]')).toBeAttached();
+}
+
+/** How many lines a heading's text is on. */
+export function lineCount(heading: Locator) {
+	return heading.evaluate((element) => {
+		const text = document.createRange();
+		text.selectNodeContents(element);
+		return new Set([...text.getClientRects()].map((line) => Math.round(line.top))).size;
+	});
 }
 
 /**
