@@ -2800,3 +2800,65 @@ test('fits long names and words on a phone screen without scrolling sideways', a
 		expect(await sideways(), path).toBe(0);
 	}
 });
+
+/** How many lines a heading's text is on. */
+function lineCount(heading: Locator) {
+	return heading.evaluate((element) => {
+		const text = document.createRange();
+		text.selectNodeContents(element);
+		return new Set([...text.getClientRects()].map((line) => Math.round(line.top))).size;
+	});
+}
+
+test('puts Import and New recipe under the title on a phone too narrow for them beside it', async ({
+	page,
+	person: _
+}) => {
+	const where = async (locator: Locator) => (await locator.boundingBox())!;
+	const title = page.getByRole('heading', { level: 1 });
+	const importLink = page.getByRole('link', { name: 'Import', exact: true });
+	const newRecipe = page.getByRole('link', { name: 'New recipe', exact: true });
+	await open(page, '/recipes');
+
+	// On the Pixel 7 the tests run as, they're beside it, and it shows on one line.
+	const beside = await where(title);
+	expect((await where(newRecipe)).y).toBeLessThan(beside.y + beside.height);
+	expect(await lineCount(title)).toBe(1);
+
+	// Beside them on a 320 px phone, the title would break mid-word, as "Reci" and "pes", so they
+	// go under it together, and it shows whole on one line. So does Archived recipes (MEA-159).
+	await page.setViewportSize({ width: 320, height: 640 });
+	for (const path of ['/recipes', '/recipes?archived=1']) {
+		await open(page, path);
+		const above = await where(title);
+		expect(await lineCount(title), path).toBe(1);
+		expect((await where(importLink)).y, path).toBeGreaterThanOrEqual(above.y + above.height);
+		expect((await where(newRecipe)).y, path).toBe((await where(importLink)).y);
+	}
+});
+
+test('puts the prep note under amount and unit on a phone too narrow for it beside them', async ({
+	page,
+	person: _
+}) => {
+	await open(page, '/recipes/new');
+	const where = async (field: Locator) => (await field.boundingBox())!;
+	const row = ingredientRow(page, 1);
+	const item = row.getByRole('combobox', { name: 'Item', exact: true });
+	const amount = row.getByLabel('Amount', { exact: true });
+	const prepNote = row.getByLabel('Prep note', { exact: true });
+	await prepNote.fill('finely chopped');
+
+	// On the Pixel 7 the tests run as, it's beside them.
+	expect((await where(prepNote)).y).toBe((await where(amount)).y);
+
+	// Beside them on a 320 px phone, it would show about eight letters, so it goes under them,
+	// across the row like the item, where "finely chopped" shows whole (MEA-159).
+	await page.setViewportSize({ width: 320, height: 640 });
+	const below = (await where(amount)).y + (await where(amount)).height;
+	expect((await where(prepNote)).y).toBeGreaterThanOrEqual(below);
+	const across = await where(item);
+	expect(await where(prepNote)).toMatchObject({ x: across.x, width: across.width });
+	const hidden = (input: HTMLInputElement) => input.scrollWidth - input.clientWidth;
+	expect(await prepNote.evaluate(hidden)).toBe(0);
+});

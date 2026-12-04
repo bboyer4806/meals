@@ -1513,7 +1513,9 @@ its list already matched; there are no suggestions under it. While the device sa
 typing doesn't search, so the list and what's typed stay on screen; Enter still searches
 (MEA-80).
 
-**Recipes.** A **Sort** dropdown beside the search box offers **Name** (A to Z, the default) and
+**Recipes.** Import and New recipe sit beside the title, and go under it together on a screen too
+narrow for both, such as a 320 px phone, so the title's words stay whole (MEA-159).
+A **Sort** dropdown beside the search box offers **Name** (A to Z, the default) and
 **Rating** (highest first). Choosing one reorders the list right away, and like the search adds no
 Back step.
 Rating uses the household's exact average, not the rounded one shown; unrated recipes go last,
@@ -1648,7 +1650,9 @@ without buttons, Tried it, ratings, "Requested" or navigation (including "‹ Re
 (pre-filled with the household's usual number for a new recipe), prep and cook minutes,
 tags (with suggestions), ingredients, steps (one per line in a single text box), notes,
 source, and nutrition. Each ingredient row has an amount, a unit (pick a known unit or
-type your own), an item (with suggestions, or a new one) and a prep note. Rows move with
+type your own), an item (with suggestions, or a new one) and a prep note. The prep note goes
+under the amount and unit, across the row, on a screen too narrow for it to show about 11
+letters beside them, such as a 320 px phone (MEA-159). Rows move with
 up and down buttons, and "Add section" inserts a heading. Remove takes a row out and gives focus
 to the next row's Remove, or the previous row's for the last row: a button rather than a field,
 so a phone's keyboard stays closed. Screen readers also hear which row went, such as "Removed

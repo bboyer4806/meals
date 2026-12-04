@@ -318,6 +318,7 @@
 
 	.amounts {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 0.5rem;
 		margin-top: 0.5rem;
 	}
@@ -336,8 +337,11 @@
 		width: 5rem;
 	}
 
+	/* Beside amount and unit, the prep note is at least 7rem wide, about 11 letters. Where there
+	   isn't room for that, as on a phone under about 360 px wide, it goes under them, across the
+	   row like the item (design 7, Edit recipe; MEA-159). */
 	.prep {
-		flex: 1;
+		flex: 1 1 7rem;
 		min-width: 0;
 	}
 
