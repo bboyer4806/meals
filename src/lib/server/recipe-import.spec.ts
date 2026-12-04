@@ -356,8 +356,8 @@ describe('importRecipeFile', () => {
 		expect(result).toEqual({
 			kind: 'problems',
 			problems: [
-				'Row 1: Ingredients is there twice. Keep one Ingredients column.',
-				'Row 1: Steps is there twice. Keep one Steps column.'
+				'Row 1: Ingredients is there more than once. Keep one Ingredients column.',
+				'Row 1: Steps is there more than once. Keep one Steps column.'
 			]
 		});
 		expect(names()).toEqual([]);

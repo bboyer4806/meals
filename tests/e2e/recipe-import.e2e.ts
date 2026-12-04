@@ -237,8 +237,8 @@ test('lists a column repeated three times once, instead of an error page (MEA-15
 	await page.getByRole('button', { name: 'Import' }).click();
 
 	await expect(page.getByRole('alert').getByRole('listitem')).toHaveText([
-		'Row 1: Ingredients is there twice. Keep one Ingredients column.',
-		'Row 1: Steps is there twice. Keep one Steps column.'
+		'Row 1: Ingredients is there more than once. Keep one Ingredients column.',
+		'Row 1: Steps is there more than once. Keep one Steps column.'
 	]);
 });
 
