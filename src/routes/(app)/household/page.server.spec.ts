@@ -2,7 +2,7 @@ import { format } from 'node:util';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '#lib/server/config.ts';
-import { INVITE_LIMIT, listInvites } from '#lib/server/data/households.ts';
+import { getHousehold, INVITE_LIMIT, listInvites } from '#lib/server/data/households.ts';
 import { db } from '#lib/server/db/index.ts';
 import { households, invites, users } from '#lib/server/db/schema.ts';
 import { freshDb, makeHousehold, TEST_ENV } from '#lib/server/testing.ts';
@@ -197,5 +197,21 @@ describe('invite emails (6.1, MEA-26)', () => {
 		await post('invite', { email: 'pat@example.com', householdId: String(other.householdId) });
 		expect(listInvites(householdId)).toHaveLength(1);
 		expect(listInvites(other.householdId)).toEqual([]);
+	});
+});
+
+describe('settings', () => {
+	it('saves the time zone by its canonical name (section 5, MEA-272)', async () => {
+		const settings = { name: 'The Smiths', defaultServings: '4' };
+		expect(await post('settings', { ...settings, timeZone: 'us/eastern' })).toEqual({
+			action: 'settings',
+			message: 'Saved.'
+		});
+		expect(getHousehold(householdId).timeZone).toBe('America/New_York');
+		expect(await post('settings', { ...settings, timeZone: 'Mars/Olympus' })).toMatchObject({
+			status: 400,
+			data: { action: 'settings', error: 'Pick a time zone' }
+		});
+		expect(getHousehold(householdId).timeZone).toBe('America/New_York');
 	});
 });

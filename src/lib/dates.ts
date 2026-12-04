@@ -94,3 +94,15 @@ export function isValidTimeZone(timeZone: string): boolean {
 		return false;
 	}
 }
+
+/**
+ * A time zone by its canonical name, the one Node gives it: America/Chicago for america/chicago
+ * and for US/Central. These are the names Intl.supportedValuesOf('timeZone') lists for the time
+ * zone picker. Households' time zones are saved this way, so equivalent names share one date
+ * formatter (section 5, MEA-272). Throws a RangeError for a name that isn't a time zone.
+ */
+export function canonicalTimeZone(timeZone: string): string {
+	// Temporal keeps an alias as given, and a later Node's Intl may too, which dates.spec.ts
+	// would catch.
+	return new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone;
+}

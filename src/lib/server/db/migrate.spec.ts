@@ -683,3 +683,58 @@ describe('received-line-stores', () => {
 		]);
 	});
 });
+
+// The change that saves households' time zones by their canonical names (section 5, MEA-272).
+describe('canonical-time-zones', () => {
+	/** A database from just before the change, with one household per saved time zone, in order. */
+	function savedBefore(timeZones: string[]): Database.Database {
+		const sqlite = new Database(':memory:');
+		migrate(sqlite, foldersBefore('0032_canonical-time-zones'));
+		timeZones.forEach((timeZone, i) => {
+			sqlite
+				.prepare(
+					'insert into households (name, default_servings, time_zone, created_at, standard_items_added_at) values (?, ?, ?, ?, ?)'
+				)
+				.run(`H${i}`, i + 1, timeZone, i, i + 10);
+		});
+		return sqlite;
+	}
+
+	const households = (sqlite: Database.Database) =>
+		sqlite.prepare('select * from households order by id').all() as Record<string, unknown>[];
+
+	it('gives each household its time zone by its canonical name, and keeps the rest', () => {
+		const sqlite = savedBefore([
+			'America/Chicago',
+			'america/chicago',
+			'US/Central',
+			'Asia/Kolkata',
+			'Etc/UTC',
+			'UTC'
+		]);
+		const before = households(sqlite);
+
+		migrate(sqlite, 'drizzle');
+
+		const canonical = [
+			'America/Chicago',
+			'America/Chicago',
+			'America/Chicago',
+			'Asia/Calcutta',
+			'UTC',
+			'UTC'
+		];
+		// Later migrations may add columns, which these rows didn't have.
+		expect(households(sqlite)).toMatchObject(
+			before.map((row, i) => ({ ...row, time_zone: canonical[i] }))
+		);
+	});
+
+	it("stops at a time zone Node doesn't know, changing nothing", () => {
+		const sqlite = savedBefore(['US/Central', 'Mars/Olympus']);
+		const before = applied(sqlite);
+		expect(() => migrate(sqlite, 'drizzle')).toThrow('Mars/Olympus');
+		expect(households(sqlite).map((row) => row.time_zone)).toEqual(['US/Central', 'Mars/Olympus']);
+		expect(applied(sqlite)).toBe(before);
+	});
+});

@@ -458,6 +458,12 @@ Q28), `time_zone` (an IANA name such as `America/Chicago`), `created_at`,
 until then; 6.13), `default_dishes_revision` (the last revision of the default dishes its Recipes
 got; 0 until it gets the first; 6.18), `default_dish_photos_added_at` (when its dishes got the
 default dishes' photos, which happens once; empty until then; 6.19).
+The time zone is saved by its canonical name, the one Node gives it, from setup, Household and an
+AI assistant's change alike (6.17, MEA-272): `america/chicago` and `US/Central` are saved as
+`America/Chicago`. These are the names the time zone picker lists, and the names of one zone share
+one date formatter. Node keeps some older names, such as `Asia/Calcutta` for the zone IANA now
+calls `Asia/Kolkata`. Until MEA-272, a time zone was saved as sent. Each then became its canonical
+name.
 
 **users:** `household_id` (empty only until they join or set up a household; 6.1), `google_sub`
 (Google's permanent account ID, unique), `email` (unique, lowercase), `name`,

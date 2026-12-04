@@ -3,6 +3,7 @@ import { basename, dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
+import { canonicalTimeZone } from '../../dates.ts';
 import { foldCase } from '../../text.ts';
 import * as schema from './schema.ts';
 
@@ -56,8 +57,8 @@ export function insertBatches<T>(rows: T[]): T[][] {
  * commits, so a migration that breaks them rolls back instead of being recorded. A table a
  * migration rebuilds still never gives a deleted row's id again. Keeps the same bookkeeping table
  * as Drizzle's own migrator. Registers fold() first, so migrations and the app's queries match
- * names the same way. A database file that already has data is copied before any migration
- * changes it (4.4).
+ * names the same way, and canonical_time_zone(), so migrations name time zones as the app saves
+ * them. A database file that already has data is copied before any migration changes it (4.4).
  */
 export function migrate(sqlite: Database.Database, folder: string): void {
 	// SQLite's lower() only folds A-Z, so name matching and search use this instead. It is used
@@ -66,6 +67,8 @@ export function migrate(sqlite: Database.Database, folder: string): void {
 	sqlite.function('fold', { deterministic: true }, (value: unknown) =>
 		typeof value === 'string' ? foldCase(value) : value
 	);
+	// Used in migrations only, and likewise never in the schema (section 5, MEA-272).
+	sqlite.function('canonical_time_zone', { deterministic: true }, canonicalTimeZone);
 	sqlite.exec(
 		'CREATE TABLE IF NOT EXISTS "__drizzle_migrations" (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at numeric)'
 	);

@@ -96,7 +96,8 @@ describe('households', () => {
 			householdId,
 			name: '  The   Smiths ',
 			defaultServings: 3,
-			timeZone: 'America/New_York'
+			// Saved by its canonical name, America/New_York (section 5, MEA-272).
+			timeZone: 'us/eastern'
 		};
 		expect(make(change)).toMatchObject({
 			title: "Change the household's settings",

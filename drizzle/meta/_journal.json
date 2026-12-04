@@ -225,6 +225,13 @@
       "when": 1795280159171,
       "tag": "0031_received-line-store-keys",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1796389112526,
+      "tag": "0032_canonical-time-zones",
+      "breakpoints": true
     }
   ]
 }
