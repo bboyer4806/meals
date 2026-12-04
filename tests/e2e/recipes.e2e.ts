@@ -1109,7 +1109,8 @@ test("rates a recipe from its page, shown with the household's average on its ca
 	addRecipe(db, person.householdId, { name: 'Pancakes' });
 	const card = page.getByRole('link', { name: /^Omelet/ });
 	const cardRating = page.locator('.recipes .rating');
-	const average = page.locator('.rating .average');
+	// The average as it's shown. Screen readers hear it in words instead (MEA-175).
+	const average = page.locator('.rating .average [aria-hidden="true"]');
 	const fourStars = page.getByRole('button', { name: '4 stars' });
 
 	await open(page, `/recipes/${dishId}`);
@@ -1117,6 +1118,9 @@ test("rates a recipe from its page, shown with the household's average on its ca
 	// Saved on tap, with no Save button.
 	await fourStars.click();
 	await expect(average).toHaveText('★ 4 (1)');
+	await expect(page.locator('.rating .average')).toMatchAriaSnapshot(
+		'- text: Rated 4 by 1 person'
+	);
 	await expect(fourStars).toHaveAttribute('aria-pressed', 'true');
 	await page.reload();
 	await expect(average).toHaveText('★ 4 (1)');
@@ -1128,10 +1132,12 @@ test("rates a recipe from its page, shown with the household's average on its ca
 	await expect(average).toBeHidden();
 	await page.emulateMedia({ media: 'screen' });
 
-	// In the upper right corner of the rated recipe's card only.
+	// In the upper right corner of the rated recipe's card only, which screen readers name with the
+	// rating in words (MEA-175).
 	await page.goto('/recipes');
 	await expect(cardRating).toHaveCount(1);
-	await expect(card.locator('.rating')).toHaveText('★ 4 (1)');
+	await expect(card.locator('.rating [aria-hidden="true"]')).toHaveText('★ 4 (1)');
+	await expect(card).toHaveAccessibleName('Omelet No recipe Rated 4 by 1 person');
 	const cardBox = await card.boundingBox();
 	const ratingBox = await cardRating.boundingBox();
 	expect(cardBox && ratingBox).toBeTruthy();
@@ -1181,7 +1187,7 @@ test('keeps what a star did when it is tapped again before the page shows it (ME
 	const dishId = addRecipe(db, person.householdId, { name: 'Omelet' });
 	const ownStars = () =>
 		db.prepare('select stars from dish_ratings where dish_id = ?').pluck().get(dishId);
-	const average = page.locator('.rating .average');
+	const average = page.locator('.rating .average [aria-hidden="true"]');
 	const fourStars = page.getByRole('button', { name: '4 stars' });
 
 	// Shown unrated, both taps set 4 stars.
@@ -1230,7 +1236,7 @@ test('lists who rated a recipe, with a removed member as Former member', async (
 
 	const list = page.getByRole('list', { name: 'Ratings' });
 	const ratings = list.getByRole('listitem');
-	const average = page.locator('.rating .average');
+	const average = page.locator('.rating .average [aria-hidden="true"]');
 	const fourStars = page.getByRole('button', { name: '4 stars' });
 
 	await open(page, `/recipes/${unratedId}`);
@@ -1274,7 +1280,7 @@ test('lists who rated a recipe, with a removed member as Former member', async (
 	// The card on Recipes shows only the household's average.
 	await page.goto('/recipes?archived=1');
 	const card = page.getByRole('link', { name: /^Omelet/ });
-	await expect(card.locator('.rating')).toHaveText('★ 3 (3)');
+	await expect(card.locator('.rating [aria-hidden="true"]')).toHaveText('★ 3 (3)');
 	await expect(card).not.toContainText('Robin');
 });
 
@@ -1294,7 +1300,7 @@ test('keeps the servings shown when marking a recipe tried and rating it', async
 	const dishId = addRecipe(db, person.householdId, scaled);
 	const tried = () => db.prepare('select tried from dishes where id = ?').pluck().get(dishId);
 	const box = page.getByRole('checkbox', { name: 'Tried it' });
-	const average = page.locator('.rating .average');
+	const average = page.locator('.rating .average [aria-hidden="true"]');
 	const fourStars = page.getByRole('button', { name: '4 stars' });
 	const twoStars = page.getByRole('button', { name: '2 stars' });
 
@@ -1363,7 +1369,7 @@ test("keeps the servings shown when Tried it or a star isn't saved", async ({
 test('keeps focus on Tried it and the stars once they are saved', async ({ page, db, person }) => {
 	const dishId = addRecipe(db, person.householdId, { name: 'Omelet' });
 	const box = page.getByRole('checkbox', { name: 'Tried it' });
-	const average = page.locator('.rating .average');
+	const average = page.locator('.rating .average [aria-hidden="true"]');
 	const fourStars = page.getByRole('button', { name: '4 stars' });
 	await open(page, `/recipes/${dishId}`);
 

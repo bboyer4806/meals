@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import HouseholdRating from '#lib/components/HouseholdRating.svelte';
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import { formatDateLabel } from '#lib/dates.ts';
-	import { formatMinutes, formatRating, totalMinutes } from '#lib/recipe-view.ts';
+	import { formatMinutes, totalMinutes } from '#lib/recipe-view.ts';
 	import type { DishSummary, MadeDishSummary } from '#lib/server/data/dishes.ts';
 	import { foldCase, joinAnd } from '#lib/text.ts';
 
@@ -224,7 +225,7 @@
 		</span>
 		{#if recipe.rating || recipe.tried}
 			<span class="corner">
-				{#if recipe.rating}<span class="rating">{formatRating(recipe.rating)}</span>{/if}
+				{#if recipe.rating}<span class="rating"><HouseholdRating rating={recipe.rating} /></span>{/if}
 				{#if recipe.tried}<span class="badge tried">Tried</span>{/if}
 			</span>
 		{/if}
