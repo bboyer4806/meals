@@ -183,7 +183,10 @@
 	// there are some (2.3).
 
 	let typeError = $state('');
-	let typeBusy = $state(false);
+	// The type on its way. It shows as picked, and the other types can't be tapped until it's
+	// saved, so a second tap on a slow connection isn't dropped without a word (design 7, Dinner;
+	// MEA-145).
+	let savingType = $state<DinnerType | null>(null);
 	let switchTo = $state<DinnerType>('eat_out');
 	let switchOpen = $state(false);
 	let typesForm = $state<HTMLFormElement>();
@@ -195,9 +198,10 @@
 	}
 
 	const submitType: SubmitFunction = ({ cancel, formData, formElement }) => {
-		const type = formData.get('type');
-		if (typeBusy || type === dinner?.type) return cancel();
-		typeBusy = true;
+		// A type's button, or the switch sheet, sends one of DINNER_TYPES.
+		const type = formData.get('type') as DinnerType;
+		if (savingType !== null || type === dinner?.type) return cancel();
+		savingType = type;
 		typeError = '';
 		const hadFocus = formElement.contains(document.activeElement);
 		return async ({ result, update }) => {
@@ -214,7 +218,7 @@
 					await update({ reset: false });
 				}
 			} finally {
-				typeBusy = false;
+				savingType = null;
 			}
 			// SvelteKit moves focus to the top of the page after a form succeeds, and the sheet
 			// closes, so the type that was picked takes it back.
@@ -265,7 +269,9 @@
 			<button
 				name="type"
 				value={type}
-				aria-pressed={editing.type === type}
+				aria-pressed={(savingType ?? editing.type) === type}
+				aria-busy={savingType === type}
+				disabled={savingType !== null && savingType !== type}
 				onclick={(event) => {
 					if (dishCount > 0 && !hasDishes(type)) {
 						event.preventDefault();

@@ -516,6 +516,8 @@ test('plans a week with all four dinner types, with dishes and roles', async ({
 	await day(page, tue).click();
 	await typeButton(page, 'Bringing a dish').click();
 	await expect(typeButton(page, 'Bringing a dish')).toHaveAttribute('aria-pressed', 'true');
+	// It fills in at once, and is saved once it's no longer busy (MEA-145).
+	await expect(typeButton(page, 'Bringing a dish')).toHaveAttribute('aria-busy', 'false');
 	await expect(page.getByLabel('Servings', { exact: true })).toHaveValue('4');
 	await addDish(page, 'Potato salad', 'new');
 	await expect(dishLinks(page)).toHaveText(['Potato salad']);
@@ -785,6 +787,59 @@ test('asks before switching a dinner with dishes to Eating out or Leftovers', as
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(dishSection(page).getByText('No dishes yet.')).toBeVisible();
 	await expect(page.getByLabel('Servings', { exact: true })).toHaveValue('5');
+});
+
+// On a slow connection, a type tapped while another was on its way was dropped without a word,
+// and the dinner kept the first (MEA-145).
+test('fills in a type as soon as it is tapped, and the other types wait until it is saved (MEA-145)', async ({
+	page,
+	db,
+	person
+}) => {
+	const date = addDays(today(), 2);
+	const dinnerId = addDinner(db, person.householdId, date);
+	const otherId = addDinner(db, person.householdId, addDays(today(), 3), { type: 'leftovers' });
+	let sent = 0;
+	page.on('request', (request) => {
+		if (new URL(request.url()).search === '?/type') sent += 1;
+	});
+	await open(page, `/menu/${date}`);
+	const typeAnswered = await holdAnswers(page, (url) => url.search === '?/type');
+
+	const eatingOut = typeButton(page, 'Eating out');
+	const others = ['Cooking at home', 'Bringing a dish', 'Leftovers'].map((label) =>
+		typeButton(page, label)
+	);
+	await eatingOut.click();
+	await expect(eatingOut).toHaveAttribute('aria-pressed', 'true');
+	await expect(eatingOut).toHaveAttribute('aria-busy', 'true');
+	await expect(eatingOut).toBeFocused();
+	for (const other of others) {
+		await expect(other).toHaveAttribute('aria-pressed', 'false');
+		await expect(other).toBeDisabled();
+	}
+	// Tapped again meanwhile, it sends nothing more.
+	await eatingOut.click();
+
+	typeAnswered();
+	await expect(eatingOut).toHaveAttribute('aria-busy', 'false');
+	await expect(eatingOut).toHaveAttribute('aria-pressed', 'true');
+	await expect(eatingOut).toBeFocused();
+	for (const other of others) await expect(other).toBeEnabled();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	expect(sent).toBe(1);
+	expect(dinnerRow(db, person.householdId, date)).toMatchObject({ id: dinnerId, type: 'eat_out' });
+
+	// Refused, as when someone moved another dinner onto the date meanwhile: the page says why
+	// and shows that dinner, with each type ready to tap.
+	swap(db, otherId, dinnerId);
+	await typeButton(page, 'Bringing a dish').click();
+	await expect(page.getByRole('alert')).toHaveText(CHANGED);
+	await expect(typeButton(page, 'Leftovers')).toHaveAttribute('aria-pressed', 'true');
+	await expect(typeButton(page, 'Bringing a dish')).toHaveAttribute('aria-pressed', 'false');
+	await expect(typeButton(page, 'Bringing a dish')).toHaveAttribute('aria-busy', 'false');
+	for (const type of [eatingOut, ...others]) await expect(type).toBeEnabled();
+	expect(dinnerRow(db, person.householdId, date)).toMatchObject({ id: otherId, type: 'leftovers' });
 });
 
 test("opens each dish's recipe at the servings shown, and asks before leaving with changes", async ({
@@ -3257,7 +3312,9 @@ test('keeps what was typed when the page reloads while its own change is on its 
 	await expect.poll(() => dinnerRow(db, person.householdId, date)?.type).toBe('leftovers');
 
 	// Coming back to the app reloads the page, which shows the day planned, before the answer.
+	// Leftovers is filled in from the tap (MEA-145), so the date's Move button shows the reload.
 	await comeBack(page);
+	await expect(dateButton(page)).toBeVisible();
 	await expect(typeButton(page, 'Leftovers')).toHaveAttribute('aria-pressed', 'true');
 	await expect(note).toHaveValue('Chili from Sunday');
 	await expect(page.getByRole('alert')).toHaveCount(0);
