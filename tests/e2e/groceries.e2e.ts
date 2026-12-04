@@ -1096,6 +1096,76 @@ test('scrolls only the edit sheet when dragged, and the list behind stays where 
 	await expect.poll(scrollY).toBeGreaterThan(scrolled);
 });
 
+// Someone with a keyboard tabs down a list longer than the screen, then back up. The page scrolls
+// so each control reached shows with its focus ring, clear of the sticky header, the tab bar and
+// the feedback button above it. The header stays on screen, so focusing what's in it, as a tap
+// does, leaves the page where it is (design 8; MEA-168).
+test('keeps each control tabbed to clear of the header, the tab bar and the feedback button', async ({
+	page,
+	db,
+	person
+}) => {
+	const addItemRow = db.prepare(
+		'insert into items (household_id, name, created_at) values (?, ?, 0)'
+	);
+	const addLine = db.prepare(
+		"insert into grocery_needs (household_id, item_id, quantity, status, created_at) values (?, ?, 1, 'to_order', 0)"
+	);
+	for (let number = 10; number < 40; number += 1) {
+		const item = addItemRow.run(person.householdId, `Item ${number}`).lastInsertRowid;
+		addLine.run(person.householdId, item);
+	}
+	await open(page, '/groceries');
+	const first = page.getByRole('button', { name: 'Mark received: Item 10' });
+	const last = page.getByRole('button', { name: 'Mark received: Item 39' });
+	const header = page.getByRole('banner');
+	const scrollY = () => page.evaluate(() => window.scrollY);
+	const focused = (control: Locator) =>
+		control.evaluate((element) => element === document.activeElement);
+	// Where the header ends and the feedback button, above the tab bar, starts. Both stay put as
+	// the page scrolls.
+	const headerBottom = await header.evaluate((element) => element.getBoundingClientRect().bottom);
+	const feedbackTop = (await page.getByRole('button', { name: 'Send feedback' }).boundingBox())!.y;
+	// The focus ring's 3 px outline and the 2 px gap inside it (app.css).
+	const ring = 5;
+
+	// Down to the last line with Tab, then back up to the first with Shift+Tab, the page scrolling
+	// along the way.
+	await first.focus();
+	for (const [key, end] of [
+		['Tab', last],
+		['Shift+Tab', first]
+	] as const) {
+		const before = await scrollY();
+		for (let presses = 0; presses < 100 && !(await focused(end)); presses += 1) {
+			await page.keyboard.press(key);
+			const control = (await page.locator(':focus').boundingBox())!;
+			expect(control.y - ring).toBeGreaterThanOrEqual(headerBottom);
+			expect(control.y + control.height + ring).toBeLessThanOrEqual(feedbackTop);
+		}
+		await expect(end).toBeFocused();
+		expect(await scrollY()).not.toBe(before);
+	}
+
+	// Scrolled down, tapping More, tabbing to its first link and closing it with Escape, which
+	// focuses More again, leave the page where it is. So does tapping Help.
+	await last.focus();
+	const scrolled = await scrollY();
+	expect(scrolled).toBeGreaterThan(0);
+	const more = page.getByRole('navigation', { name: 'More' });
+	await header.getByText('More', { exact: true }).tap();
+	await expect(more).toBeVisible();
+	await page.keyboard.press('Tab');
+	await expect(more.getByRole('link', { name: 'Items' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(more).toBeHidden();
+	await expect(header.getByText('More', { exact: true })).toBeFocused();
+	expect(await scrollY()).toBe(scrolled);
+	await header.getByRole('button', { name: 'Help', exact: true }).tap();
+	await expect(page.getByRole('dialog', { name: /^Help/ })).toBeVisible();
+	expect(await scrollY()).toBe(scrolled);
+});
+
 // A sheet closes on a tap on the backdrop, and a mouse drag that ends there isn't one (design 7,
 // "Help"; MEA-162).
 test.describe('the edit sheet on a computer', () => {

@@ -502,8 +502,9 @@
 
 	.problem p {
 		margin: 0;
-		/* Clear of the sticky header when it's focused and scrolled to. */
-		scroll-margin-top: 6rem;
+		/* Focused and scrolled to, the top of its card shows too, under the sticky header
+		   (MEA-168). */
+		scroll-margin-top: 1.75rem;
 	}
 
 	.problem form,

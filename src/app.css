@@ -21,9 +21,13 @@
 	--font-heading: 'Fraunces Variable', Georgia, serif;
 	--radius: 12px;
 	--tap: 44px;
-	/* The app's tab bar, and the feedback button just above it. */
+	/* The app's sticky header, its tab bar, and the feedback button just above the tab bar. */
+	--header-height: 56px;
 	--tabs-height: 3.5rem;
 	--feedback-size: 3rem;
+	/* Where html's scroll-padding stops what's focused or scrolled to: under the header, with
+	   room for a focus ring (MEA-168). */
+	--below-header: calc(var(--header-height) + 0.75rem + env(safe-area-inset-top));
 }
 
 @media (prefers-color-scheme: dark) {
@@ -54,6 +58,11 @@
 
 html {
 	-webkit-text-size-adjust: 100%;
+	/* A control focused, or an element scrolled to, stops clear of the sticky header, the tab bar
+	   and the feedback button 0.75rem above it, with 0.75rem more for its focus ring (design 8;
+	   MEA-168). */
+	scroll-padding: var(--below-header) 0
+		calc(var(--tabs-height) + var(--feedback-size) + 1.5rem + env(safe-area-inset-bottom));
 }
 
 /* While a sheet or the tour is open, the page behind doesn't scroll, so it's still where it was
@@ -143,11 +152,12 @@ textarea {
 	resize: vertical;
 }
 
-/* A field with a problem, shown under it (MEA-207). Focused and scrolled to, it stays clear of
-   the sticky header and the tab bar, with room for its label and its problem. */
+/* A field with a problem, shown under it (MEA-207). Focused and scrolled to, it has room for its
+   label above it, besides the room html keeps clear of the sticky header. The room html keeps
+   above the tab bar and the feedback button is enough for its problem (MEA-168). */
 [aria-invalid='true'] {
 	border-color: var(--danger);
-	scroll-margin: 6rem 0 calc(var(--tabs-height) + 4rem);
+	scroll-margin-top: 1.75rem;
 }
 
 .field-problem {

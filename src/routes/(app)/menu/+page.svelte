@@ -827,9 +827,9 @@
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		/* Scrolled back down after a save, it's clear of the sticky header, with the top of its day
-		   showing (MEA-243). */
-		scroll-margin-top: calc(5rem + env(safe-area-inset-top));
+		/* Scrolled back down after a save, the top of its day shows above it, under the sticky
+		   header (MEA-243, MEA-168). */
+		scroll-margin-top: 0.75rem;
 	}
 
 	.date {
