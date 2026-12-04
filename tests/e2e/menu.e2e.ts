@@ -4197,6 +4197,34 @@ test.describe('the dish request sheet on a computer', () => {
 		await expect(section.getByText('For Sunday, please')).toBeVisible();
 	});
 
+	test('closes only the dish suggestions with Escape, keeping the sheet and what was typed, and the sheet with the next Escape (MEA-141)', async ({
+		page,
+		db,
+		person
+	}) => {
+		addRiceDishes(db, person.householdId);
+		await open(page, '/menu');
+		await openRequestSheet(page);
+		const sheet = requestSheet(page);
+		const dish = sheet.getByRole('combobox', { name: 'Dish' });
+		const note = sheet.getByLabel('Note (optional)');
+		const list = sheet.getByRole('listbox');
+		await note.fill('For Sunday, please');
+		await dish.fill('ric');
+		await expect(list.getByRole('option')).toHaveCount(9);
+
+		await page.keyboard.press('Escape');
+		await expect(list).toHaveCount(0);
+		await expect(sheet).toBeVisible();
+		await expect(dish).toBeFocused();
+		await expect(dish).toHaveValue('ric');
+		await expect(note).toHaveValue('For Sunday, please');
+
+		// With no suggestions showing, Escape closes the sheet as usual.
+		await page.keyboard.press('Escape');
+		await expect(sheet).toHaveCount(0);
+	});
+
 	test('centers the sheet in the window, or in the room above a keyboard on the screen (MEA-277)', async ({
 		page,
 		person: _
@@ -4528,6 +4556,15 @@ test('stops the restaurant at 80 characters and the note at 200, and needs a nam
 	await expect(requestsSection(page).getByText('No requests yet.')).toBeVisible();
 });
 
+/** The week starting on `sunday` shows, at its own address. */
+async function expectWeekShown(page: Page, sunday: string) {
+	await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sunday}$`));
+	await expect(page.getByRole('navigation', { name: 'Weeks' }).locator('.label')).toHaveText(
+		weekRange(sunday)
+	);
+	await expect(day(page, sunday)).toBeVisible();
+}
+
 test('stays on the week shown after requesting a restaurant', async ({ page, person: _ }) => {
 	const sunday = sundayOf(addDays(today(), 21));
 	await open(page, `/menu?week=${sunday}`);
@@ -4536,11 +4573,51 @@ test('stays on the week shown after requesting a restaurant', async ({ page, per
 	await restaurantSheet(page).getByRole('button', { name: 'Request', exact: true }).click();
 	await expect(restaurantSheet(page)).toHaveCount(0);
 	await expect(requestsSection(page).getByText('Olive Garden', { exact: true })).toBeVisible();
-	await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sunday}$`));
-	await expect(page.getByRole('navigation', { name: 'Weeks' }).locator('.label')).toHaveText(
-		weekRange(sunday)
-	);
-	await expect(day(page, sunday)).toBeVisible();
+	await expectWeekShown(page, sunday);
+});
+
+test('stays on the week shown after requesting a dish (MEA-141)', async ({ page, db, person }) => {
+	addRecipe(db, person.householdId, { name: 'Lasagna' });
+	const sunday = sundayOf(addDays(today(), 21));
+	await open(page, `/menu?week=${sunday}`);
+	await openRequestSheet(page);
+	const sheet = requestSheet(page);
+	await sheet.getByRole('combobox', { name: 'Dish' }).fill('Lasagna');
+	await sheet.getByRole('button', { name: 'Request', exact: true }).click();
+	await expect(sheet).toHaveCount(0);
+	await expect(requestsSection(page).getByRole('link', { name: 'Lasagna' })).toBeVisible();
+	await expectWeekShown(page, sunday);
+});
+
+test('stays on the week shown after restoring an archived dish and requesting it (MEA-141)', async ({
+	page,
+	db,
+	person
+}) => {
+	addRecipe(db, person.householdId, { name: 'Chili', archived: true });
+	const sunday = sundayOf(addDays(today(), 21));
+	await open(page, `/menu?week=${sunday}`);
+	await openRequestSheet(page);
+	const sheet = requestSheet(page);
+	await sheet.getByRole('combobox', { name: 'Dish' }).fill('Chili');
+	await sheet.getByRole('button', { name: 'Request', exact: true }).click();
+	const restore = page.getByRole('dialog', { name: 'Chili' });
+	await restore.getByRole('button', { name: 'Restore it and request' }).click();
+	await expect(restore).toHaveCount(0);
+	await expect(sheet).toHaveCount(0);
+	await expect(requestsSection(page).getByRole('link', { name: 'Chili' })).toBeVisible();
+	await expectWeekShown(page, sunday);
+});
+
+test('stays on the week shown after removing a request (MEA-141)', async ({ page, db, person }) => {
+	const gumbo = addRecipe(db, person.householdId, { name: 'Gumbo' });
+	askFor(db, person, 'Gumbo', { dishId: gumbo });
+	const sunday = sundayOf(addDays(today(), 21));
+	await open(page, `/menu?week=${sunday}`);
+	const section = requestsSection(page);
+	await section.getByRole('button', { name: 'Remove Gumbo' }).click();
+	await expect(section.getByText('No requests yet.')).toBeVisible();
+	await expectWeekShown(page, sunday);
 });
 
 // Requests on a date's page (design 6.12; 7, Dinner), under its dinners.

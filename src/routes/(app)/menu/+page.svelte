@@ -108,7 +108,8 @@
 					restoreOpen = true;
 					return;
 				}
-				await update({ reset: false });
+				// Landing on ?/request would drop ?week= and show this week instead (MEA-141).
+				await update({ navigate: false, reset: false });
 				if (result.type === 'success') await requested();
 			} finally {
 				requesting = false;
@@ -140,7 +141,8 @@
 					restoreError = failureMessage(result.data);
 					return;
 				}
-				await update({ reset: false });
+				// Landing on ?/restoreRequest would drop ?week= and show this week instead (MEA-141).
+				await update({ navigate: false, reset: false });
 				if (result.type !== 'success') return;
 				restoreOpen = false;
 				await requested();
