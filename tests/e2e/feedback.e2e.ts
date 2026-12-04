@@ -25,6 +25,9 @@ const sheetButton = (page: Page, name: string) =>
 	sheet(page).getByRole('button', { name, exact: true });
 const thumbnail = (page: Page) => sheet(page).getByRole('img', { name: 'Your screenshot' });
 const thanks = (page: Page) => sheet(page).getByText('Thanks, your feedback was sent.');
+// The thanks' status, outside the form, and the limit warning's, beside the count. Each is always
+// there, so a screen reader announces its words when they change (MEA-169).
+const statuses = (page: Page) => sheet(page).getByRole('status');
 
 type Upload = { name: string; mimeType: string; buffer: Buffer };
 
@@ -102,6 +105,7 @@ test('stops at 2,000 characters, typed or pasted, and says so', async ({ page, p
 	await feedbackButton(page).click();
 	await expect(sheet(page)).toBeVisible();
 	await expect(sheet(page).getByText('0 / 2,000')).toBeVisible();
+	await expect(statuses(page)).toHaveText(['', '']);
 
 	await box(page).fill('a'.repeat(1998));
 	await expect(sheet(page).getByText('1,998 / 2,000')).toBeVisible();
@@ -111,13 +115,16 @@ test('stops at 2,000 characters, typed or pasted, and says so', async ({ page, p
 	await expect(box(page)).toHaveValue(`${'a'.repeat(1998)}bc`);
 	await expect(sheet(page).getByText('2,000 / 2,000')).toBeVisible();
 	await expect(sheet(page).getByText("You've reached the 2,000-character limit.")).toBeVisible();
+	await expect(statuses(page)).toHaveText(['', "You've reached the 2,000-character limit."]);
 
-	// A paste that would go past the limit is cut at it.
+	// A paste that would go past the limit is cut at it, and the warning comes back.
 	await box(page).fill('');
+	await expect(statuses(page)).toHaveText(['', '']);
 	await box(page).focus();
 	await page.keyboard.insertText('x'.repeat(2500));
 	await expect(box(page)).toHaveValue('x'.repeat(2000));
 	await expect(sheet(page).getByText('2,000 / 2,000')).toBeVisible();
+	await expect(statuses(page)).toHaveText(['', "You've reached the 2,000-character limit."]);
 	expect(await jiraTickets(person.email)).toHaveLength(0);
 });
 
@@ -186,6 +193,27 @@ test('sends one ticket from a dinner and keeps its unsaved note', async ({ page,
 	// Opening it again starts a new message.
 	await feedbackButton(page).click();
 	await expect(box(page)).toHaveValue('');
+});
+
+test('says it was sent in a status there before Send, each time it sends (MEA-169)', async ({
+	page,
+	person
+}) => {
+	await open(page, '/groceries');
+	for (const message of ['The aisles are out of order', 'Bananas are missing']) {
+		await feedbackButton(page).click();
+		await box(page).fill(message);
+		// Both empty. A screen reader announces new words in a status that's there, but may say
+		// nothing of a status that comes with its words.
+		await expect(statuses(page)).toHaveText(['', '']);
+		await send(page).click();
+		// The form went, with Send and the warning's status, and the thanks' status stayed.
+		await expect(statuses(page)).toHaveText(['Thanks, your feedback was sent.']);
+		await expect(thanks(page)).toBeVisible();
+		await sheetButton(page, 'Close').last().click();
+		await expect(sheet(page)).toBeHidden();
+	}
+	expect(await jiraTickets(person.email)).toHaveLength(2);
 });
 
 test("says it couldn't send when Jira fails, and keeps the message", async ({ page, person }) => {
