@@ -52,6 +52,27 @@ export function startOfDate(date: string, timeZone: string): number {
 	return after;
 }
 
+// formatDateLabel's formatters are built once and kept too, one for each weekday length, with the
+// year and without: Copy a dinner labels every past dinner it lists, and pages such as Items and
+// Recipes label every line they show (MEA-144).
+const labelFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function labelFormatter(weekday: 'short' | 'long', withYear: boolean): Intl.DateTimeFormat {
+	const key = `${weekday} ${withYear}`;
+	let formatter = labelFormatters.get(key);
+	if (!formatter) {
+		formatter = new Intl.DateTimeFormat('en-US', {
+			timeZone: 'UTC',
+			weekday,
+			month: 'short',
+			day: 'numeric',
+			year: withYear ? 'numeric' : undefined
+		});
+		labelFormatters.set(key, formatter);
+	}
+	return formatter;
+}
+
 /**
  * A YYYY-MM-DD date as a short label, such as "Sat, Oct 3". Given today's date, it adds the year
  * when the date is in another one ("Fri, Oct 3, 2025"), so a date from last year doesn't read as
@@ -61,13 +82,8 @@ export function formatDateLabel(
 	date: string,
 	{ today, weekday = 'short' }: { today?: string; weekday?: 'short' | 'long' } = {}
 ): string {
-	return new Intl.DateTimeFormat('en-US', {
-		timeZone: 'UTC',
-		weekday,
-		month: 'short',
-		day: 'numeric',
-		year: today === undefined || date.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric'
-	}).format(new Date(`${date}T00:00:00Z`));
+	const withYear = today !== undefined && date.slice(0, 4) !== today.slice(0, 4);
+	return labelFormatter(weekday, withYear).format(new Date(`${date}T00:00:00Z`));
 }
 
 export function isValidTimeZone(timeZone: string): boolean {

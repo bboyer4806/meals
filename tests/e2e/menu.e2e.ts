@@ -2367,6 +2367,26 @@ test("asks for the past dinners each time Copy a dinner opens, and says when the
 	await expect(sheet.getByRole('alert')).toHaveCount(0);
 });
 
+test('keeps the past dinners in the page only while Copy a dinner is open (MEA-144)', async ({
+	page,
+	db,
+	person
+}) => {
+	const tacos = addRecipe(db, person.householdId, { name: 'Chicken tacos' });
+	const now = today();
+	addDinner(db, person.householdId, addDays(now, -1), { dishes: [[tacos, 'main']] });
+	await open(page, `/menu/${addDays(now, 1)}`);
+	// Hidden ones too, since a closed sheet is hidden.
+	const sheet = page.getByRole('dialog', { name: 'Copy a dinner', includeHidden: true });
+	const groups = sheet.getByRole('listitem', { includeHidden: true });
+
+	await page.getByRole('button', { name: 'Copy a dinner' }).click();
+	await expect(groups.locator('.names')).toHaveText(['Chicken tacos']);
+	await sheet.getByRole('button', { name: 'Close' }).click();
+	await expect(sheet).toBeHidden();
+	await expect(groups).toHaveCount(0);
+});
+
 test('moves a dinner to an empty date, and swaps it with a planned one', async ({
 	page,
 	db,
