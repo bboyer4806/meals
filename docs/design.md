@@ -487,7 +487,7 @@ for a standard image, which happens once; empty until then; 6.14), `archived_at`
 (optional free text such as "bags"; Q16), `store_id` (required unless the status is To
 Order), `status` (`to_order`, `ordered` or `received`; Q14), `note`, `created_at`,
 `ordered_at`, `received_at`, and what receiving the line replaced, which undoing puts back
-(6.2, MEA-115): `store_before_received` (the store it had, empty when it had none) and
+(6.2, 6.15, MEA-115): `store_before_received` (the store it had, empty when it had none) and
 `default_store_before_received` (when it was To Order, the item's default store, empty when it
 had none). Both are empty on lines not received.
 
@@ -698,8 +698,9 @@ changed: "Marked 7 Walmart items as ordered."
 
 When a line leaves To Order (to Ordered or Received), its store becomes the item's
 default store (Q17). Undoing a check-off (6.2) puts back the default store the item had before
-it, or none, if the default is still that line's store (MEA-115). When an item is added to the
-list, its default store is filled in, unless that store is archived (Q18).
+it, or none, if the default is still that line's store (MEA-115), and so does unchecking a thing on
+a party list when its whole line goes back (6.15, MEA-275). When an item is added to the list, its
+default store is filled in, unless that store is archived (Q18).
 
 ### 6.4 Adding to the list
 
@@ -1126,10 +1127,13 @@ shows on both.
   store becomes the item's usual store when the line was To Order (6.3). Whatever else it needs
   counts as bought on the list alone.
 - Tapping a bought thing's circle unchecks it. What Groceries received for it goes back as it was,
-  Ordered if it had been ordered and otherwise To Order: its line when the line was all the
-  thing's, and otherwise a line split off for its part, leaving the rest of the line received.
-  What was bought on the list alone no longer counts. A thing bought on an earlier day can be
-  unchecked too, and Grocery History then shows its received line without the thing's part.
+  Ordered if it had been ordered and otherwise To Order, with the store its line had, so a store
+  picked under "Where did you get it?" comes off again (MEA-275): its line when the line was all
+  the thing's, putting back the item's usual store too, as undoing it on Groceries does (6.2, 6.3),
+  and otherwise a line split off for its part, leaving the rest of the line received and the usual
+  store as it is, since the rest was still bought there. What was bought on the list alone no
+  longer counts. A thing bought on an earlier day can be unchecked too, and Grocery History then
+  shows its received line without the thing's part.
 - Changing a thing's quantity changes what's on Groceries for it by as much, but never to more
   than it still needs. A rise goes on a To Order line as Add to Groceries does, and a fall takes
   the newest parts off first, deleting a line left with nothing. A thing with nothing on Groceries
