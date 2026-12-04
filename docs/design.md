@@ -1627,7 +1627,10 @@ without buttons, Tried it, ratings, "Requested" or navigation (including "‹ Re
 tags (with suggestions), ingredients, steps (one per line in a single text box), notes,
 source, and nutrition. Each ingredient row has an amount, a unit (pick a known unit or
 type your own), an item (with suggestions, or a new one) and a prep note. Rows move with
-up and down buttons, and "Add section" inserts a heading.
+up and down buttons, and "Add section" inserts a heading. Remove takes a row out and gives focus
+to the next row's Remove, or the previous row's for the last row: a button rather than a field,
+so a phone's keyboard stays closed. Screen readers also hear which row went, such as "Removed
+ingredient 2, Ground beef", since the next row's Remove takes its number (MEA-155).
 Save opens the saved recipe. Cancel returns to the recipe at the servings it was shown at,
 which Edit passes on, or to Recipes from a new recipe. Neither adds a Back step (MEA-156):
 when the page before the editor is the one they go to, they go back to it as it was left, such
