@@ -1798,7 +1798,10 @@ and releasing on the same day or outside the days changes nothing. Touch never d
 still opens a day and swiping up and down scrolls. If someone cleared or moved the dragged day's dinners
 since the week loaded, nothing moves, the week shows the menu as it is now, and it says "Someone
 cleared or moved that day's dinners, so nothing moved." until the next drag, or until Previous,
-Next, This week or a swipe opens a week (MEA-147). ("Check pantry" is hidden for now; 6.8.) Under the week, on every week,
+Next, This week or a swipe opens a week (MEA-147). Both days dim as soon as one is dropped on the
+other and stay dimmed until the week shows them swapped, or says nothing moved; until then no day
+can be dragged, so dragging one again on a slow connection doesn't send the move twice (MEA-148).
+("Check pantry" is hidden for now; 6.8.) Under the week, on every week,
 **Requests** lists the active dish and restaurant requests together (6.12), or "No requests
 yet.", each with Edit, Complete and Remove side by side, beside it or under it when they don't
 fit. Each keeps the week shown. Edit opens a sheet to change the request's name and note (6.12),

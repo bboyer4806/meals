@@ -310,6 +310,10 @@
 	// Only a mouse drags (trackpads report as one), so on touch screens tapping still opens a day
 	// and swiping scrolls or changes the week (above). A drag starts once the pointer moves a few
 	// pixels; a click without that still opens the day.
+	//
+	// From the drop until the move is in, both days are dimmed and no day drags, so a day dragged
+	// again on a slow connection isn't refused as if someone else had moved it (design 7, Menu;
+	// MEA-148).
 
 	const DRAG_DISTANCE = 5;
 	const MOVED_SINCE = "Someone cleared or moved that day's dinners, so nothing moved.";
@@ -319,12 +323,14 @@
 	let dropTarget = $state<string | null>(null);
 	// The drop's click would open the day under it.
 	let swallowClick = false;
-	let move = $state({ from: '', to: '', dinnerId: 0 });
+	// The move on its way, from the drop until the week shows its answer.
+	let move = $state<{ from: string; to: string; dinnerId: number } | null>(null);
 	let moveForm = $state<HTMLFormElement>();
 	let moveError = $state('');
 
 	function pressDay(event: PointerEvent, from: string, dinnerId: number | undefined) {
 		if (event.pointerType !== 'mouse' || event.button !== 0 || dinnerId === undefined) return;
+		if (move !== null) return;
 		press = { from, dinnerId, x: event.clientX, y: event.clientY };
 		// Keeps the drag's events coming when the pointer leaves the window.
 		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -375,13 +381,17 @@
 	const submitMove: SubmitFunction = () => {
 		moveError = '';
 		return async ({ result, update }) => {
-			if (result.type === 'failure' || (result.type === 'error' && result.status === 404)) {
-				moveError = MOVED_SINCE;
-				await refreshAll();
-				return;
+			try {
+				if (result.type === 'failure' || (result.type === 'error' && result.status === 404)) {
+					moveError = MOVED_SINCE;
+					await refreshAll();
+					return;
+				}
+				// Landing on ?/move would drop ?week= and show this week instead.
+				await update({ navigate: false });
+			} finally {
+				move = null;
 			}
-			// Landing on ?/move would drop ?week= and show this week instead.
-			await update({ navigate: false });
 		};
 	};
 
@@ -460,9 +470,9 @@
 {#if moveError}<p class="error" role="alert">{moveError}</p>{/if}
 
 <form method="POST" action="?/move" hidden bind:this={moveForm} use:enhance={submitMove}>
-	<input type="hidden" name="from" value={move.from} />
-	<input type="hidden" name="to" value={move.to} />
-	<input type="hidden" name="dinnerId" value={move.dinnerId} />
+	<input type="hidden" name="from" value={move?.from} />
+	<input type="hidden" name="to" value={move?.to} />
+	<input type="hidden" name="dinnerId" value={move?.dinnerId} />
 </form>
 
 <!-- A day's date, with Today, and its dinners or "Not planned". -->
@@ -521,6 +531,7 @@
 		<ol
 			class="days"
 			class:dragging={dragging !== null}
+			aria-busy={move !== null}
 			ontouchstart={startSwipe}
 			ontouchmove={moveSwipe}
 			ontouchend={endSwipe}
@@ -537,6 +548,7 @@
 						class:today={isToday}
 						class:past={day.date < data.today}
 						class:source={dragging?.from === day.date}
+						class:busy={move?.from === day.date || move?.to === day.date}
 						class:target={dragging !== null &&
 							dropTarget === day.date &&
 							dropTarget !== dragging.from}
@@ -808,7 +820,9 @@
 		cursor: grabbing;
 	}
 
-	.day.source {
+	/* The dragged day, and once it's dropped, both days until the move is in (MEA-148). */
+	.day.source,
+	.day.busy {
 		opacity: 0.6;
 	}
 
