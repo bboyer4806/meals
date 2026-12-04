@@ -708,7 +708,8 @@ default store is filled in, unless that store is archived (Q18).
   typed text first, then names that contain it, most often added first within each. A
   name with no match offers "Add new item". Here and wherever items or dishes are suggested,
   each suggestion has room around it and a line between it and the next, so it's clear where
-  a long name that wraps ends (MEA-139).
+  a long name that wraps ends (MEA-139). Escape closes only the suggestions: a sheet they're in
+  stays open, with what was typed, and the next Escape closes it (MEA-141).
 - Quantity starts at 1. The unit is pre-filled with the one used last time for that item.
 - If the item already has a To Order line, a warning shows it ("Milk is already on the
   list: 2 gal at Walmart") and offers to change that line's quantity and unit. When the unit
@@ -1763,7 +1764,8 @@ cleared or moved that day's dinners, so nothing moved." ("Check pantry" is hidde
 yet.", each with Edit, Complete and Remove side by side, beside it or under it when they don't
 fit. Each keeps the week shown. Edit opens a sheet to change the request's name and note (6.12),
 and focus goes back to it once they're saved. "Request a dish" opens a sheet with Dish (with suggestions, or a new dish), an
-optional Note and Request. The suggestions show in the sheet under Dish, about four at a time
+optional Note and Request, and the week shown stays open, including through Restore it and
+request (6.12, MEA-141). The suggestions show in the sheet under Dish, about four at a time
 with the rest scrolling, so they never cover Note or Request, and a tap or click elsewhere closes
 them once it's done, so it lands where it was aimed (MEA-151). "Request a restaurant", beside it,
 opens a sheet with Restaurant, an optional Note and Request, and the week shown stays open. Each

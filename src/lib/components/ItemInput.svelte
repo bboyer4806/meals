@@ -181,6 +181,10 @@
 			const option = options[active];
 			if (option) choose(option);
 		} else if (event.key === 'Escape') {
+			// Only the suggestions close, not a sheet they're in or the More menu, which close with
+			// the next Escape (MEA-141).
+			event.preventDefault();
+			event.stopPropagation();
 			open = false;
 		}
 	}
