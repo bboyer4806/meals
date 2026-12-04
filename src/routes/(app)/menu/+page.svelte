@@ -461,13 +461,12 @@
 	<input type="hidden" name="dinnerId" value={move.dinnerId} />
 </form>
 
-<!-- A day's date, with Today, and its dinners or "Not planned". A date before today, in the
-     household's time zone, is crossed off (MEA-270); YYYY-MM-DD dates compare as text. -->
+<!-- A day's date, with Today, and its dinners or "Not planned". -->
 {#snippet dayDetails(day: (typeof data.days)[number])}
 	{@const { dinners } = day}
 	{@const only = dinners.length === 1 ? dinners[0] : undefined}
 	<span class="when">
-		<span class="date" class:past={day.date < data.today}>{formatDateLabel(day.date)}</span>
+		<span class="date">{formatDateLabel(day.date)}</span>
 		{#if day.date === data.today}<span class="today-badge">Today</span>{/if}
 		<!-- A day's only dinner is its row; with more, each dinner has its own line (6.9). -->
 		{@render savedStatus(only !== undefined && saved === String(only.id))}
@@ -501,7 +500,13 @@
 	>
 		{#each days ?? [] as day (day.date)}
 			<li>
-				<div class="day card" class:today={day.date === data.today}>{@render dayDetails(day)}</div>
+				<div
+					class="day card"
+					class:today={day.date === data.today}
+					class:past={day.date < data.today}
+				>
+					{@render dayDetails(day)}
+				</div>
 			</li>
 		{/each}
 	</ol>
@@ -520,10 +525,13 @@
 			{#each data.days as day (day.date)}
 				{@const isToday = day.date === data.today}
 				<li>
-					<!-- draggable="false" keeps the browser's own link drag out of the way. -->
+					<!-- draggable="false" keeps the browser's own link drag out of the way. A day before
+					     today, in the household's time zone, is crossed off (MEA-270, MEA-278);
+					     YYYY-MM-DD dates compare as text. -->
 					<a
 						class="day card"
 						class:today={isToday}
+						class:past={day.date < data.today}
 						class:source={dragging?.from === day.date}
 						class:target={dragging !== null &&
 							dropTarget === day.date &&
@@ -826,8 +834,9 @@
 		font-weight: 600;
 	}
 
-	/* Only the date: the day's dinners show as they are (design 7, Menu; MEA-270). */
-	.date.past {
+	/* The whole day: a line on it runs through everything in it, its date and dinners alike, but
+	   not the arrow, which is out of its flow (design 7, Menu; MEA-278). */
+	.day.past {
 		text-decoration: line-through;
 	}
 

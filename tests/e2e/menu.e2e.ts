@@ -289,23 +289,25 @@ function weekNotes(page: Page) {
 }
 
 /**
- * The text crossed off on each of the days. A line through an element runs through everything in
- * it, so every element on a day counts, the day's own included.
+ * What's crossed off on each of the days: "whole day" when the line is on the day itself, which
+ * runs it through everything in the day, date and dinners alike, or else the text of anything in
+ * the day crossed off on its own.
  */
 function crossedOff(days: Locator) {
 	return days.evaluateAll((rows) =>
-		rows.map((row) =>
-			[row, ...row.querySelectorAll('*')]
-				.filter((element) => getComputedStyle(element).textDecorationLine.includes('line-through'))
-				.map((element) => element.textContent)
-		)
+		rows.map((row) => {
+			const lined = (element: Element) =>
+				getComputedStyle(element).textDecorationLine.includes('line-through');
+			if (lined(row)) return 'whole day';
+			return [...row.querySelectorAll('*')].filter(lined).map((element) => element.textContent);
+		})
 	);
 }
 
-/** What `crossedOff` gives for the week from `sunday` when today is `now`: each date before it. */
-function pastDates(sunday: string, now = today()): string[][] {
+/** What `crossedOff` gives for the week from `sunday` when today is `now`: each day before it. */
+function pastDays(sunday: string, now = today()) {
 	return Array.from({ length: 7 }, (_, index) => addDays(sunday, index)).map((date) =>
-		date < now ? [dayLabel(date)] : []
+		date < now ? 'whole day' : []
 	);
 }
 
@@ -603,9 +605,10 @@ test('shows the week of any date, and turns away dates that do not exist', async
 	}
 });
 
-// Each date before today, in the household's time zone, is crossed off, and nothing else on its
-// day is (design 7, Menu; MEA-270).
-test('crosses off each date before today, on every week, and leaves the dinners as they are', async ({
+// Each day before today, in the household's time zone, is crossed off whole, its date and dinners
+// alike, whatever their type, as are its date and "Not planned" when it has none (design 7, Menu;
+// MEA-270, MEA-278).
+test('crosses off each day before today, dinners and all, on every week', async ({
 	page,
 	db,
 	person
@@ -613,8 +616,19 @@ test('crosses off each date before today, on every week, and leaves the dinners 
 	const tacos = addRecipe(db, person.householdId, { name: 'Chicken tacos' });
 	const now = today();
 	const sunday = sundayOf(now);
+	const lastWeek = addDays(sunday, -7);
 	const yesterday = addDays(now, -1);
 	addDinner(db, person.householdId, yesterday, { note: 'Taco night', dishes: [[tacos, 'main']] });
+	// Last week has a dinner of each other type, and a day with two, between days with none.
+	addDinner(db, person.householdId, addDays(lastWeek, 1), {
+		type: 'eat_out',
+		restaurantName: 'Noodle Bar'
+	});
+	addDinner(db, person.householdId, addDays(lastWeek, 2), { type: 'leftovers', note: 'Soup' });
+	addDinner(db, person.householdId, addDays(lastWeek, 3), { type: 'going', note: 'Potluck' });
+	const lastThursday = addDays(lastWeek, 4);
+	labelDinner(db, addDinner(db, person.householdId, lastThursday, { note: 'Pasta' }), 'Kids');
+	labelDinner(db, addDinner(db, person.householdId, lastThursday, { note: 'Curry' }), 'Adults');
 	addDinner(db, person.householdId, now, { type: 'leftovers', note: 'Tacos again' });
 	addDinner(db, person.householdId, addDays(now, 1), {
 		type: 'eat_out',
@@ -623,19 +637,19 @@ test('crosses off each date before today, on every week, and leaves the dinners 
 	const weeks = page.getByRole('navigation', { name: 'Weeks' });
 	const days = page.locator('a.day');
 
-	// This week, the dates before today are crossed off, but not today, which still says Today,
-	// or the dates after it.
+	// This week, the days before today are crossed off, but not today, which still says Today,
+	// or the days after it.
 	await page.goto('/menu');
-	await expect.poll(() => crossedOff(days)).toEqual(pastDates(sunday));
+	await expect.poll(() => crossedOff(days)).toEqual(pastDays(sunday));
 	await expect(day(page, now).locator('.today-badge')).toHaveText('Today');
 
-	// Every date the week before is crossed off, and none the week after.
+	// Every day the week before is crossed off, and none the week after.
 	await weeks.getByRole('link', { name: 'Previous' }).click();
-	await expect.poll(() => crossedOff(days)).toEqual(pastDates(addDays(sunday, -7)));
+	await expect.poll(() => crossedOff(days)).toEqual(pastDays(lastWeek));
 	await weeks.getByRole('link', { name: 'This week' }).click();
-	await expect.poll(() => crossedOff(days)).toEqual(pastDates(sunday));
+	await expect.poll(() => crossedOff(days)).toEqual(pastDays(sunday));
 	await weeks.getByRole('link', { name: 'Next' }).click();
-	await expect.poll(() => crossedOff(days)).toEqual(pastDates(addDays(sunday, 7)));
+	await expect.poll(() => crossedOff(days)).toEqual(pastDays(addDays(sunday, 7)));
 
 	// Yesterday's dinner reads as it did, and opens to be changed as before.
 	await page.goto(`/menu?week=${yesterday}`);
@@ -646,12 +660,12 @@ test('crosses off each date before today, on every week, and leaves the dinners 
 	await page.getByLabel('Note', { exact: true }).fill('Taco night with friends');
 	await saveToWeek(page, yesterday);
 	await expect(day(page, yesterday).locator('.note')).toHaveText('Taco night with friends');
-	await expect.poll(() => crossedOff(days)).toEqual(pastDates(sundayOf(yesterday)));
+	await expect.poll(() => crossedOff(days)).toEqual(pastDays(sundayOf(yesterday)));
 
-	// The same dates are crossed off on a computer as on a phone, and neither scrolls sideways.
+	// The same days are crossed off on a computer as on a phone, and neither scrolls sideways.
 	expect(await sideways(page)).toBe(0);
 	await page.setViewportSize({ width: 1280, height: 800 });
-	await expect.poll(() => crossedOff(days)).toEqual(pastDates(sundayOf(yesterday)));
+	await expect.poll(() => crossedOff(days)).toEqual(pastDays(sundayOf(yesterday)));
 	expect(await sideways(page)).toBe(0);
 });
 
@@ -660,7 +674,7 @@ test.describe('on a phone a day behind the household', () => {
 	// there, whatever the time.
 	test.use({ timezoneId: 'Pacific/Pago_Pago' });
 
-	test("crosses off the dates before today in the household's time zone, not the phone's", async ({
+	test("crosses off the days before today in the household's time zone, not the phone's", async ({
 		page,
 		db,
 		person
@@ -670,28 +684,27 @@ test.describe('on a phone a day behind the household', () => {
 		);
 		const now = today('Pacific/Kiritimati');
 		const phoneDate = today('Pacific/Pago_Pago');
+		addDinner(db, person.householdId, phoneDate, { note: 'Taco night' });
 		const weeks = page.getByRole('navigation', { name: 'Weeks' });
 		const days = page.locator('a.day');
 
-		// The phone's date has passed where the household is, so it's crossed off, as the server
-		// shows its week and as the phone shows it after going there within the app.
+		// The phone's date has passed where the household is, so its day is crossed off, dinner
+		// and all, as the server shows its week and as the phone shows it after going there within
+		// the app.
 		await page.goto(`/menu?week=${phoneDate}`);
-		await expect(day(page, phoneDate).locator('.date')).toHaveCSS(
-			'text-decoration-line',
-			'line-through'
-		);
-		await expect.poll(() => crossedOff(days)).toEqual(pastDates(sundayOf(phoneDate), now));
+		await expect(day(page, phoneDate)).toHaveCSS('text-decoration-line', 'line-through');
+		await expect.poll(() => crossedOff(days)).toEqual(pastDays(sundayOf(phoneDate), now));
 		await weeks.getByRole('link', { name: 'Previous' }).click();
 		await expect
 			.poll(() => crossedOff(days))
-			.toEqual(pastDates(addDays(sundayOf(phoneDate), -7), now));
+			.toEqual(pastDays(addDays(sundayOf(phoneDate), -7), now));
 		await weeks.getByRole('link', { name: 'Next' }).click();
-		await expect.poll(() => crossedOff(days)).toEqual(pastDates(sundayOf(phoneDate), now));
+		await expect.poll(() => crossedOff(days)).toEqual(pastDays(sundayOf(phoneDate), now));
 
 		// Today where the household is isn't crossed off, and says Today.
 		await weeks.getByRole('link', { name: 'This week' }).click();
 		await expect(day(page, now).locator('.today-badge')).toHaveText('Today');
-		await expect.poll(() => crossedOff(days)).toEqual(pastDates(sundayOf(now), now));
+		await expect.poll(() => crossedOff(days)).toEqual(pastDays(sundayOf(now), now));
 	});
 });
 
@@ -6414,8 +6427,8 @@ test.describe('swiping between weeks', () => {
 		await finger.move(-100);
 		await expect.poll(() => offset(wednesday, start)).toBe(-100);
 		await expect(nextWeek).toHaveText(weekDays(next, { [nextTue]: 'Pizza' }));
-		// None of its dates has come yet, so none is crossed off (MEA-270).
-		expect(await crossedOff(nextWeek)).toEqual(pastDates(next));
+		// None of its days has come yet, so none is crossed off (MEA-270).
+		expect(await crossedOff(nextWeek)).toEqual(pastDays(next));
 		await expect(nextWeek.first()).toBeInViewport();
 		await expect(previousWeek.first()).not.toBeInViewport();
 		// Only the days move, and the page doesn't scroll sideways.
@@ -6426,8 +6439,9 @@ test.describe('swiping between weeks', () => {
 		await finger.move(200);
 		await expect.poll(() => offset(wednesday, start)).toBe(100);
 		await expect(previousWeek).toHaveText(weekDays(previous, { [previousThu]: 'Soup' }));
-		// Each of its dates has passed, so each is crossed off (MEA-270).
-		expect(await crossedOff(previousWeek)).toEqual(pastDates(previous));
+		// Each of its days has passed, so each is crossed off whole, Thursday's dinner included
+		// (MEA-278).
+		expect(await crossedOff(previousWeek)).toEqual(pastDays(previous));
 		await expect(previousWeek.first()).toBeInViewport();
 		await expect(nextWeek.first()).not.toBeInViewport();
 		expect(await Promise.all(unmoved.map((section) => section.boundingBox()))).toEqual(boxes);
