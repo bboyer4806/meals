@@ -6642,14 +6642,20 @@ test.describe('swiping between weeks', () => {
 		expect(loads).toEqual([]);
 	});
 
-	test('takes no other swipe until the week a swipe opens shows, so none skips a week', async ({
+	// On a slow connection, a second swipe made while the first's week loaded did nothing, so
+	// swiping twice went one week (MEA-149).
+	test('counts each swipe made while a week opens, and slides on from it once it shows (MEA-149)', async ({
 		page,
-		person: _
+		db,
+		person
 	}) => {
 		const sunday = sundayOf(today());
 		const [next, after] = [addDays(sunday, 7), addDays(sunday, 14)];
+		const afterTue = addDays(after, 2);
+		addDinner(db, person.householdId, afterTue, { note: 'Pizza' });
 		await open(page, `/menu?week=${sunday}`);
 		const loads = weekLoads(page);
+		const track = page.locator('.track');
 		const wednesday = day(page, addDays(sunday, 3));
 		const start = await left(wednesday);
 		// Swipes across Wednesday's place, where this week's days still are as they set off
@@ -6663,24 +6669,104 @@ test.describe('swiping between weeks', () => {
 		await cdp.send('Animation.enable');
 		await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.02 });
 
-		const release = await holdWeek(page, next);
+		// Each week waits to load, so the test sees what shows meanwhile.
+		const releaseNext = await holdWeek(page, next);
+		const releaseAfter = await holdWeek(page, after);
 		await touch(page, short);
-		// While this week's days slide away, more swipes on them, either way, do nothing.
+		// While this week's days slide away, swipes on them count, either way: one on, so far.
+		await touch(page, toLeft);
 		await touch(page, toRight);
 		await touch(page, toLeft);
 		await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 });
-		// Nor do swipes on next week's days once they're in place, while it loads.
-		await expect.poll(() => offset(page.locator('.next-week .day').nth(3), start)).toBe(0);
-		await touch(page, toLeft);
+
+		// Once next week's days are in place, while it loads, they're dimmed, and swipes on them
+		// count too, though the days don't follow the finger: one on and one back.
+		const incoming = page.locator('.next-week .day').nth(3);
+		await expect.poll(() => offset(incoming, start)).toBe(0);
+		await expect(track).toHaveCSS('opacity', '0.6');
+		const finger = await press(incoming);
+		await finger.move(-100);
+		expect(await offset(incoming, start)).toBe(0);
+		await finger.lift();
 		await touch(page, toRight);
-		release();
-		await showsWeek(page, next);
+		await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sunday}$`));
 		expect(loads).toEqual([next]);
 
-		// Once it shows, a swipe goes on from it.
-		await touch(page, toLeft);
-		await showsWeek(page, after);
+		// Next week shows, then its days slide on into the week after, with its dinners, for the
+		// swipe still waiting, and stay dimmed while that week loads.
+		releaseNext();
+		await showsWeek(page, next);
+		const following = page.locator('.next-week .day');
+		await expect(following).toHaveText(weekDays(after, { [afterTue]: 'Pizza' }));
+		await expect.poll(() => offset(following.nth(3), start)).toBe(0);
+		await expect(track).toHaveCSS('opacity', '0.6');
+		releaseAfter();
+		await showsWeek(page, after, { [afterTue]: 'Pizza' });
+		await expect(track).toHaveCSS('opacity', '1');
+		await expect(page.locator('.beside')).toHaveCount(0);
+		// A week for each swipe, each loaded once.
 		expect(loads).toEqual([next, after]);
+	});
+
+	test("counts a swipe made while the days slide back, and slides on once they're in place (MEA-149)", async ({
+		page,
+		person: _
+	}) => {
+		const sunday = sundayOf(today());
+		const next = addDays(sunday, 7);
+		await open(page, `/menu?week=${sunday}`);
+		const loads = weekLoads(page);
+		const wednesday = day(page, addDays(sunday, 3));
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Animation.enable');
+
+		// Too short a swipe, so the days slide back, in slow motion, and a swipe while they do
+		// waits its turn.
+		const finger = await press(wednesday);
+		await finger.move(-50);
+		await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.02 });
+		await finger.lift();
+		await swipe(wednesday, -200);
+		expect(loads).toEqual([]);
+		await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 });
+
+		await showsWeek(page, next);
+		expect(loads).toEqual([next]);
+	});
+
+	test('drops the swipes waiting their turn when a button opens a week first (MEA-149)', async ({
+		page,
+		person: _
+	}) => {
+		const sunday = sundayOf(today());
+		const [next, after] = [addDays(sunday, 7), addDays(sunday, 14)];
+		await open(page, `/menu?week=${next}`);
+		const start = await left(day(page, addDays(next, 3)));
+		const release = await holdWeek(page, after);
+		const answered = page.waitForResponse(
+			(response) => new URL(response.url()).searchParams.get('week') === after
+		);
+
+		// A swipe, and another once the week after's days are in place, while it loads.
+		await swipe(day(page, addDays(next, 3)), -200);
+		const incoming = page.locator('.next-week .day').nth(3);
+		await expect.poll(() => offset(incoming, start)).toBe(0);
+		await swipe(incoming, -200);
+		// Previous opens this week first.
+		await page
+			.getByRole('navigation', { name: 'Weeks' })
+			.getByRole('link', { name: 'Previous' })
+			.tap();
+		await showsWeek(page, sunday);
+
+		// Once the week after answers, this week stays: the swipe waiting was dropped. Had it
+		// gone on, next week would have opened by now. (The tap leaves a mouse pointer over
+		// Previous, which loads its week ahead of time, so the test doesn't count the weeks
+		// loaded.)
+		release();
+		await answered;
+		await page.waitForTimeout(500);
+		await showsWeek(page, sunday);
 	});
 
 	test('opens the week with the page still scrolled where it was', async ({ page, db, person }) => {
