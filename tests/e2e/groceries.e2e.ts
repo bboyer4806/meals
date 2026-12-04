@@ -994,6 +994,43 @@ test('scrolls only the edit sheet when dragged, and the list behind stays where 
 	await expect.poll(scrollY).toBeGreaterThan(scrolled);
 });
 
+// A sheet closes on a tap on the backdrop, and a mouse drag that ends there isn't one (design 7,
+// "Help"; MEA-162).
+test.describe('the edit sheet on a computer', () => {
+	test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 800 } });
+
+	test('stays open with what was typed when a mouse selection in it ends on the backdrop', async ({
+		page,
+		db,
+		person
+	}) => {
+		addStore(db, person.householdId, 'Aldi');
+		await open(page, '/groceries');
+		await addAndWait(page, { name: 'Bread', store: 'Aldi' });
+		await group(page, 'Aldi').getByRole('button', { name: /^Bread/ }).click();
+		const sheet = page.getByRole('dialog', { name: 'Bread' });
+		const note = sheet.getByLabel('Note');
+		await note.fill('whole wheat');
+
+		// Pressed in the note, dragged left past the centered sheet's edge, selecting what's typed,
+		// and let go over the backdrop.
+		const field = await note.boundingBox();
+		const shown = await sheet.boundingBox();
+		if (!field || !shown) throw new Error('No note or sheet');
+		const y = field.y + field.height / 2;
+		await page.mouse.move(field.x + field.width / 2, y);
+		await page.mouse.down();
+		await page.mouse.move(shown.x - 40, y, { steps: 5 });
+		await page.mouse.up();
+		await expect(sheet).toBeVisible();
+		await expect(note).toHaveValue('whole wheat');
+
+		// A click there closes it.
+		await page.mouse.click(shown.x - 40, y);
+		await expect(sheet).toBeHidden();
+	});
+});
+
 // Every page reloads its data when opened (design 6.11), so Back never shows a stored copy.
 test('shows the current list after going Back from a page outside the app', async ({
 	page,
