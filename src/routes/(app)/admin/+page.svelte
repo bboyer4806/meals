@@ -149,7 +149,7 @@
 
 <section class="card">
 	<h2>Households</h2>
-	<ul class="list">
+	<ul class="list households">
 		{#each data.households as household (household.id)}
 			<li>
 				<strong>{household.name}</strong>
@@ -164,6 +164,11 @@
 <style>
 	.address {
 		font-weight: 700;
+		overflow-wrap: anywhere;
+	}
+
+	/* A long email address wraps rather than widening the page past the screen (MEA-140). */
+	.households {
 		overflow-wrap: anywhere;
 	}
 
