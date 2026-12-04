@@ -486,6 +486,32 @@ test('keeps the Groceries title whole on phones', async ({ page, person: _ }) =>
 	}
 });
 
+test.describe('on a computer', () => {
+	test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 800 } });
+
+	test("grows the list's text and fields with the browser's font size setting", async ({
+		page,
+		db,
+		person
+	}) => {
+		addLines(db, person.householdId, null, ['Bread']);
+		await open(page, '/groceries');
+		const name = page.getByRole('button', { name: /^Bread/ }).getByText('Bread', { exact: true });
+		const item = addForm(page).getByRole('combobox', { name: 'Item' });
+
+		// 17 px at the browser's usual font size, 16 px.
+		await expect(name).toHaveCSS('font-size', '17px');
+		await expect(item).toHaveCSS('font-size', '17px');
+
+		// With the browser's font size set to Large, 20 px, as someone with low vision might set it,
+		// they grow by a quarter, as headings and spacing do (MEA-173).
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Page.setFontSizes', { fontSizes: { standard: 20 } });
+		await expect(name).toHaveCSS('font-size', '21.25px');
+		await expect(item).toHaveCSS('font-size', '21.25px');
+	});
+});
+
 test('offers to add a name that matches no item as a new item', async ({ page, person: _ }) => {
 	await open(page, '/groceries');
 	await addAndWait(page, { name: 'Milk' });

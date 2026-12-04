@@ -1988,7 +1988,8 @@ Warmer and food-themed (Q39), following the phone's light or dark setting:
   green for Received and Have, and mustard for Ordered. Final values are checked for
   contrast (WCAG AA) in both light and dark.
 - Type: Fraunces, a soft serif, for headings, and Nunito, a rounded sans serif, for
-  everything else. Both are self-hosted.
+  everything else. Both are self-hosted. Text grows with the browser's font size setting
+  (MEA-173).
 - Phone details: tap targets at least 44 px, edit sheets that slide up from the bottom,
   and nothing that depends on hovering. Dragging on an open sheet scrolls only the sheet,
   and the page behind stays where it was (MEA-164). Sheets keep to the part of the screen a
