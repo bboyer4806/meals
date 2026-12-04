@@ -358,10 +358,11 @@
 		border-top: 2px solid var(--border);
 	}
 
-	/* Two by two on a phone, one row on a wider screen. */
+	/* Two by two on a phone, from 320 px to 440 px wide, and one row on a wider screen. A smaller
+	   minimum would put three in a row on a 440 px phone (MEA-152). */
 	.types {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
 		gap: 0.5rem;
 		margin-bottom: 1rem;
 	}

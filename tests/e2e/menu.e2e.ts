@@ -1141,6 +1141,119 @@ test('fits dish photos beside the names, roles and Remove on a phone and a compu
 	}
 });
 
+/** The type buttons' labels, row by row as they show. */
+function typeRows(page: Page): Promise<string[][]> {
+	return types(page)
+		.getByRole('button')
+		.evaluateAll((buttons) => {
+			const rows = new Map<number, string[]>();
+			for (const button of buttons) {
+				const top = Math.round(button.getBoundingClientRect().top);
+				rows.set(top, [...(rows.get(top) ?? []), button.textContent?.trim() ?? '']);
+			}
+			return [...rows.values()];
+		});
+}
+
+/**
+ * For each dish, whether its role and Remove are beside its name or under it, whether they're side
+ * by side at the end of the row, and the words of its name split across lines.
+ */
+function dishRows(page: Page) {
+	return dishSection(page)
+		.getByRole('list')
+		.getByRole('listitem')
+		.evaluateAll((rows) =>
+			rows.map((row) => {
+				const link = row.querySelector('a');
+				const role = row.querySelector('select');
+				const remove = row.querySelector('button');
+				if (!link || !role || !remove) throw new Error('Not a dish');
+				const name = link.getBoundingClientRect();
+				const roleBox = role.getBoundingClientRect();
+				const removeBox = remove.getBoundingClientRect();
+				const split: string[] = [];
+				const walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
+				while (walker.nextNode()) {
+					const text = walker.currentNode as Text;
+					for (const word of text.data.matchAll(/\S+/g)) {
+						const range = document.createRange();
+						range.setStart(text, word.index);
+						range.setEnd(text, word.index + word[0].length);
+						const tops = [...range.getClientRects()].map((line) => Math.round(line.top));
+						if (new Set(tops).size > 1) split.push(word[0]);
+					}
+				}
+				return {
+					name: link.textContent?.trim(),
+					controls: roleBox.top >= name.bottom - 1 ? 'under' : 'beside',
+					together:
+						Math.abs(roleBox.top - removeBox.top) < 1 &&
+						roleBox.right <= removeBox.left &&
+						Math.abs(removeBox.right - row.getBoundingClientRect().right) < 1,
+					split
+				};
+			})
+		);
+}
+
+test("keeps each dish's role and Remove together at its row's end, beside its name or under it with its words whole, and the types two by two (MEA-152)", async ({
+	page,
+	db,
+	person
+}) => {
+	const potatoes = addRecipe(db, person.householdId, {
+		name: 'Mashed potatoes',
+		photoKey: await addDishPhoto(page, 200)
+	});
+	const salad = addRecipe(db, person.householdId, { name: 'Caesar salad' });
+	const pie = addRecipe(db, person.householdId, {
+		name: 'Pie',
+		photoKey: await addDishPhoto(page, 50)
+	});
+	const date = addDays(today(), 1);
+	addDinner(db, person.householdId, date, {
+		dishes: [
+			[potatoes, 'main'],
+			[salad, 'side'],
+			[pie, 'dessert']
+		]
+	});
+	const twoByTwo = [
+		['Cooking at home', 'Eating out'],
+		['Bringing a dish', 'Leftovers']
+	];
+	const placed = (potatoesControls: 'beside' | 'under') => [
+		{ name: 'Mashed potatoes', controls: potatoesControls, together: true, split: [] },
+		{ name: 'Caesar salad', controls: 'beside', together: true, split: [] },
+		{ name: 'Pie', controls: 'beside', together: true, split: [] }
+	];
+
+	// On the Pixel 7 the tests run as, each dish's role and Remove are beside its name.
+	await open(page, `/menu/${date}`);
+	expect(await typeRows(page)).toEqual(twoByTwo);
+	expect(await dishRows(page)).toEqual(placed('beside'));
+
+	// On a 320 px phone, Mashed potatoes' photo and "potatoes" don't fit beside them, so they go
+	// under it together, at the end of its row, rather than breaking its words. The others still
+	// fit beside them. The types are two by two rather than one under another (MEA-152).
+	await page.setViewportSize({ width: 320, height: 640 });
+	expect(await typeRows(page)).toEqual(twoByTwo);
+	expect(await dishRows(page)).toEqual(placed('under'));
+	expect(await sideways(page)).toBe(0);
+
+	// The widest phones keep the types two by two too, rather than three in a row and one under
+	// them, and a computer shows them in one row.
+	await page.setViewportSize({ width: 440, height: 956 });
+	expect(await typeRows(page)).toEqual(twoByTwo);
+	expect(await dishRows(page)).toEqual(placed('beside'));
+	await page.setViewportSize({ width: 1280, height: 800 });
+	expect(await typeRows(page)).toEqual([
+		['Cooking at home', 'Eating out', 'Bringing a dish', 'Leftovers']
+	]);
+	expect(await dishRows(page)).toEqual(placed('beside'));
+});
+
 test("keeps each dish's photo with it as dishes are added, moved and removed, and shows a changed photo once the day reloads (MEA-269)", async ({
 	page,
 	db,
