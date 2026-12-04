@@ -1357,6 +1357,36 @@ test("keeps the servings shown when Tried it or a star isn't saved", async ({
 	).toBe(0);
 });
 
+// Each used to leave focus at the top of the page once saved, so someone with a keyboard or a
+// screen reader went on from there (section 7, "Recipe"; MEA-167).
+test('keeps focus on Tried it and the stars once they are saved', async ({ page, db, person }) => {
+	const dishId = addRecipe(db, person.householdId, { name: 'Omelet' });
+	const box = page.getByRole('checkbox', { name: 'Tried it' });
+	const average = page.locator('.rating .average');
+	const fourStars = page.getByRole('button', { name: '4 stars' });
+	await open(page, `/recipes/${dishId}`);
+
+	// Nothing else on the page changes as Tried it saves, so the box is seen to lose focus to the
+	// save before it gets it back.
+	await box.evaluate((element) =>
+		element.addEventListener('focusout', () => element.setAttribute('data-left', ''), {
+			once: true
+		})
+	);
+	await box.press('Space');
+	await expect(box).toHaveAttribute('data-left');
+	await expect(box).toBeFocused();
+	expect(db.prepare('select tried from dishes where id = ?').pluck().get(dishId)).toBe(1);
+
+	await fourStars.press('Enter');
+	await expect(average).toHaveText('★ 4 (1)');
+	await expect(fourStars).toBeFocused();
+	// Pressed again, it clears the stars, and keeps focus still.
+	await page.keyboard.press('Enter');
+	await expect(average).toHaveCount(0);
+	await expect(fourStars).toBeFocused();
+});
+
 // Requesting a dish from its recipe (design 6.12; section 7, "Recipe").
 
 const requestButton = (page: Page) => page.getByRole('button', { name: 'Request', exact: true });

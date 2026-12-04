@@ -4,7 +4,7 @@
 	import ConfirmButton from '#lib/components/ConfirmButton.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
 	import TimeZoneSelect from '#lib/components/TimeZoneSelect.svelte';
-	import { keepPage, problemIn } from '#lib/submit.ts';
+	import { keepFocus, keepPage, problemIn } from '#lib/submit.ts';
 
 	let { data, form } = $props();
 
@@ -159,10 +159,11 @@
 
 <section class="card">
 	<h2>Stores</h2>
-	<form method="POST" action="?/addStore" use:enhance={send('stores')} class="row">
+	<!-- Once a store is added, the store name or Add keeps focus, for adding the next (MEA-167). -->
+	<form method="POST" action="?/addStore" use:enhance={keepFocus(send('stores'))} class="row">
 		<label class="visually-hidden" for="store-name">Store name</label>
 		<input class="grow" id="store-name" name="name" required maxlength="40" placeholder="Store name" />
-		<button class="primary">Add</button>
+		<button class="primary" id="add-store">Add</button>
 	</form>
 	{#if messageFor('stores')?.error}<p class="error" role="alert">{form?.error}</p>{/if}
 	{#if activeStores.length === 0}

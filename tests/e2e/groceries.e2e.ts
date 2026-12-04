@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import type Database from 'better-sqlite3';
 import { UNREACHABLE, addStore, dropActions, expect, lineCount, open, test } from './fixtures.ts';
 
 function addForm(page: Page) {
@@ -24,6 +25,24 @@ async function addAndWait(page: Page, item: Parameters<typeof addItem>[1]) {
 
 function group(page: Page, name: string) {
 	return page.locator('details', { has: page.getByRole('heading', { name, exact: true }) });
+}
+
+/** Puts new items on the list to order at a store, or with no store for null. */
+function addLines(
+	db: Database.Database,
+	householdId: number,
+	storeId: number | null,
+	names: string[]
+) {
+	const addItemRow = db.prepare(
+		'insert into items (household_id, name, created_at) values (?, ?, 0)'
+	);
+	const addLine = db.prepare(
+		"insert into grocery_needs (household_id, item_id, quantity, store_id, status, created_at) values (?, ?, 1, ?, 'to_order', 0)"
+	);
+	for (const name of names) {
+		addLine.run(householdId, addItemRow.run(householdId, name).lastInsertRowid, storeId);
+	}
 }
 
 async function confirm(page: Page, button: string) {
@@ -579,6 +598,21 @@ test('saves the sheet edits with Mark ordered, and starts fresh when reopened', 
 	await expect(aldi.getByRole('heading', { name: 'Ordered' })).toBeVisible();
 });
 
+// Mark ordered moves the line, taking away the button that opened its sheet, so focus used to go
+// to the top of the page (design 7, Grocery list; MEA-167).
+test('gives focus back to a line once Mark ordered moves it', async ({ page, db, person }) => {
+	addLines(db, person.householdId, addStore(db, person.householdId, 'Aldi'), ['Bread', 'Milk']);
+	await open(page, '/groceries');
+	const aldi = group(page, 'Aldi');
+	const bread = aldi.getByRole('button', { name: /^Bread/ });
+
+	await bread.press('Enter');
+	await page.getByRole('dialog').getByRole('button', { name: 'Mark ordered' }).press('Enter');
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(aldi.getByRole('heading', { name: 'Ordered' })).toBeVisible();
+	await expect(bread).toBeFocused();
+});
+
 test('records Got fewer when Enter is pressed in the amount', async ({ page, db, person }) => {
 	addStore(db, person.householdId, 'Walmart');
 	await open(page, '/groceries');
@@ -741,6 +775,74 @@ test('counts a second tap as done when the first reached Meals but got no answer
 	await check.click();
 	await expect(aldi.getByRole('button', { name: 'Undo received: Bread' })).toBeVisible();
 	await expect(aldi.getByRole('alert')).toHaveCount(0);
+});
+
+// Someone with a keyboard or a screen reader checks off one line after another. Focus used to go
+// to the top of the page after each, so reaching the next line meant going through the header and
+// the add bar again (design 7, Grocery list; MEA-167).
+test('keeps focus on the list through a run of check-offs, an undo and a failed one', async ({
+	page,
+	db,
+	person
+}) => {
+	addLines(db, person.householdId, addStore(db, person.householdId, 'Aldi'), ['Bread']);
+	addLines(db, person.householdId, addStore(db, person.householdId, 'Costco'), ['Cheese']);
+	addLines(db, person.householdId, addStore(db, person.householdId, 'Walmart'), ['Milk', 'Yogurt']);
+	await open(page, '/groceries');
+	await group(page, 'Costco').getByRole('heading', { name: 'Costco' }).click();
+	const circle = (name: string) => page.getByRole('button', { name, exact: true });
+
+	// The last line on the list keeps focus on its own circle.
+	await circle('Mark received: Yogurt').press('Enter');
+	await expect(circle('Undo received: Yogurt')).toBeFocused();
+
+	// Focus goes on to the next line showing, past a collapsed group's.
+	await circle('Mark received: Bread').press('Enter');
+	await expect(circle('Mark received: Milk')).toBeFocused();
+	// The next line can be one already received.
+	await page.keyboard.press('Enter');
+	await expect(circle('Undo received: Yogurt')).toBeFocused();
+
+	// Undoing keeps focus on the line's circle, back with the lines still to get.
+	await page.keyboard.press('Enter');
+	await expect(circle('Mark received: Yogurt')).toBeFocused();
+
+	// A check-off that can't reach Meals leaves focus on the line's circle, to try again. The
+	// circle is turned off while it's on its way, which takes focus from it meanwhile.
+	let drop = () => {};
+	await page.route(
+		(url) => url.search === '?/receive',
+		(route) => {
+			drop = () => void route.abort('internetdisconnected');
+		}
+	);
+	await page.keyboard.press('Enter');
+	await expect(circle('Mark received: Yogurt')).toBeDisabled();
+	await expect(circle('Mark received: Yogurt')).not.toBeFocused();
+	drop();
+	await expect(page.getByRole('alert')).toHaveText(UNREACHABLE);
+	await expect(circle('Mark received: Yogurt')).toBeFocused();
+});
+
+// "Where did you get it?" gives focus back to the circle that opened it, which the check-off moves
+// to the store picked, so focus used to go to the top of the page (design 7, Grocery list;
+// MEA-167).
+test('goes on to the next line once "Where did you get it?" checks one off', async ({
+	page,
+	db,
+	person
+}) => {
+	addStore(db, person.householdId, 'Aldi');
+	addLines(db, person.householdId, null, ['Paper towels', 'Tape']);
+	await open(page, '/groceries');
+
+	await page.getByRole('button', { name: 'Mark received: Paper towels' }).press('Enter');
+	await page.getByRole('dialog').getByRole('button', { name: 'Aldi' }).press('Enter');
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(
+		group(page, 'Aldi').getByRole('button', { name: 'Undo received: Paper towels' })
+	).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Mark received: Tape' })).toBeFocused();
 });
 
 test('asks the duplicate question fresh each time, and clears an old add error', async ({
