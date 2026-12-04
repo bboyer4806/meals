@@ -420,7 +420,8 @@ export async function importRecipeFile(
 
 /**
  * What an import did, for Recipes to say, leaving out the parts that are 0 or empty: "Imported 9
- * recipes, replaced 2 and skipped 3. Ignored columns: Step, Rating and 12 more." (design 7).
+ * recipes, replaced 2 and skipped 3. Ignored columns: Step, Rating and 12 more.", or "Replaced 3
+ * recipes." when it only replaced (design 7; MEA-154).
  */
 export function importSummary({
 	imported,
@@ -428,12 +429,21 @@ export function importSummary({
 	skipped,
 	ignored
 }: Extract<ImportResult, { kind: 'imported' }>): string {
-	const parts = [
-		`Imported ${imported} ${imported === 1 ? 'recipe' : 'recipes'}`,
-		...(replaced > 0 ? [`replaced ${replaced}`] : []),
-		...(skipped > 0 ? [`skipped ${skipped}`] : [])
-	];
-	const summary = `${joinAnd(parts)}.`;
+	const counts = [
+		['imported', imported],
+		['replaced', replaced],
+		['skipped', skipped]
+	] as const;
+	const parts = counts
+		.filter(([, count]) => count > 0)
+		// The first part says what's counted, as in "replaced 1 recipe and skipped 3".
+		.map(([verb, count], index) =>
+			index === 0 ? `${verb} ${count} ${count === 1 ? 'recipe' : 'recipes'}` : `${verb} ${count}`
+		);
+	// Each of the file's recipes is imported, replaced or skipped, and a file has at least one.
+	if (parts.length === 0) throw new Error('An import has at least one recipe');
+	const text = joinAnd(parts);
+	const summary = `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 	if (ignored.length === 0) return summary;
 	// At most three, so a file with hundreds of extra columns still gets a short line (MEA-81).
 	const named =

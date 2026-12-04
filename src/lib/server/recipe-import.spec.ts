@@ -478,8 +478,25 @@ describe('importSummary', () => {
 		expect(importSummary({ ...one, imported: 9, replaced: 2, skipped: 3 })).toBe(
 			'Imported 9 recipes, replaced 2 and skipped 3.'
 		);
-		expect(importSummary({ ...one, imported: 0, skipped: 3 })).toBe(
-			'Imported 0 recipes and skipped 3.'
+		expect(importSummary({ ...one, imported: 2, skipped: 1 })).toBe(
+			'Imported 2 recipes and skipped 1.'
+		);
+	});
+
+	it('starts with the first part that is not 0 when none were imported (MEA-154)', () => {
+		expect(importSummary({ ...one, imported: 0, replaced: 3 })).toBe('Replaced 3 recipes.');
+		expect(importSummary({ ...one, imported: 0, skipped: 4 })).toBe('Skipped 4 recipes.');
+		expect(importSummary({ ...one, imported: 0, replaced: 1, skipped: 3 })).toBe(
+			'Replaced 1 recipe and skipped 3.'
+		);
+		expect(importSummary({ ...one, imported: 0, replaced: 3, ignored: ['Rating'] })).toBe(
+			'Replaced 3 recipes. Ignored column: Rating.'
+		);
+	});
+
+	it('throws for an import with no recipes imported, replaced or skipped', () => {
+		expect(() => importSummary({ ...one, imported: 0 })).toThrow(
+			'An import has at least one recipe'
 		);
 	});
 
