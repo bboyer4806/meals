@@ -194,13 +194,19 @@ function readFile(
 		return { recipes: [], problems, ignored };
 	}
 	const columns = new Map<Column, number>();
+	// Columns already listed as there twice. A column is listed once, however many times it's
+	// there (design 7; MEA-153).
+	const repeated = new Set<Column>();
 	header.forEach((cell, index) => {
 		const name = normalizeName(cell);
 		const column = RECIPE_COLUMNS.find((known) => foldCase(known) === foldCase(name));
 		if (column === undefined) {
 			if (name !== '') ignored.push(name);
 		} else if (columns.has(column)) {
-			problems.push({ row: 1, text: `${column} is there twice. Keep one ${column} column.` });
+			if (!repeated.has(column)) {
+				repeated.add(column);
+				problems.push({ row: 1, text: `${column} is there twice. Keep one ${column} column.` });
+			}
 		} else {
 			columns.set(column, index);
 		}

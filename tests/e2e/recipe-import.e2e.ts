@@ -199,6 +199,20 @@ test('a file with a problem imports nothing and lists it by row', async ({ page,
 	await expect(page.getByText('No recipes yet.')).toBeVisible();
 });
 
+test('lists a column repeated three times once, instead of an error page (MEA-153)', async ({
+	page,
+	person: _signedIn
+}) => {
+	await open(page, '/recipes/import');
+	await chooseFile(page, 'Recipe,Ingredients,Steps,ingredients,Steps,INGREDIENTS\nToast,,,,,\n');
+	await page.getByRole('button', { name: 'Import' }).click();
+
+	await expect(page.getByRole('alert').getByRole('listitem')).toHaveText([
+		'Row 1: Ingredients is there twice. Keep one Ingredients column.',
+		'Row 1: Steps is there twice. Keep one Steps column.'
+	]);
+});
+
 test('after problems, the fixed file imports once chosen again (MEA-129)', async ({
 	page,
 	person: _signedIn
