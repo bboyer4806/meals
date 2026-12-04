@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
+	import { on } from 'svelte/events';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
@@ -14,7 +15,8 @@
 
 	let { data, form } = $props();
 
-	type Line = (typeof data.groups)[number]['toOrder'][number];
+	type Group = (typeof data.groups)[number];
+	type Line = Group['toOrder'][number];
 
 	const activeStores = $derived(data.stores.filter((store) => store.archivedAt === null));
 
@@ -366,7 +368,185 @@
 		else collapsed.add(key);
 		remember();
 	}
+
+	// Dragging a line onto another store's group moves it there (design 7, Grocery list; MEA-281).
+	// A mouse drags once it moves a few pixels, as a day does on the Menu, so a click without that
+	// still opens the line's sheet. A finger holds the line still for a moment first, so a tap still
+	// opens the sheet and a swipe still scrolls. The line moves once Meals saves its new store, which
+	// is all that changes: the item's usual store stays as it was (MEA-282).
+
+	const DRAG_DISTANCE = 5;
+	const HOLD_MS = 500;
+	// How far a finger may drift while it holds a line; any further, it's scrolling the page.
+	const HOLD_SLOP = 10;
+	// How near the header or the tab bar a drag scrolls the page, and how fast at most, in pixels a
+	// frame, since a finger dragging a line can't scroll it.
+	const EDGE = 48;
+	const SCROLL_SPEED = 12;
+
+	let press: {
+		line: Line;
+		pointerId: number;
+		mouse: boolean;
+		x: number;
+		y: number;
+		hold?: ReturnType<typeof setTimeout>;
+	} | null = null;
+	let dragged = $state<Line | null>(null);
+	// The key of the group under the pointer, when the dragged line can go there.
+	let dropTarget = $state<string | null>(null);
+	let pointer = { x: 0, y: 0 };
+	let scrolling = 0;
+	// The drop's click would open the line's sheet.
+	let swallowClick = false;
+	let move = $state({ id: 0, store: '' });
+	let moveForm = $state<HTMLFormElement>();
+
+	/**
+	 * Whether `line` can go to `group`: another store's, as long as it isn't archived, or No store
+	 * for a line To Order, since an ordered line needs a store (6.2).
+	 */
+	function takes(group: Group, line: Line): boolean {
+		if (group.storeId === line.storeId) return false;
+		if (group.storeId === null) return line.status === 'to_order';
+		return activeStores.some((store) => store.id === group.storeId);
+	}
+
+	/** The group at a point on the screen, if any. */
+	function groupAt(x: number, y: number): Group | undefined {
+		const element = document.elementFromPoint(x, y)?.closest('details.group');
+		if (!(element instanceof HTMLElement)) return undefined;
+		return data.groups.find((group) => group.key === element.dataset.key);
+	}
+
+	function pressLine(event: PointerEvent, line: Line) {
+		const mouse = event.pointerType === 'mouse';
+		if (press || (mouse && event.button !== 0)) return;
+		press = { line, pointerId: event.pointerId, mouse, x: event.clientX, y: event.clientY };
+		pointer = { x: event.clientX, y: event.clientY };
+		// Keeps the drag's events coming when the pointer leaves the window.
+		if (mouse) (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		else press.hold = setTimeout(startDrag, HOLD_MS);
+	}
+
+	function startDrag() {
+		if (!press) return;
+		dragged = press.line;
+		// A message beside a line is about what was done to it before.
+		lineError = null;
+		window.getSelection()?.removeAllRanges();
+		follow();
+	}
+
+	function movePointer(event: PointerEvent) {
+		if (!press || event.pointerId !== press.pointerId) return;
+		pointer = { x: event.clientX, y: event.clientY };
+		if (dragged) {
+			follow();
+			return;
+		}
+		const distance = Math.hypot(pointer.x - press.x, pointer.y - press.y);
+		if (press.mouse && distance >= DRAG_DISTANCE) startDrag();
+		else if (!press.mouse && distance >= HOLD_SLOP) endDrag();
+	}
+
+	/**
+	 * Follows the pointer: outlines the group under it if the dragged line can go there, and
+	 * scrolls the page while it's near the header or the tab bar.
+	 */
+	function follow() {
+		cancelAnimationFrame(scrolling);
+		if (!dragged) return;
+		const group = groupAt(pointer.x, pointer.y);
+		dropTarget = group && takes(group, dragged) ? group.key : null;
+		const step = scrollStep(pointer.y);
+		if (step === 0) return;
+		scrolling = requestAnimationFrame(() => {
+			window.scrollBy(0, step);
+			follow();
+		});
+	}
+
+	/**
+	 * How far a frame scrolls the page for a drag at `y`: up near the header and down near the tab
+	 * bar, faster the nearer it is, and not at all elsewhere.
+	 */
+	function scrollStep(y: number): number {
+		const top = document.querySelector('header')!.getBoundingClientRect().bottom + EDGE;
+		const bottom = document.querySelector('nav.tabs')!.getBoundingClientRect().top - EDGE;
+		const past = y < top ? y - top : y > bottom ? y - bottom : 0;
+		return Math.max(-1, Math.min(1, past / EDGE)) * SCROLL_SPEED;
+	}
+
+	function release(event: PointerEvent) {
+		if (!press || event.pointerId !== press.pointerId) return;
+		const line = dragged;
+		endDrag();
+		if (!line) return;
+		swallowClick = true;
+		const group = groupAt(event.clientX, event.clientY);
+		if (!group || !takes(group, line)) return;
+		move = { id: line.id, store: group.storeId === null ? 'none' : String(group.storeId) };
+		void tick().then(() => moveForm?.requestSubmit());
+	}
+
+	/** Ends a press or a drag, moving nothing. */
+	function endDrag() {
+		clearTimeout(press?.hold);
+		cancelAnimationFrame(scrolling);
+		press = null;
+		dragged = null;
+		dropTarget = null;
+	}
+
+	function pointerDown(event: PointerEvent) {
+		swallowClick = false;
+		// A second finger makes it a pinch.
+		if (press && event.pointerId !== press.pointerId) endDrag();
+	}
+
+	function clickCapture(event: MouseEvent) {
+		if (!swallowClick) return;
+		swallowClick = false;
+		event.preventDefault();
+		event.stopPropagation();
+	}
+
+	/**
+	 * Keeps a finger dragging a line from scrolling the page. Svelte's own touchmove handlers can't,
+	 * as they're passive.
+	 */
+	function stopScrolling(button: HTMLElement) {
+		return on(
+			button,
+			'touchmove',
+			(event) => {
+				if (dragged) event.preventDefault();
+			},
+			{ passive: false }
+		);
+	}
+
+	/** A finger held on a line opens no menu for it, which would end its drag. */
+	function noHoldMenu(event: MouseEvent) {
+		if (press && !press.mouse) event.preventDefault();
+	}
+
+	// The line moves to its new group, or stays where it was, saying why beside it, as for a check-off
+	// (MEA-136). Focus on its button follows it there.
+	const submitMove: SubmitFunction = (input) => {
+		const id = move.id;
+		return keepFocus(lineSubmit(id, `move-${id}`))(input);
+	};
 </script>
+
+<svelte:window
+	onpointerdown={pointerDown}
+	onpointermove={movePointer}
+	onpointerup={release}
+	onpointercancel={endDrag}
+	onclickcapture={clickCapture}
+/>
 
 <svelte:head>
 	<title>Groceries · Meals</title>
@@ -440,9 +620,19 @@
 	<p class="empty muted">Nothing on the list. Add something above.</p>
 {/if}
 
+<form method="POST" action="?/move" hidden bind:this={moveForm} use:enhance={submitMove}>
+	<input type="hidden" name="id" value={move.id} />
+	<input type="hidden" name="store" value={move.store} />
+</form>
+
 {#each data.groups as group (group.key)}
+	<!-- While a line is dragged, the groups it can go to are outlined, and the one under the
+	     pointer more strongly (MEA-281). -->
 	<details
 		class="group card"
+		class:takes={dragged !== null && takes(group, dragged)}
+		class:target={dropTarget === group.key}
+		data-key={group.key}
 		open={!collapsed.has(group.key)}
 		ontoggle={(event) => toggle(group.key, event.currentTarget.open)}
 	>
@@ -509,11 +699,12 @@
 {/each}
 
 {#snippet row(line: Line)}
-	<!-- While its circle's change is on its way, the circle shows it and the row's buttons wait. A
-	     line someone else deleted keeps its row with its buttons dimmed (MEA-136). -->
+	<!-- While its circle's change is on its way, the circle shows it and the row's buttons wait, as
+	     they do while a drag's move is on its way. A line someone else deleted keeps its row with
+	     its buttons dimmed (MEA-136). -->
 	{@const busy = sending.has(line.status === 'received' ? `undo-${line.id}` : line.id)}
-	{@const disabled = busy || gone.has(line.id)}
-	<li class="line" class:done={line.status === 'received'}>
+	{@const disabled = busy || sending.has(`move-${line.id}`) || gone.has(line.id)}
+	<li class="line" class:done={line.status === 'received'} class:dragged={dragged?.id === line.id}>
 		{#if line.status === 'received'}
 			<form
 				method="POST"
@@ -556,7 +747,18 @@
 		{#if line.status === 'received'}
 			<div class="body">{@render lineText(line)}</div>
 		{:else}
-			<button class="body" id={lineButtonId(line.id)} {disabled} onclick={() => edit(line)}>
+			<!-- A line drags by what opens its sheet, never by its circle (MEA-281). Its image goes
+			     with it, rather than being dragged alone, as the browser would. -->
+			<button
+				class="body"
+				id={lineButtonId(line.id)}
+				{disabled}
+				onclick={() => edit(line)}
+				onpointerdown={(event) => disabled || pressLine(event, line)}
+				oncontextmenu={noHoldMenu}
+				ondragstart={(event) => event.preventDefault()}
+				{@attach stopScrolling}
+			>
 				{@render lineText(line)}
 			</button>
 		{/if}
@@ -933,6 +1135,34 @@
 		padding: 0.6rem 0.25rem;
 		font-weight: 400;
 		min-height: var(--tap);
+	}
+
+	/* Holding a line's text selects none of it and opens no menu, so a finger held there starts a
+	   drag (MEA-281). */
+	button.body {
+		-webkit-user-select: none;
+		user-select: none;
+		-webkit-touch-callout: none;
+	}
+
+	/* While a line is dragged, it's dimmed, the groups it can go to have a dashed outline, and the
+	   one under the pointer a solid one, as a day on the Menu does (MEA-281). */
+	.line.dragged {
+		opacity: 0.6;
+	}
+
+	.line.dragged .body {
+		cursor: grabbing;
+	}
+
+	.group.takes {
+		outline: 2px dashed var(--accent);
+		outline-offset: 2px;
+	}
+
+	.group.target {
+		outline: 3px solid var(--accent);
+		outline-offset: 2px;
 	}
 
 	/* A long name or note without spaces, such as a dish name a pantry check put in the note,

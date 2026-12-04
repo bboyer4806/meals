@@ -30,6 +30,7 @@ export const HELP: Record<HelpRouteId, Help> = {
 			'The list your household shops from. Everyone in it sees the same list.',
 			'To add something, type its name at the top, set the amount, unit and store, and tap Add.',
 			'Lines are grouped by store. Tap a store to fold its group away.',
+			'To move a line to another store, drag it onto that store. On a phone, hold the line for a moment first.',
 			'Tap the circle next to a line when you have it. Tapped by mistake? Tap it again under Received today.',
 			"Tap a line to change it, mark it ordered, say it didn't come or you got fewer, or delete it.",
 			'Ordering online? Mark all ordered on a store, then Mark all received when it arrives.'

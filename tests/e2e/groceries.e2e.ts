@@ -1,6 +1,15 @@
 import type { Locator, Page } from '@playwright/test';
 import type Database from 'better-sqlite3';
-import { UNREACHABLE, addStore, dropActions, expect, lineCount, open, test } from './fixtures.ts';
+import {
+	UNREACHABLE,
+	addItem as addCatalogItem,
+	addStore,
+	dropActions,
+	expect,
+	lineCount,
+	open,
+	test
+} from './fixtures.ts';
 
 function addForm(page: Page) {
 	return page.getByRole('form', { name: 'Add to the list' });
@@ -421,6 +430,14 @@ test("can't change another household's lines", async ({ page, db, person, baseUR
 	expect(response.status()).toBe(404);
 	expect(await response.json()).toMatchObject({ type: 'error' });
 	expect(db.prepare('select count(*) from grocery_needs where id = ?').pluck().get(line)).toBe(1);
+
+	// Nor move one to a store of theirs (MEA-281).
+	const moved = await page.request.post('/groceries?/move', {
+		form: { id: String(line), store: String(addStore(db, person.householdId, 'Aldi')) },
+		headers: { origin: baseURL ?? '', 'x-sveltekit-action': 'true' }
+	});
+	expect(moved.status()).toBe(404);
+	expect(db.prepare('select store_id from grocery_needs where id = ?').pluck().get(line)).toBeNull();
 });
 
 test('fills in the unit and store when the typed name matches an item', async ({
@@ -1130,6 +1147,366 @@ test.describe('the edit sheet on a computer', () => {
 		// A click there closes it.
 		await page.mouse.click(shown.x - 40, y);
 		await expect(sheet).toBeHidden();
+	});
+});
+
+// Dragging a line onto another store's group moves it there, and changes nothing else: not its
+// amount, note or status, and not its item's usual store (design 7, Grocery list; MEA-281,
+// MEA-282).
+
+/** Puts 2 of an item on the list straight into the database, To Order unless `ordered`. */
+function addLine(
+	db: Database.Database,
+	householdId: number,
+	name: string,
+	line: {
+		storeId: number | null;
+		usualStoreId?: number;
+		unit?: string;
+		note?: string;
+		ordered?: boolean;
+	}
+) {
+	const itemId = addCatalogItem(db, householdId, name, { defaultStoreId: line.usualStoreId });
+	db.prepare(
+		'insert into grocery_needs (household_id, item_id, quantity, unit, store_id, status, note, created_at, ordered_at) values (?, ?, 2, ?, ?, ?, ?, 0, ?)'
+	).run(
+		householdId,
+		itemId,
+		line.unit ?? null,
+		line.storeId,
+		line.ordered ? 'ordered' : 'to_order',
+		line.note ?? null,
+		line.ordered ? 1 : null
+	);
+}
+
+/** An item's line as stored, with the item's usual store. */
+function stored(db: Database.Database, householdId: number, name: string) {
+	return db
+		.prepare(
+			`select g.store_id as storeId, g.quantity, g.unit, g.note, g.status, g.ordered_at as orderedAt,
+				i.default_store_id as usualStoreId
+			from grocery_needs g join items i on i.id = g.item_id
+			where g.household_id = ? and i.name = ?`
+		)
+		.get(householdId, name) as {
+		storeId: number | null;
+		quantity: number;
+		unit: string | null;
+		note: string | null;
+		status: string;
+		orderedAt: number | null;
+		usualStoreId: number | null;
+	};
+}
+
+/** The middle of what's there, on the screen. */
+async function middle(on: Locator) {
+	const box = await on.boundingBox();
+	if (!box) throw new Error('Nothing there');
+	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** A line's own button, which opens its sheet and drags it, in a store's group. */
+function lineIn(page: Page, store: string, item: string) {
+	return group(page, store).getByRole('button', { name: new RegExp(`^${item}`) });
+}
+
+/** A store group's heading, where a line is let go to move it there. */
+function heading(page: Page, store: string) {
+	return group(page, store).getByRole('heading', { name: store, exact: true });
+}
+
+test.describe('dragging a line to another store with a mouse', () => {
+	// Tall enough that no group is near the header or the tab bar, where a drag scrolls the page.
+	test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 1400 } });
+
+	/** Presses on `from` with the mouse, moves to `to` in steps and lets go there. */
+	async function mouseDrag(from: Locator, to: Locator) {
+		const page = from.page();
+		const start = await middle(from);
+		await page.mouse.move(start.x, start.y);
+		await page.mouse.down();
+		const end = await middle(to);
+		await page.mouse.move(end.x, end.y, { steps: 8 });
+		await page.mouse.up();
+	}
+
+	test('moves the line and nothing else, keeping its usual store', async ({
+		page,
+		db,
+		person
+	}) => {
+		const walmart = addStore(db, person.householdId, 'Walmart');
+		const aldi = addStore(db, person.householdId, 'Aldi');
+		const milk = { storeId: walmart, usualStoreId: walmart, unit: 'gal', note: 'blue cap' };
+		addLine(db, person.householdId, 'Milk', milk);
+		addLine(db, person.householdId, 'Eggs', { storeId: walmart });
+		addLine(db, person.householdId, 'Bread', { storeId: aldi });
+		const before = stored(db, person.householdId, 'Milk');
+		await open(page, '/groceries');
+
+		await mouseDrag(lineIn(page, 'Walmart', 'Milk'), heading(page, 'Aldi'));
+		await expect(lineIn(page, 'Aldi', 'Milk')).toHaveText(/Milk\s*2 gal\s*blue cap/);
+		await expect(lineIn(page, 'Walmart', 'Milk')).toHaveCount(0);
+		// Dragging it opened nothing and checked nothing off.
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		expect(stored(db, person.householdId, 'Milk')).toEqual({ ...before, storeId: aldi });
+
+		// It's still there when the list opens again, and the item still suggests its usual store.
+		await open(page, '/groceries');
+		await expect(lineIn(page, 'Aldi', 'Milk')).toBeVisible();
+		const item = addForm(page).getByRole('combobox', { name: 'Item' });
+		await item.fill('Milk');
+		await expect(addForm(page).getByLabel('Store')).toHaveValue(String(walmart));
+		await item.fill('');
+
+		// Back and forth again, it keeps its usual store.
+		await mouseDrag(lineIn(page, 'Aldi', 'Milk'), heading(page, 'Walmart'));
+		await expect(lineIn(page, 'Walmart', 'Milk')).toBeVisible();
+		await mouseDrag(lineIn(page, 'Walmart', 'Milk'), heading(page, 'Aldi'));
+		await expect(lineIn(page, 'Aldi', 'Milk')).toBeVisible();
+		expect(stored(db, person.householdId, 'Milk')).toEqual({ ...before, storeId: aldi });
+
+		// Grocery list help tells people about it.
+		await page.getByRole('banner').getByRole('button', { name: 'Help', exact: true }).click();
+		await expect(page.getByRole('dialog', { name: 'Help: Grocery list' })).toContainText(
+			'To move a line to another store, drag it onto that store.'
+		);
+	});
+
+	test('outlines the groups a line can go to, and moves lines to and from No store', async ({
+		page,
+		db,
+		person
+	}) => {
+		const walmart = addStore(db, person.householdId, 'Walmart');
+		const costco = addStore(db, person.householdId, 'Costco');
+		addLine(db, person.householdId, 'Paper towels', { storeId: null });
+		addLine(db, person.householdId, 'Tape', { storeId: null });
+		addLine(db, person.householdId, 'Eggs', { storeId: walmart, usualStoreId: walmart });
+		addLine(db, person.householdId, 'Milk', { storeId: walmart, ordered: true });
+		addLine(db, person.householdId, 'Bread', { storeId: costco });
+		db.prepare('update stores set archived_at = 1 where id = ?').run(costco);
+		await open(page, '/groceries');
+
+		// While Paper towels is dragged, Walmart is outlined, and more strongly under the pointer,
+		// but not its own group, or an archived store's.
+		const start = await middle(lineIn(page, 'No store', 'Paper towels'));
+		await page.mouse.move(start.x, start.y);
+		await page.mouse.down();
+		const walmartHeading = await middle(heading(page, 'Walmart'));
+		await page.mouse.move(walmartHeading.x, walmartHeading.y, { steps: 8 });
+		await expect(page.locator('li.dragged')).toHaveText(/Paper towels/);
+		await expect(page.locator('details.takes')).toHaveCount(1);
+		await expect(group(page, 'Walmart')).toHaveClass(/\btakes\b/);
+		await expect(group(page, 'Walmart')).toHaveClass(/\btarget\b/);
+		const costcoHeading = await middle(heading(page, 'Costco'));
+		await page.mouse.move(costcoHeading.x, costcoHeading.y, { steps: 4 });
+		await expect(page.locator('details.target')).toHaveCount(0);
+		await page.mouse.move(walmartHeading.x, walmartHeading.y, { steps: 4 });
+		await page.mouse.up();
+		await expect(lineIn(page, 'Walmart', 'Paper towels')).toBeVisible();
+		await expect(page.locator('details.takes, details.target, li.dragged')).toHaveCount(0);
+		expect(stored(db, person.householdId, 'Paper towels')).toMatchObject({
+			storeId: walmart,
+			usualStoreId: null,
+			status: 'to_order'
+		});
+
+		// A line To Order goes to No store, keeping its usual store.
+		await mouseDrag(lineIn(page, 'Walmart', 'Eggs'), heading(page, 'No store'));
+		await expect(lineIn(page, 'No store', 'Eggs')).toBeVisible();
+		expect(stored(db, person.householdId, 'Eggs')).toMatchObject({
+			storeId: null,
+			usualStoreId: walmart,
+			status: 'to_order'
+		});
+
+		// An ordered line needs a store, so No store doesn't take it.
+		const milkStart = await middle(lineIn(page, 'Walmart', 'Milk'));
+		await page.mouse.move(milkStart.x, milkStart.y);
+		await page.mouse.down();
+		const noStore = await middle(heading(page, 'No store'));
+		await page.mouse.move(noStore.x, noStore.y, { steps: 8 });
+		await expect(page.locator('li.dragged')).toHaveText(/Milk/);
+		await expect(page.locator('details.takes, details.target')).toHaveCount(0);
+		await page.mouse.up();
+		await expect(page.locator('li.dragged')).toHaveCount(0);
+		await expect(lineIn(page, 'Walmart', 'Milk')).toBeVisible();
+		expect(stored(db, person.householdId, 'Milk')).toMatchObject({
+			storeId: walmart,
+			status: 'ordered'
+		});
+	});
+
+	test('changes nothing let go on its own group or outside the groups, and still opens on a click', async ({
+		page,
+		db,
+		person
+	}) => {
+		const walmart = addStore(db, person.householdId, 'Walmart');
+		const aldi = addStore(db, person.householdId, 'Aldi');
+		addLine(db, person.householdId, 'Milk', { storeId: walmart });
+		addLine(db, person.householdId, 'Eggs', { storeId: walmart });
+		addLine(db, person.householdId, 'Bread', { storeId: aldi });
+		const before = stored(db, person.householdId, 'Milk');
+		await open(page, '/groceries');
+
+		// Onto its own group, the page's heading, and from its circle, which never drags.
+		await mouseDrag(lineIn(page, 'Walmart', 'Milk'), heading(page, 'Walmart'));
+		await mouseDrag(lineIn(page, 'Walmart', 'Milk'), page.getByRole('heading', { level: 1 }));
+		await mouseDrag(
+			group(page, 'Walmart').getByRole('button', { name: 'Mark received: Milk' }),
+			heading(page, 'Aldi')
+		);
+		await expect(page.locator('details.takes, details.target, li.dragged')).toHaveCount(0);
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		await expect(lineIn(page, 'Walmart', 'Milk')).toBeEnabled();
+		expect(stored(db, person.householdId, 'Milk')).toEqual(before);
+
+		// A click without dragging still opens the line's sheet.
+		await lineIn(page, 'Walmart', 'Milk').click();
+		await expect(page.getByRole('dialog', { name: 'Milk' })).toBeVisible();
+	});
+
+	test('leaves the line where it was and says why when the move fails', async ({
+		page,
+		db,
+		person
+	}) => {
+		const walmart = addStore(db, person.householdId, 'Walmart');
+		const aldi = addStore(db, person.householdId, 'Aldi');
+		const target = addStore(db, person.householdId, 'Target');
+		addLine(db, person.householdId, 'Milk', { storeId: walmart, usualStoreId: walmart });
+		addLine(db, person.householdId, 'Eggs', { storeId: walmart });
+		addLine(db, person.householdId, 'Bread', { storeId: aldi });
+		addLine(db, person.householdId, 'Soap', { storeId: target });
+		const before = stored(db, person.householdId, 'Milk');
+		await open(page, '/groceries');
+		const milkRow = group(page, 'Walmart').getByRole('listitem').filter({ hasText: 'Milk' });
+
+		// Meals can't be reached.
+		const reconnect = await dropActions(page);
+		await mouseDrag(lineIn(page, 'Walmart', 'Milk'), heading(page, 'Aldi'));
+		await expect(milkRow.getByRole('alert')).toHaveText(UNREACHABLE);
+		await expect(lineIn(page, 'Walmart', 'Milk')).toBeEnabled();
+		await reconnect();
+
+		// Someone else archives Aldi meanwhile, and the list then shows it as it is.
+		db.prepare('update stores set archived_at = 1 where id = ?').run(aldi);
+		await mouseDrag(lineIn(page, 'Walmart', 'Milk'), heading(page, 'Aldi'));
+		await expect(milkRow.getByRole('alert')).toHaveText('Aldi is archived');
+		await expect(lineIn(page, 'Walmart', 'Milk')).toBeEnabled();
+		expect(stored(db, person.householdId, 'Milk')).toEqual(before);
+
+		// Someone else deletes it meanwhile: its row stays, dimmed, saying so.
+		db.prepare(
+			"delete from grocery_needs where item_id = (select id from items where household_id = ? and name = 'Milk')"
+		).run(person.householdId);
+		await mouseDrag(lineIn(page, 'Walmart', 'Milk'), heading(page, 'Target'));
+		await expect(milkRow.getByRole('alert')).toHaveText('This line is no longer on the list.');
+		await expect(lineIn(page, 'Walmart', 'Milk')).toBeDisabled();
+		await expect(page.getByRole('alert')).toHaveCount(1);
+	});
+});
+
+test.describe('dragging a line to another store with a finger', () => {
+	/**
+	 * A finger pressed on `from`, held still for `hold` ms, moved to `to` in steps and lifted. Real
+	 * touch input, as a phone sends it; page.mouse would send a mouse pointer even on the Pixel 7.
+	 */
+	async function touch(from: Locator, to: Locator, hold: number) {
+		const page = from.page();
+		const start = await middle(from);
+		const end = await middle(to);
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+		await page.waitForTimeout(hold);
+		for (let step = 1; step <= 8; step += 1) {
+			await cdp.send('Input.dispatchTouchEvent', {
+				type: 'touchMove',
+				touchPoints: [
+					{
+						x: start.x + ((end.x - start.x) * step) / 8,
+						y: start.y + ((end.y - start.y) * step) / 8
+					}
+				]
+			});
+		}
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await cdp.detach();
+	}
+
+	test('moves a line held for a moment, while a tap still opens it and a swipe scrolls', async ({
+		page,
+		db,
+		person
+	}) => {
+		const walmart = addStore(db, person.householdId, 'Walmart');
+		const aldi = addStore(db, person.householdId, 'Aldi');
+		addLine(db, person.householdId, 'Milk', { storeId: walmart, usualStoreId: walmart });
+		addLine(db, person.householdId, 'Eggs', { storeId: walmart });
+		addLine(db, person.householdId, 'Bread', { storeId: aldi });
+		const before = stored(db, person.householdId, 'Milk');
+		await open(page, '/groceries');
+
+		await touch(lineIn(page, 'Walmart', 'Milk'), heading(page, 'Aldi'), 800);
+		await expect(lineIn(page, 'Aldi', 'Milk')).toBeVisible();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		expect(stored(db, person.householdId, 'Milk')).toEqual({ ...before, storeId: aldi });
+
+		// Moved without holding first, the finger scrolls the page and moves nothing.
+		await touch(lineIn(page, 'Walmart', 'Eggs'), heading(page, 'Aldi'), 0);
+		// Held, then let go where it started, it opens nothing.
+		await touch(lineIn(page, 'Walmart', 'Eggs'), lineIn(page, 'Walmart', 'Eggs'), 800);
+		await expect(page.locator('details.takes, details.target, li.dragged')).toHaveCount(0);
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		expect(stored(db, person.householdId, 'Eggs')).toMatchObject({ storeId: walmart });
+
+		// A tap still opens the line's sheet.
+		await lineIn(page, 'Walmart', 'Eggs').tap();
+		await expect(page.getByRole('dialog', { name: 'Eggs' })).toBeVisible();
+	});
+
+	test('scrolls the page while a line is dragged near the tab bar, to a group off the screen', async ({
+		page,
+		db,
+		person
+	}) => {
+		const aldi = addStore(db, person.householdId, 'Aldi');
+		const walmart = addStore(db, person.householdId, 'Walmart');
+		for (let number = 10; number < 40; number += 1) {
+			addLine(db, person.householdId, `Item ${number}`, { storeId: aldi });
+		}
+		addLine(db, person.householdId, 'Milk', { storeId: walmart });
+		await open(page, '/groceries');
+		const walmartHeading = heading(page, 'Walmart');
+		await expect(walmartHeading).not.toBeInViewport();
+
+		// Held, then taken down to just above the tab bar, where the page scrolls until Walmart
+		// shows, then up onto Walmart.
+		const start = await middle(lineIn(page, 'Aldi', 'Item 10'));
+		const tabs = await page.getByRole('navigation', { name: 'Main' }).boundingBox();
+		if (!tabs) throw new Error('No tab bar');
+		const cdp = await page.context().newCDPSession(page);
+		const at = (x: number, y: number) =>
+			cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+		await page.waitForTimeout(800);
+		for (let step = 1; step <= 8; step += 1) {
+			await at(start.x, start.y + ((tabs.y - 10 - start.y) * step) / 8);
+		}
+		await expect(walmartHeading).toBeInViewport();
+		const end = await middle(walmartHeading);
+		await at(end.x, end.y);
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await cdp.detach();
+
+		await expect(lineIn(page, 'Walmart', 'Item 10')).toBeVisible();
+		expect(stored(db, person.householdId, 'Item 10')).toMatchObject({ storeId: walmart });
 	});
 });
 
