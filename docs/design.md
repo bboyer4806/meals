@@ -1613,8 +1613,9 @@ nothing changes in between, its names are checked against the household's recipe
 read once at the start, and its recipes are saved all at once (MEA-89). Recipes then says what
 it did until the next navigation, such as "Imported 9
 recipes, replaced 2 and skipped 3. Ignored columns: Step and Rating.", leaving out the parts that
-are 0 or empty. It names at most three ignored columns and counts the rest, as in "Ignored
-columns: Step, Rating and 12 more." The import page hands this to Recipes as navigation state,
+are 0 or empty, as in "Replaced 3 recipes." for an import that only replaced (MEA-154). It names
+at most three ignored columns and counts the rest, as in "Ignored columns: Step, Rating and 12
+more." The import page hands this to Recipes as navigation state,
 not in the address, so a link can't make Recipes say something else, a file with hundreds of
 extra columns still gets there, and a reload or coming back with Back doesn't say it again
 (MEA-81). New item names join the catalog, as from the editor.
