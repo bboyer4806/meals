@@ -606,6 +606,24 @@ export function addToGroceries(
 }
 
 /**
+ * Puts what one party item still needs on Groceries, as its Add to Groceries does (6.15). Not
+ * found when it's no longer on the list, so the page can say so beside it (design 7, Party list;
+ * MEA-280).
+ */
+export function addPartyItemToGroceries(
+	householdId: number,
+	listId: number,
+	partyItemId: number,
+	now: number
+): void {
+	transaction(() => {
+		const row = getPartyItemRow(householdId, listId, partyItemId);
+		const { toAdd } = partyItem(row);
+		if (toAdd > 0) allocate(householdId, row, toAdd, now);
+	});
+}
+
+/**
  * Receives a party item's part of a line, as checking it off on its list does (6.15): the whole
  * line when that's all of it, or else a Received line split off for its part, leaving the rest of
  * the line as it was. A line without a store takes the one picked.

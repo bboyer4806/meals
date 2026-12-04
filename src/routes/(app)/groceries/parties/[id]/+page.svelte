@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
 	import ConfirmButton from '#lib/components/ConfirmButton.svelte';
@@ -81,10 +82,18 @@
 	type Where = number | 'sheet' | 'picker';
 	let thingError = $state<{ where: Where; message: string } | null>(null);
 
+	// What a thing someone else removed says.
+	const DELETED = 'This item has been removed by a user';
+
+	// Things whose circle or Add to Groceries found that someone else removed them. The list
+	// doesn't reload then, so each keeps its row, dimmed and saying so where it was tapped, until
+	// the list next does, as on the grocery list (design 7, Party list; MEA-280).
+	const gone = new SvelteSet<number>();
+
 	function thingFailure(result: ActionResult): string | null {
 		if (result.type === 'failure') return failureMessage(result.data);
 		// Someone else removed it.
-		if (result.type === 'error' && result.status === 404) return 'This is no longer on the list.';
+		if (result.type === 'error' && result.status === 404) return DELETED;
 		return null;
 	}
 
@@ -92,6 +101,12 @@
 		return () => {
 			return async ({ result, update }) => {
 				const message = thingFailure(result);
+				if (message === DELETED && typeof where === 'number') {
+					// Not reloading the list, which would take the row away and the message with it.
+					thingError = null;
+					gone.add(where);
+					return;
+				}
 				if (message !== null) {
 					thingError = { where, message };
 					// Someone else may have changed it; show the list as it is now.
@@ -238,11 +253,13 @@
 {:else}
 	<ul class="lines card">
 		{#each data.list.items as thing (thing.id)}
+			<!-- A thing someone else removed keeps its row with its buttons dimmed (MEA-280). -->
+			{@const disabled = gone.has(thing.id)}
 			<li class="line" class:done={thing.done}>
 				{#if thing.done}
 					<form method="POST" action="?/unbuy" use:enhance={thingSubmit(thing.id)}>
 						<input type="hidden" name="id" value={thing.id} />
-						<button class="check" aria-label="Undo bought: {thing.itemName}">
+						<button class="check" aria-label="Undo bought: {thing.itemName}" {disabled}>
 							<span class="circle checked" aria-hidden="true">✓</span>
 						</button>
 					</form>
@@ -250,6 +267,7 @@
 					<button
 						class="check"
 						aria-label="Mark bought: {thing.itemName}"
+						{disabled}
 						onclick={() => pickStore(thing)}
 					>
 						<span class="circle" aria-hidden="true"></span>
@@ -257,12 +275,12 @@
 				{:else}
 					<form method="POST" action="?/buy" use:enhance={thingSubmit(thing.id)}>
 						<input type="hidden" name="id" value={thing.id} />
-						<button class="check" aria-label="Mark bought: {thing.itemName}">
+						<button class="check" aria-label="Mark bought: {thing.itemName}" {disabled}>
 							<span class="circle" aria-hidden="true"></span>
 						</button>
 					</form>
 				{/if}
-				<button class="body" onclick={() => edit(thing)}>
+				<button class="body" {disabled} onclick={() => edit(thing)}>
 					<ItemThumb photoKey={thing.itemPhotoKey} size={40} />
 					<span class="text">
 						<span class="name">{thing.itemName}</span>
@@ -279,12 +297,14 @@
 						use:enhance={thingSubmit(thing.id)}
 					>
 						<input type="hidden" name="id" value={thing.id} />
-						<button class="quiet" aria-label="Add to Groceries: {thing.itemName}">
+						<button class="quiet" aria-label="Add to Groceries: {thing.itemName}" {disabled}>
 							Add to Groceries
 						</button>
 					</form>
 				{/if}
-				{#if thingError?.where === thing.id}
+				{#if gone.has(thing.id)}
+					<p class="error line-error" role="alert">{DELETED}</p>
+				{:else if thingError?.where === thing.id}
 					<p class="error line-error" role="alert">{thingError.message}</p>
 				{/if}
 			</li>

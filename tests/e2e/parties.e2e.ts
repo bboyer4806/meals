@@ -43,6 +43,13 @@ function addLine(
 	).run(householdId, itemId, quantity, unit, storeId, Date.now());
 }
 
+/** Takes a thing off its party list, as someone on another phone might. */
+function removeThing(db: Database.Database, householdId: number, itemName: string) {
+	db.prepare(
+		'delete from party_items where household_id = ? and item_id = (select id from items where household_id = ? and name = ?)'
+	).run(householdId, householdId, itemName);
+}
+
 /** Puts a thing on the grocery list from its party list, and waits for the list to say so. */
 async function addToGroceries(page: Page, itemName: string) {
 	await page.getByRole('button', { name: `Add to Groceries: ${itemName}` }).click();
@@ -233,6 +240,77 @@ test('changing how much a party needs changes the grocery list, and removing a t
 
 	await open(page, '/groceries');
 	await expect(group(page, 'Walmart')).toHaveCount(0);
+});
+
+test('says so in its sheet when someone else removed the thing, and the list reloads behind it', async ({
+	page,
+	db,
+	person
+}) => {
+	const listId = addPartyList(db, person.householdId, 'Picnic', [
+		{ item: 'Chips', quantity: 2, unit: 'bags' },
+		{ item: 'Soda', quantity: 6 }
+	]);
+	await open(page, `/groceries/parties/${listId}`);
+	await page.getByRole('button', { name: /^Chips/ }).click();
+	removeThing(db, person.householdId, 'Chips');
+
+	const sheet = page.getByRole('dialog', { name: 'Chips' });
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(sheet.getByRole('alert')).toHaveText('This item has been removed by a user');
+	await sheet.getByRole('button', { name: 'Close' }).click();
+	await expect(page.getByRole('button', { name: /^Chips/ })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /^Soda/ })).toBeVisible();
+});
+
+// The list used to reload without the thing, so it vanished, taking any message in its row with it
+// (MEA-280).
+test('says so where it was tapped when a thing was already removed, until the list reloads', async ({
+	page,
+	db,
+	person
+}) => {
+	// A list longer than the screen, with Napkins and Soda far down it.
+	const names = Array.from({ length: 30 }, (_, index) => `Item ${index + 10}`);
+	const listId = addPartyList(
+		db,
+		person.householdId,
+		'Picnic',
+		[...names, 'Napkins', 'Soda', 'Ziti'].map((item) => ({ item, quantity: 2 }))
+	);
+	await open(page, `/groceries/parties/${listId}`);
+	// Meanwhile, on another phone, Napkins and Soda come off the list.
+	removeThing(db, person.householdId, 'Napkins');
+	removeThing(db, person.householdId, 'Soda');
+
+	const check = page.getByRole('button', { name: 'Mark bought: Soda' });
+	const soda = row(page, 'Soda');
+	await check.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+	await check.click();
+	// Once the answer is in, the row is still where it was tapped, saying why, its buttons dimmed.
+	await expect(soda.getByRole('alert')).toHaveText('This item has been removed by a user');
+	await expect(soda.getByRole('alert')).toBeInViewport();
+	await expect(check).toBeDisabled();
+	await expect(soda.getByRole('button', { name: /^Soda/ })).toBeDisabled();
+	await expect(soda.getByRole('button', { name: 'Add to Groceries: Soda' })).toBeDisabled();
+
+	// Add to Groceries finds Napkins removed the same way.
+	const napkins = row(page, 'Napkins');
+	await napkins.getByRole('button', { name: 'Add to Groceries: Napkins' }).click();
+	await expect(napkins.getByRole('alert')).toHaveText('This item has been removed by a user');
+	await expect(napkins.getByRole('button', { name: 'Mark bought: Napkins' })).toBeDisabled();
+	await expect(page.getByRole('alert')).toHaveCount(2);
+	// Neither came back, and nothing went on Groceries.
+	const things = db.prepare('select count(*) from party_items where party_list_id = ?').pluck();
+	expect(things.get(listId)).toBe(31);
+	const lines = db.prepare('select count(*) from grocery_needs where household_id = ?').pluck();
+	expect(lines.get(person.householdId)).toBe(0);
+
+	// The next change reloads the list, without them.
+	await page.getByRole('button', { name: 'Mark bought: Ziti' }).click();
+	await expect(page.getByRole('button', { name: 'Undo bought: Ziti' })).toBeVisible();
+	await expect(page.getByRole('listitem').filter({ hasText: /Napkins|Soda/ })).toHaveCount(0);
+	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('renames a list, keeping names unique, and deletes it after asking', async ({

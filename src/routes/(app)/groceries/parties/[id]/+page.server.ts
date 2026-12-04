@@ -4,6 +4,7 @@ import { requireHousehold } from '#lib/server/auth/guards.ts';
 import { listPickerItems } from '#lib/server/data/items.ts';
 import {
 	addPartyItem,
+	addPartyItemToGroceries,
 	addToGroceries,
 	deletePartyList,
 	getPartyList,
@@ -126,7 +127,7 @@ export const actions = {
 		const user = requireHousehold(locals);
 		const parsed = parseForm(z.object({ id }), await request.formData(), 'thing');
 		if ('failure' in parsed) return parsed.failure;
-		addToGroceries(user.householdId, listIdIn(params), [parsed.data.id], Date.now());
+		addPartyItemToGroceries(user.householdId, listIdIn(params), parsed.data.id, Date.now());
 		return { action: 'thing' as const };
 	},
 
