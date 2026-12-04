@@ -1,12 +1,13 @@
 import { format } from 'node:util';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionUser } from '#lib/server/auth/session.ts';
 import { loadConfig } from '#lib/server/config.ts';
 import { INVITE_LIMIT, listInvites } from '#lib/server/data/households.ts';
 import { db } from '#lib/server/db/index.ts';
-import { invites, users } from '#lib/server/db/schema.ts';
+import { households, invites, users } from '#lib/server/db/schema.ts';
 import { freshDb, makeHousehold, TEST_ENV } from '#lib/server/testing.ts';
-import { actions } from './+page.server.ts';
+import { actions, load } from './+page.server.ts';
 
 const NOT_SENT = "Couldn't send test email. Please try again.";
 const INVITE_SENT = 'An invite email was sent to them.';
@@ -250,5 +251,52 @@ describe('invite emails to start a household (6.1, MEA-26)', () => {
 		});
 		expect(listInvites(null)).toEqual([]);
 		expect(fetch).not.toHaveBeenCalled();
+	});
+});
+
+// When each household started, as a label the load makes in the admin's own household's time zone
+// (design 7, Admin; MEA-163).
+describe("the households' Since dates", () => {
+	beforeEach(() => {
+		freshDb();
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2026-12-04T12:00:00Z'));
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	/** Opens Admin as an admin in `householdId`, giving each household's Since date by its id. */
+	function sinceDates(householdId: number) {
+		const locals = { user: { ...admin, householdId } };
+		const url = new URL('http://localhost/admin');
+		const page = load({ locals, url } as unknown as Parameters<typeof load>[0]);
+		return Object.fromEntries(page.households.map((household) => [household.id, household.since]));
+	}
+
+	function startedAt(householdId: number, instant: string): void {
+		db()
+			.update(households)
+			.set({ createdAt: Date.parse(instant) })
+			.where(eq(households.id, householdId))
+			.run();
+	}
+
+	it("are dates in the admin's household's time zone, with the year when it isn't this year", () => {
+		const chicago = makeHousehold('America/Chicago').householdId;
+		const tokyo = makeHousehold('Asia/Tokyo').householdId;
+		// 5 p.m. on Dec 31, 2025 in Chicago, and Jan 1, 2026 in Tokyo.
+		startedAt(chicago, '2025-12-31T23:00:00Z');
+		// 9:30 p.m. on Oct 14 in Chicago, and already Oct 15 in UTC and in Tokyo.
+		startedAt(tokyo, '2026-10-15T02:30:00Z');
+		expect(sinceDates(chicago)).toEqual({
+			[chicago]: 'Wed, Dec 31, 2025',
+			[tokyo]: 'Wed, Oct 14'
+		});
+		expect(sinceDates(tokyo)).toEqual({
+			[chicago]: 'Thu, Jan 1',
+			[tokyo]: 'Thu, Oct 15'
+		});
 	});
 });
