@@ -7,12 +7,14 @@ import {
 	addPerson,
 	addPhotoFiles,
 	addRecipe,
+	announcements,
 	dayLabel,
 	dropActions,
 	expect,
 	makeJpeg,
 	monthDay,
 	open,
+	paragraph,
 	sundayOf,
 	test,
 	today,
@@ -2260,7 +2262,7 @@ test('copies a past dinner from the most-made list or by searching a dish name',
 	await expect(groups.locator('.names')).toHaveText(['Fried rice', 'Chicken tacos, Rice']);
 	await search.fill('fish');
 	await expect(groups).toHaveCount(0);
-	await expect(sheet.getByText('No past dinners with “fish”.')).toBeVisible();
+	await expect(paragraph(sheet, 'No past dinners with “fish”.')).toBeVisible();
 	// It takes up to 80 characters, as a dish name does (6.9).
 	await search.fill('x'.repeat(81));
 	await expect(search).toHaveValue('x'.repeat(80));
@@ -2410,7 +2412,8 @@ test("asks for the past dinners each time Copy a dinner opens, and says when the
 	await expect(groups).toHaveCount(0);
 	release();
 	await expect(groups.locator('.names')).toHaveText(['Chicken tacos']);
-	await expect(sheet.getByRole('status')).toHaveCount(0);
+	// What the search box leaves takes its place (MEA-171).
+	await expect(sheet.getByRole('status')).toHaveText('1 past dinner');
 	await close.click();
 
 	// Without an answer from Meals, or with an error from it, the sheet says so (6.11).
@@ -2455,6 +2458,47 @@ test('keeps the past dinners in the page only while Copy a dinner is open (MEA-1
 	await sheet.getByRole('button', { name: 'Close' }).click();
 	await expect(sheet).toBeHidden();
 	await expect(groups).toHaveCount(0);
+});
+
+test('says what each change to the Copy a dinner search leaves (MEA-171)', async ({
+	page,
+	db,
+	person
+}) => {
+	const now = today();
+	for (const [days, name] of [
+		[1, 'Chicken tacos'],
+		[2, 'Fried rice'],
+		[3, 'Rice soup']
+	] as const) {
+		const dish = addRecipe(db, person.householdId, { name });
+		addDinner(db, person.householdId, addDays(now, -days), { dishes: [[dish, 'main']] });
+	}
+	await open(page, `/menu/${addDays(now, 1)}`);
+	await page.getByRole('button', { name: 'Copy a dinner' }).click();
+	const sheet = page.getByRole('dialog', { name: 'Copy a dinner' });
+	const search = sheet.getByRole('searchbox', { name: 'Search by dish' });
+	// There with the search box, so a screen reader announces each change to it.
+	const status = sheet.getByRole('status');
+	await expect(status).toHaveText('3 past dinners');
+	const said = await announcements(status);
+
+	// Each letter says what's left, even when it's what the last one left.
+	await search.pressSequentially('ri');
+	await expect.poll(said).toEqual(['2 past dinners', '2 past dinners']);
+	await search.fill('rice soup');
+	await expect(status).toHaveText('1 past dinner');
+	await search.fill('fish');
+	await expect(status).toHaveText('No past dinners with “fish”.');
+	// Clearing the box says how many there are to copy.
+	await search.fill('');
+	await expect.poll(said).toEqual([
+		'2 past dinners',
+		'2 past dinners',
+		'1 past dinner',
+		'No past dinners with “fish”.',
+		'3 past dinners'
+	]);
 });
 
 test('moves a dinner to an empty date, and swaps it with a planned one', async ({

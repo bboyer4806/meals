@@ -5,6 +5,18 @@
 	import { formatQuantity } from '#lib/text.ts';
 
 	let { data } = $props();
+
+	const noMatches = $derived(
+		`Nothing received yet${data.search ? ` matching “${data.search}”` : ''}.`
+	);
+
+	// What the search box says each search found (MEA-171). With older lines under Show older,
+	// there are more than the page shows.
+	const results = $derived.by(() => {
+		const count = data.days.reduce((sum, day) => sum + day.lines.length, 0);
+		if (count === 0) return noMatches;
+		return `${data.more ? 'More than ' : ''}${count} ${count === 1 ? 'item' : 'items'} received`;
+	});
 </script>
 
 <svelte:head>
@@ -16,11 +28,11 @@
 <h1>Grocery History</h1>
 
 <form method="GET" class="row search" data-sveltekit-replacestate data-sveltekit-reset="false">
-	<SearchBox label="Search history" value={data.search} />
+	<SearchBox label="Search history" value={data.search} {results} />
 </form>
 
 {#if data.days.length === 0}
-	<p class="muted">Nothing received yet{data.search ? ` matching “${data.search}”` : ''}.</p>
+	<p class="muted">{noMatches}</p>
 {/if}
 
 {#each data.days as day (day.date)}

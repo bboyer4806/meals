@@ -18,6 +18,7 @@ import {
 	lineCount,
 	makeJpeg,
 	open,
+	paragraph,
 	photoFile,
 	signInAs,
 	test,
@@ -2286,7 +2287,7 @@ test('finds recipes by name and tag, and archives and restores one', async ({
 	await expect(page).toHaveURL(/\?q=CAKE&sort=name$/);
 	await expect(names).toHaveText(['Pound cake']);
 	await search.fill('zzz');
-	await expect(page.getByText('No recipes matching “zzz”.')).toBeVisible();
+	await expect(paragraph(page, 'No recipes matching “zzz”.')).toBeVisible();
 	await page.getByRole('link', { name: 'Show all recipes' }).click();
 	await expect(names).toHaveCount(4);
 
@@ -2338,7 +2339,7 @@ test('finds recipes by name and tag, and archives and restores one', async ({
 	await page.getByRole('link', { name: 'Recipes', exact: true }).click();
 	await expect(names).toHaveText(['Chili', 'Lemon bars', 'Pound cake', 'Tacos']);
 	await page.getByRole('link', { name: 'Show archived' }).click();
-	await expect(page.getByText('No archived recipes.')).toBeVisible();
+	await expect(paragraph(page, 'No archived recipes.')).toBeVisible();
 });
 
 /** The Recipes list's tag chips, one of them by name, and the ones it's filtered by. */
@@ -2408,7 +2409,7 @@ test('filters recipes by several tags, each tapped on and off', async ({ page, d
 	// When no recipe has them all, the list says so and the chips stay, to remove one.
 	await chip('Breakfast').tap();
 	await expect(page).toHaveURL(/\/recipes\?tag=Dessert&tag=Chocolate&tag=Breakfast$/);
-	await expect(page.getByText('No recipes tagged Dessert, Chocolate and Breakfast.')).toBeVisible();
+	await expect(paragraph(page, 'No recipes tagged Dessert, Chocolate and Breakfast.')).toBeVisible();
 	await expect(names).toHaveCount(0);
 	await expect(selected).toHaveText(['Breakfast', 'Chocolate', 'Dessert']);
 	await chip('Dessert').tap();
@@ -2502,7 +2503,7 @@ test('keeps every selected tag with the search, sort and archived switch', async
 	await expect(names).toHaveText(['Pecan pie', 'Apple pie']);
 	await search.fill('zzz');
 	await search.press('Enter');
-	await expect(page.getByText('No recipes matching “zzz” tagged Dessert and Baking.')).toBeVisible();
+	await expect(paragraph(page, 'No recipes matching “zzz” tagged Dessert and Baking.')).toBeVisible();
 	await expect(selected).toHaveText(['Baking', 'Dessert']);
 	await page.getByRole('link', { name: 'Show all recipes' }).click();
 	await expect(page).toHaveURL(/\/recipes\?sort=rating$/);
@@ -2690,7 +2691,7 @@ test('keeps the search, tags and sort across views, and only lists archived reci
 	// Nothing matching says so, and Show all recipes keeps the view.
 	await search.fill('zzz');
 	await search.press('Enter');
-	await expect(page.getByText('No recipes matching “zzz”.')).toBeVisible();
+	await expect(paragraph(page, 'No recipes matching “zzz”.')).toBeVisible();
 	await page.getByRole('link', { name: 'Show all recipes' }).click();
 	await expect(page).toHaveURL(/\/recipes\?view=grouped&sort=rating$/);
 	await expect(groupNames(page, 'Never made')).toHaveText(['Brownies', 'Key lime pie', 'Pot pie']);

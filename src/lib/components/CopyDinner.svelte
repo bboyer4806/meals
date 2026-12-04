@@ -50,6 +50,13 @@
 	// Copying the group whose latest dinner is this one would change nothing, so it's left out.
 	const offered = $derived((groups ?? []).filter((group) => group.dinnerId !== dinnerId));
 	const shown = $derived(filterCopyGroups(offered, search));
+	const noMatches = $derived(`No past dinners with “${search.trim()}”.`);
+	// What a screen reader hears after each change to the search (MEA-171).
+	const results = $derived(
+		shown.length === 0
+			? noMatches
+			: `${shown.length} past ${shown.length === 1 ? 'dinner' : 'dinners'}`
+	);
 
 	function show() {
 		search = '';
@@ -187,6 +194,10 @@
 				bind:value={search}
 				bind:this={searchInput}
 			/>
+			<!-- There with the search box, so a screen reader announces what each change to the search
+				leaves. Each change puts its words in as new text, so they're announced even when the
+				last change's were the same (MEA-171). -->
+			<p class="visually-hidden" role="status">{#key search}{results}{/key}</p>
 			{#if shown.length > 0}
 				<form method="POST" action="?/copy" use:enhance={send(submit)}>
 					{@render shownDinner()}
@@ -212,7 +223,7 @@
 					</ul>
 				</form>
 			{:else}
-				<p class="muted none">No past dinners with “{search.trim()}”.</p>
+				<p class="muted none">{noMatches}</p>
 			{/if}
 		{/if}
 	{/if}

@@ -48,6 +48,36 @@ export async function open(page: Page, path: string) {
 	await expect(page.locator('html[data-started]')).toBeAttached();
 }
 
+/**
+ * Collects what a status says each time a screen reader would announce it: when its words change,
+ * and when they're put in again as new text. Returns a function that reads them so far.
+ */
+export async function announcements(status: Locator): Promise<() => Promise<string[]>> {
+	const said = await status.evaluateHandle((element) => {
+		const texts: string[] = [];
+		new MutationObserver(() => texts.push(element.textContent ?? '')).observe(element, {
+			childList: true,
+			characterData: true,
+			subtree: true
+		});
+		return texts;
+	});
+	return () => said.jsonValue();
+}
+
+/**
+ * The paragraph a page shows with the text, rather than a status that says the same words to
+ * screen readers, such as a search box's (MEA-171).
+ */
+export function paragraph(scope: Page | Locator, text: string): Locator {
+	return scope.getByRole('paragraph').filter({ hasText: text });
+}
+
+/** What Recipes says an import did, apart from what its search box says (MEA-171). */
+export function importSummary(page: Page): Locator {
+	return page.getByRole('status').and(page.locator('.imported'));
+}
+
 /** How many lines a heading's text is on. */
 export function lineCount(heading: Locator) {
 	return heading.evaluate((element) => {

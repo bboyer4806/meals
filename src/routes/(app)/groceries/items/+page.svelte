@@ -61,6 +61,15 @@
 			if (result.type === 'success') open = false;
 		};
 	};
+
+	const noMatches = $derived(`No items${data.search ? ` matching “${data.search}”` : ''}.`);
+
+	// What the search box says each search found (MEA-171).
+	const results = $derived(
+		data.items.length === 0
+			? noMatches
+			: `${data.items.length} ${data.items.length === 1 ? 'item' : 'items'}`
+	);
 </script>
 
 <svelte:head>
@@ -77,7 +86,7 @@
 
 <form method="GET" class="row search" data-sveltekit-replacestate data-sveltekit-reset="false">
 	{#if data.archived}<input type="hidden" name="archived" value="1" />{/if}
-	<SearchBox label="Search items" value={data.search} />
+	<SearchBox label="Search items" value={data.search} {results} />
 </form>
 
 <p>
@@ -89,7 +98,7 @@
 </p>
 
 {#if data.items.length === 0}
-	<p class="muted">No items{data.search ? ` matching “${data.search}”` : ''}.</p>
+	<p class="muted">{noMatches}</p>
 {:else}
 	<ul class="list card">
 		{#each data.items as item (item.id)}

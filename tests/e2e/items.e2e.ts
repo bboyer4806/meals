@@ -11,6 +11,7 @@ import {
 	makeJpeg,
 	makePng,
 	open,
+	paragraph,
 	photoFile,
 	test
 } from './fixtures.ts';
@@ -39,7 +40,7 @@ test('renames and archives an item, and asks before adding it again', async ({ p
 	await page.getByRole('button', { name: /^Dawn dish soap/ }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
 	await page.getByRole('dialog').last().getByRole('button', { name: 'Archive' }).click();
-	await expect(page.getByText('No items.')).toBeVisible();
+	await expect(paragraph(page, 'No items.')).toBeVisible();
 
 	// The line on the list keeps working; adding the archived name again asks first.
 	await open(page, '/groceries');
@@ -485,7 +486,7 @@ test('keeps the image of an archived item, and shows it once restored', async ({
 	await itemRow(page, 'Milk').click();
 	await sheet(page).getByRole('button', { name: 'Archive' }).click();
 	await sheet(page).last().getByRole('button', { name: 'Archive' }).click();
-	await expect(page.getByText('No items.')).toBeVisible();
+	await expect(paragraph(page, 'No items.')).toBeVisible();
 
 	await page.getByRole('link', { name: 'Show archived items' }).click();
 	const thumb = itemRow(page, 'Milk').locator('img');
@@ -494,7 +495,7 @@ test('keeps the image of an archived item, and shows it once restored', async ({
 	await itemRow(page, 'Milk').click();
 	await expect(imageGroup(page).locator('img')).toHaveAttribute('src', `/photos/${key}-thumb.jpg`);
 	await sheet(page).getByRole('button', { name: 'Restore' }).click();
-	await expect(page.getByText('No items.')).toBeVisible();
+	await expect(paragraph(page, 'No items.')).toBeVisible();
 	await page.getByRole('link', { name: 'Show active items' }).click();
 	await expect(page.getByRole('heading', { name: 'Items', exact: true })).toBeVisible();
 	await expect(thumb).toHaveAttribute('src', `/photos/${key}-thumb.jpg`);

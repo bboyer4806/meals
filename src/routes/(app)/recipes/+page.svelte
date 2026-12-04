@@ -105,6 +105,17 @@
 			(data.selectedTags.length > 0 ? ` tagged ${joinAnd(data.selectedTags)}` : '') +
 			'.'
 	);
+
+	// What the search box says each search found (MEA-171): how many recipes the page shows, in
+	// either view, or that none match.
+	const results = $derived.by(() => {
+		const count =
+			data.view === 'grouped'
+				? groups.reduce((sum, group) => sum + group.cards.length, 0)
+				: data.recipes.length;
+		if (count === 0) return noMatches;
+		return `${count} ${data.archived ? 'archived ' : ''}${count === 1 ? 'recipe' : 'recipes'}`;
+	});
 </script>
 
 <svelte:head>
@@ -125,7 +136,7 @@
 	{#each data.selectedTags as tag (tag)}<input type="hidden" name="tag" value={tag} />{/each}
 	{#if data.archived}<input type="hidden" name="archived" value="1" />{/if}
 	{#if data.view === 'grouped'}<input type="hidden" name="view" value="grouped" />{/if}
-	<SearchBox label="Search recipes" value={data.search} />
+	<SearchBox label="Search recipes" value={data.search} {results} />
 	{#if data.view === 'list'}
 		<!-- Reorders right away (section 7, "Recipes"). -->
 		<label class="visually-hidden" for="sort">Sort</label>
