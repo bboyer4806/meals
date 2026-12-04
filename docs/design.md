@@ -690,10 +690,10 @@ and proposals at it, so revoking it deletes them too.
 | To Order or Ordered | Got fewer (enter the amount you got)                       | A Received line for that amount, and the original is To Order with the rest (Q20). The amount must be less than the line's ("Enter an amount less than 0.2"), and when the rest rounds to nothing (6.5), the whole line is received instead (MEA-92). A store is required. If the line was To Order, the store becomes the item's default store (6.3). |
 | Received today      | Tap again                                                  | Back to Ordered if it had been ordered, otherwise To Order, with the store it had, so a store picked under "Where did you get it?" comes off again (addition 2.2.3, MEA-115). If checking it off made its store the item's default store, the default goes back to what it was, if it's still that store (6.3). |
 
-Lines that are To Order or Ordered can be edited (quantity, unit, store, note) or
-deleted. Received lines leave the list, apart from "received today", and are kept as
-history (Q21). A line can hold quantities for party lists, which these changes keep up to
-date: Got fewer gives them what arrived first (6.15).
+Lines that are To Order or Ordered can be edited (quantity, unit, store, note), dragged to
+another store (section 7, Grocery list; MEA-281) or deleted. Received lines leave the list, apart
+from "received today", and are kept as history (Q21). A line can hold quantities for party lists,
+which these changes keep up to date: Got fewer gives them what arrived first (6.15).
 
 "Mark all ordered" and "Mark all received" ask first ("Mark 7 Walmart items as ordered?"),
 then change only the lines that question counted, and only those still To Order (or Ordered) at
@@ -708,6 +708,13 @@ default store (Q17). Undoing a check-off (6.2) puts back the default store the i
 it, or none, if the default is still that line's store (MEA-115), and so does unchecking a thing on
 a party list when its whole line goes back (6.15, MEA-275). When an item is added to the list, its
 default store is filled in, unless that store is archived (Q18).
+
+Changing a line's store, by dragging it to another store's group (section 7, Grocery list) or with
+its sheet's Save, is a choice for this trip only: it changes the line's store and nothing else
+(MEA-282). The item's default store stays as it was, also when the line goes to or from No store,
+however often it moves, and an item without one gets none, so the item is added at its usual store
+next time. Ordering or receiving the line at its new store then makes that store the default, as
+for any line leaving To Order.
 
 ### 6.4 Adding to the list
 
@@ -1491,6 +1498,25 @@ Tapping a row opens an edit sheet: quantity, unit, store, note, Mark ordered, Di
 fewer, and Delete. When a change closes the sheet and the row can still be tapped, focus goes back
 to the row, also when the change moved it, as Mark ordered does (MEA-167). An item's notes (brand,
 size) show under its name, and its image, if it has one, beside it (Item images, below).
+
+Dragging a line To Order or Ordered onto another store's group moves it there, without opening its
+sheet (MEA-281). A mouse drags once it moves a few pixels, as a day does on the Menu, so a click
+without that still opens the sheet. A finger holds the line still for half a second first, so a tap
+still opens the sheet and a swipe still scrolls; holding it selects no text and opens no menu, and
+while it drags, the page doesn't scroll under it. A line drags by what opens its sheet, never by
+its circle, and a drag never checks a line off or opens its sheet. While a line is dragged it's
+dimmed, the groups it can go to have a dashed outline, and the one under the pointer a solid one:
+the other stores' groups, but not an archived store's, and "No store", where there is one, for a
+line To Order only, since an ordered line needs a store (6.2). Over the header or the tab bar, or
+within 48 px of them, the page scrolls, faster the nearer the pointer is, so a group off the screen
+can be reached. Let go on one of those groups, the line goes there once its new store is saved, and
+its buttons are dimmed until then. Only its store changes: its amount, note and status stay, and so
+does the item's usual store (6.3, MEA-282). Let go anywhere else, such as on its own group, or a
+touch the browser takes over, as for a pinch, and nothing changes. When the move can't be saved,
+the line stays in its group and says why beside it, as its circle does: that Meals can't be
+reached, that someone else archived the store, with the list then as it is now (6.11), or for a
+line someone else deleted, "This line is no longer on the list." (MEA-136). Received lines don't
+drag. With a keyboard or a screen reader, a line's sheet changes its store.
 
 **Item images.** An item can have one image, so the household can tell items apart at a glance
 (MEA-50). A standard item starts with a photo (6.14). An item's sheet on Items has Image above Name and Notes. Add image picks a photo or file

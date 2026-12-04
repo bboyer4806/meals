@@ -13,6 +13,7 @@ import {
 	markGotFewer,
 	markOrdered,
 	markReceived,
+	moveLine,
 	undoReceived,
 	updateLine,
 	withLineChanges,
@@ -83,6 +84,12 @@ const statusStore = z
 	.optional()
 	.transform((value) => (typeof value === 'number' ? value : undefined));
 const unit = optionalText(20);
+// The store a line's sheet or a drag gives it.
+const lineStore = z.union([z.literal('none'), id]);
+
+function storeIdOf(store: z.output<typeof lineStore>): number | null {
+	return store === 'none' ? null : store;
+}
 
 const addSchema = z.object({
 	itemName: nameField(80, 'an item'),
@@ -97,13 +104,13 @@ const updateSchema = z.object({
 	id,
 	quantity,
 	unit,
-	store: z.union([z.literal('none'), id]),
+	store: lineStore,
 	note: optionalText(200)
 });
 
 function sheetChanges(data: z.output<typeof updateSchema>) {
 	const { quantity, unit, store, note } = data;
-	return { quantity, unit, storeId: store === 'none' ? null : store, note };
+	return { quantity, unit, storeId: storeIdOf(store), note };
 }
 
 // A store's Mark all sends the lines its confirmation counted, and changes only those (6.2).
@@ -206,6 +213,17 @@ export const actions = {
 		return attempt('line', () =>
 			updateLine(user.householdId, parsed.data.id, sheetChanges(parsed.data))
 		);
+	},
+
+	// Dragging a line onto another store's group changes only its store (design 7, Grocery list;
+	// MEA-281, MEA-282).
+	move: async ({ locals, request }) => {
+		const user = requireHousehold(locals);
+		const schema = z.object({ id, store: lineStore });
+		const parsed = parseForm(schema, await request.formData(), 'line');
+		if ('failure' in parsed) return parsed.failure;
+		const { id: needId, store } = parsed.data;
+		return attempt('line', () => moveLine(user.householdId, needId, storeIdOf(store)));
 	},
 
 	delete: async ({ locals, request }) => {
