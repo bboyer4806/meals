@@ -350,6 +350,19 @@ describe('importRecipeFile', () => {
 		});
 	});
 
+	it('lists a repeated column once, however many times it repeats (MEA-153)', async () => {
+		const csv = 'Recipe,Ingredients,Steps,ingredients,Steps,INGREDIENTS\nToast,1 slice bread,Toast,,,';
+		const result = await importRecipeFile(householdId, form(csv), NOW);
+		expect(result).toEqual({
+			kind: 'problems',
+			problems: [
+				'Row 1: Ingredients is there twice. Keep one Ingredients column.',
+				'Row 1: Steps is there twice. Keep one Steps column.'
+			]
+		});
+		expect(names()).toEqual([]);
+	});
+
 	it('asks about names already in Recipes, Skip selected, archived ones included', async () => {
 		makeDish(householdId, recipe('Pound cake'));
 		const archived = makeDish(householdId, recipe('Toast'));
@@ -465,8 +478,25 @@ describe('importSummary', () => {
 		expect(importSummary({ ...one, imported: 9, replaced: 2, skipped: 3 })).toBe(
 			'Imported 9 recipes, replaced 2 and skipped 3.'
 		);
-		expect(importSummary({ ...one, imported: 0, skipped: 3 })).toBe(
-			'Imported 0 recipes and skipped 3.'
+		expect(importSummary({ ...one, imported: 2, skipped: 1 })).toBe(
+			'Imported 2 recipes and skipped 1.'
+		);
+	});
+
+	it('starts with the first part that is not 0 when none were imported (MEA-154)', () => {
+		expect(importSummary({ ...one, imported: 0, replaced: 3 })).toBe('Replaced 3 recipes.');
+		expect(importSummary({ ...one, imported: 0, skipped: 4 })).toBe('Skipped 4 recipes.');
+		expect(importSummary({ ...one, imported: 0, replaced: 1, skipped: 3 })).toBe(
+			'Replaced 1 recipe and skipped 3.'
+		);
+		expect(importSummary({ ...one, imported: 0, replaced: 3, ignored: ['Rating'] })).toBe(
+			'Replaced 3 recipes. Ignored column: Rating.'
+		);
+	});
+
+	it('throws for an import with no recipes imported, replaced or skipped', () => {
+		expect(() => importSummary({ ...one, imported: 0 })).toThrow(
+			'An import has at least one recipe'
 		);
 	});
 

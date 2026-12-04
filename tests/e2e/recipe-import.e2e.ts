@@ -174,6 +174,26 @@ test('Skip, Replace and Rename a recipe already in Recipes', async ({ page, db, 
 	await expect(page.getByText('Old toast')).toBeVisible();
 });
 
+test('says only that it replaced recipes when it imported none (MEA-154)', async ({
+	page,
+	db,
+	person
+}) => {
+	const names = ['Pound cake', 'Soup', 'Toast'];
+	for (const name of names) addRecipe(db, person.householdId, { name });
+
+	// A corrected file imported again, replacing all of them.
+	await open(page, '/recipes/import');
+	await chooseFile(page, `Recipe,Notes\n${names.map((name) => `${name},Fixed`).join('\n')}\n`);
+	await page.getByRole('button', { name: 'Import' }).click();
+	await expect(page.getByText('These recipes are already in Recipes.')).toBeVisible();
+	for (const name of names) await duplicate(page, name).getByLabel('Replace').check();
+	await page.getByRole('button', { name: 'Import' }).click();
+
+	await expect(page).toHaveURL(/\/recipes$/);
+	await expect(page.getByRole('status')).toHaveText('Replaced 3 recipes.');
+});
+
 test('a file with a problem imports nothing and lists it by row', async ({ page, db, person }) => {
 	const saffron = addItem(db, person.householdId, 'Saffron');
 	db.prepare('update items set archived_at = 1 where id = ?').run(saffron);
@@ -197,6 +217,20 @@ test('a file with a problem imports nothing and lists it by row', async ({ page,
 
 	await open(page, '/recipes');
 	await expect(page.getByText('No recipes yet.')).toBeVisible();
+});
+
+test('lists a column repeated three times once, instead of an error page (MEA-153)', async ({
+	page,
+	person: _signedIn
+}) => {
+	await open(page, '/recipes/import');
+	await chooseFile(page, 'Recipe,Ingredients,Steps,ingredients,Steps,INGREDIENTS\nToast,,,,,\n');
+	await page.getByRole('button', { name: 'Import' }).click();
+
+	await expect(page.getByRole('alert').getByRole('listitem')).toHaveText([
+		'Row 1: Ingredients is there twice. Keep one Ingredients column.',
+		'Row 1: Steps is there twice. Keep one Steps column.'
+	]);
 });
 
 test('after problems, the fixed file imports once chosen again (MEA-129)', async ({

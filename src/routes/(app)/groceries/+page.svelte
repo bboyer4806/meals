@@ -9,7 +9,7 @@
 	import Sheet from '#lib/components/Sheet.svelte';
 	import Tour from '#lib/components/Tour.svelte';
 	import { ALREADY_RECEIVED, COLLAPSED_COOKIE } from '#lib/groceries.ts';
-	import { keepPage, problemIn } from '#lib/submit.ts';
+	import { keepFocus, keepPage, problemIn } from '#lib/submit.ts';
 	import { foldCase, formatQuantity, normalizeName } from '#lib/text.ts';
 
 	let { data, form } = $props();
@@ -241,15 +241,59 @@
 		});
 	}
 
+	// A line's circle and its button keep their ids wherever the line moves on the list, so focus
+	// can find them again after a change (MEA-167).
+
+	function circleId(lineId: number) {
+		return `check-${lineId}`;
+	}
+
+	function lineButtonId(lineId: number) {
+		return `line-${lineId}`;
+	}
+
+	/**
+	 * The line after line `id` among those showing: in an open group, and not one someone else
+	 * deleted. Undefined for the last.
+	 */
+	function lineAfter(id: number): number | undefined {
+		const lines = data.groups
+			.filter((group) => !collapsed.has(group.key))
+			.flatMap((group) => [...group.toOrder, ...group.ordered, ...group.received])
+			.filter((line) => !gone.has(line.id));
+		const index = lines.findIndex((line) => line.id === id);
+		return index === -1 ? undefined : lines[index + 1]?.id;
+	}
+
+	/** Whether line `id` is on the list still to be checked off. */
+	function stillToCheck(id: number): boolean {
+		return (
+			!gone.has(id) &&
+			data.groups.some((group) =>
+				[...group.toOrder, ...group.ordered].some((line) => line.id === id)
+			)
+		);
+	}
+
 	// Lines this page has sent a check-off for.
 	const checkedOff = new Set<number>();
 
-	/** Checks a line off, from its circle or, for a line without a store, "Where did you get it?". */
+	/**
+	 * Checks a line off, from its circle or, for a line without a store, "Where did you get it?".
+	 * A run of check-offs goes down the list (MEA-167): once the line is checked off, focus goes on
+	 * to the circle of the line after it, as the list was when this one was sent, or to the line's
+	 * own when it was the last. When it isn't, as when Meals can't be reached, focus goes back to
+	 * the line's circle. From the circle, that's only when the circle had focus; the sheet always
+	 * has it.
+	 */
 	function checkOff(id: number, where: Where = id): SubmitFunction {
 		return (input) => {
 			const repeat = checkedOff.has(id);
 			checkedOff.add(id);
-			return lineSubmit(where, id, repeat)(input);
+			const submit = lineSubmit(where, id, repeat);
+			if (where !== 'picker' && document.activeElement?.id !== circleId(id)) return submit(input);
+			const next = lineAfter(id) ?? id;
+			return keepFocus(submit, () => circleId(stillToCheck(id) ? id : next))(input);
 		};
 	}
 
@@ -262,9 +306,14 @@
 	let picking = $state<Line | null>(null);
 	let pickOpen = $state(false);
 
-	// An error from Got fewer shows beside its amount, and any other at the top of the sheet.
-	const submitSheet: SubmitFunction = (input) =>
-		lineSubmit(input.submitter === fewerSave ? 'fewer' : 'sheet', 'sheet')(input);
+	// An error from Got fewer shows beside its amount, and any other at the top of the sheet. Once
+	// a change closes the sheet, focus goes back to the line's button that opened it, wherever the
+	// change put the line, as Mark ordered moves it (MEA-167).
+	const submitSheet: SubmitFunction = (input) => {
+		const id = editing!.id;
+		const submit = lineSubmit(input.submitter === fewerSave ? 'fewer' : 'sheet', 'sheet');
+		return keepFocus(submit, () => lineButtonId(id))(input);
+	};
 
 	// "Where did you get it?" checks off the line it was opened for, read as the form is sent,
 	// since the same form stays on the page from one line to the next.
@@ -466,15 +515,25 @@
 	{@const disabled = busy || gone.has(line.id)}
 	<li class="line" class:done={line.status === 'received'}>
 		{#if line.status === 'received'}
-			<form method="POST" action="?/undoReceive" use:enhance={lineSubmit(line.id, `undo-${line.id}`)}>
+			<form
+				method="POST"
+				action="?/undoReceive"
+				use:enhance={keepFocus(lineSubmit(line.id, `undo-${line.id}`))}
+			>
 				<input type="hidden" name="id" value={line.id} />
-				<button class="check" aria-label="Undo received: {line.itemName}" {disabled}>
+				<button
+					class="check"
+					id={circleId(line.id)}
+					aria-label="Undo received: {line.itemName}"
+					{disabled}
+				>
 					{@render circle(!busy)}
 				</button>
 			</form>
 		{:else if line.storeId === null}
 			<button
 				class="check"
+				id={circleId(line.id)}
 				aria-label="Mark received: {line.itemName}"
 				{disabled}
 				onclick={() => pickStore(line)}
@@ -484,7 +543,12 @@
 		{:else}
 			<form method="POST" action="?/receive" use:enhance={checkOff(line.id)}>
 				<input type="hidden" name="id" value={line.id} />
-				<button class="check" aria-label="Mark received: {line.itemName}" {disabled}>
+				<button
+					class="check"
+					id={circleId(line.id)}
+					aria-label="Mark received: {line.itemName}"
+					{disabled}
+				>
 					{@render circle(busy)}
 				</button>
 			</form>
@@ -492,7 +556,9 @@
 		{#if line.status === 'received'}
 			<div class="body">{@render lineText(line)}</div>
 		{:else}
-			<button class="body" {disabled} onclick={() => edit(line)}>{@render lineText(line)}</button>
+			<button class="body" id={lineButtonId(line.id)} {disabled} onclick={() => edit(line)}>
+				{@render lineText(line)}
+			</button>
 		{/if}
 		{#if gone.has(line.id)}
 			<p class="error line-error" role="alert">{DELETED}</p>

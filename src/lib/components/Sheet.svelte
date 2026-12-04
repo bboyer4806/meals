@@ -16,6 +16,11 @@
 
 	const titleId = $props.id();
 	let dialog: HTMLDialogElement;
+	// Whether the latest press on the sheet started on its backdrop. A mouse pressed in the sheet,
+	// such as to select a word in a field, and let go over the backdrop clicks the dialog itself too,
+	// but that isn't a tap on the backdrop, so the sheet stays open with what's typed in it
+	// (design 7, "Help"; MEA-162).
+	let pressedBackdrop = false;
 
 	$effect(() => {
 		if (open && !dialog.open) dialog.showModal();
@@ -61,9 +66,11 @@
 	bind:this={dialog}
 	aria-labelledby={titleId}
 	onclose={() => (open = false)}
+	onpointerdown={(event) => (pressedBackdrop = event.target === dialog)}
 	onclick={(event) => {
-		// A click on the dialog itself, rather than its content, is a click on the backdrop.
-		if (event.target === dialog) open = false;
+		// A click on the dialog itself, rather than its content, is a click on the backdrop. It
+		// closes the sheet only when the press started there too.
+		if (event.target === dialog && pressedBackdrop) open = false;
 	}}
 >
 	<div class="content">

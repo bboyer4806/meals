@@ -1387,7 +1387,7 @@ that tap still goes to the page. Help sits in the header to the left of More.
 | Dinner           | `/menu/[date]`                       | See below.                                                                                                                           |
 | Pantry checklist | `/pantry`                            | Section 6.8. Hidden for now: nothing leads to it, and the page is not found.                                                         |
 | Reports          | `/reports`                           | See below.                                                                                                                           |
-| Household        | `/household`                         | Name, usual servings and time zone, where what's typed stays until Save, also when the page's data reloads (6.11, MEA-130); members; invites; stores. |
+| Household        | `/household`                         | Name, usual servings and time zone, where what's typed stays until Save, also when the page's data reloads (6.11, MEA-130); members; invites; stores, where the store name or Add keeps focus once a store is added, for the next one (MEA-167). |
 | What's new       | `/whats-new`                         | See below.                                                                                                                           |
 | Admin            | `/admin`                             | Invite households, list households with their members and invites, last backup date, send a test email, AI assistants. See below.   |
 | Connect an assistant | `/oauth/authorize`               | "Connect ChatGPT to Meals?" (or Claude): what it will be able to do, Allow and Deny. Admin only (6.17).                             |
@@ -1476,9 +1476,18 @@ add bar goes to the item field for the next item, without scrolling the page, if
 screen. If the add bar was scrolled away, nothing takes focus, so a phone doesn't open its keyboard
 over the list. Focus anywhere else stays where it is, and so does the page, so someone who
 scrolled down to tap a line while the Add was on its way taps that line, not the add bar (MEA-135).
+Someone with a keyboard or a screen reader goes on from where they were after a change to a line,
+not from the top of the page (MEA-167). After a circle with focus is pressed, once its line is
+received or gone, focus goes on to the circle of the line after it, so a run of check-offs goes
+down the list, or to the line's own circle when it was the last. The line after it is the next one
+showing when the circle was pressed, in an open group, and can be one already received. Picking a
+store under "Where did you get it?" goes on the same way. While the line is still to get, as when
+Meals can't be reached, focus stays on its circle, and undoing a check-off leaves focus on the
+line's circle, wherever the line now is.
 Tapping a row opens an edit sheet: quantity, unit, store, note, Mark ordered, Didn't come, Got
-fewer, and Delete. An item's notes (brand, size) show under its name, and its image, if it has
-one, beside it (Item images, below).
+fewer, and Delete. When a change closes the sheet and the row can still be tapped, focus goes back
+to the row, also when the change moved it, as Mark ordered does (MEA-167). An item's notes (brand,
+size) show under its name, and its image, if it has one, beside it (Item images, below).
 
 **Item images.** An item can have one image, so the household can tell items apart at a glance
 (MEA-50). A standard item starts with a photo (6.14). An item's sheet on Items has Image above Name and Notes. Add image picks a photo or file
@@ -1577,7 +1586,9 @@ the app serves no other household while it reads, checks and saves them (MEA-89)
 up to 10,000 characters, and the header and the cells in columns that aren't ignored up to
 100,000 in all, not counting a row refused for a cell over 10,000 (4.5). If anything is wrong,
 nothing is imported, and the page lists each problem with its row number (the header is row 1),
-such as "Row 7: enter an amount like 1 1/2." Problems include a missing Recipe column, a cell
+such as "Row 7: enter an amount like 1 1/2." Problems include a missing Recipe column, a repeated
+column, listed once however many times it repeats ("Row 1: Steps is there twice. Keep one Steps
+column.", MEA-153), a cell
 over 10,000 characters ("Row 3: keep each cell under 10000 characters."), cells passing 100,000
 characters in all, on the row where they do, after which no row is read ("Row 57: the file is
 too long to import at once. Split it into smaller files."), a 1,001st recipe, after which no
@@ -1613,8 +1624,9 @@ nothing changes in between, its names are checked against the household's recipe
 read once at the start, and its recipes are saved all at once (MEA-89). Recipes then says what
 it did until the next navigation, such as "Imported 9
 recipes, replaced 2 and skipped 3. Ignored columns: Step and Rating.", leaving out the parts that
-are 0 or empty. It names at most three ignored columns and counts the rest, as in "Ignored
-columns: Step, Rating and 12 more." The import page hands this to Recipes as navigation state,
+are 0 or empty, as in "Replaced 3 recipes." for an import that only replaced (MEA-154). It names
+at most three ignored columns and counts the rest, as in "Ignored columns: Step, Rating and 12
+more." The import page hands this to Recipes as navigation state,
 not in the address, so a link can't make Recipes say something else, a file with hundreds of
 extra columns still gets there, and a reload or coming back with Back doesn't say it again
 (MEA-81). New item names join the catalog, as from the editor.
@@ -1627,7 +1639,9 @@ as it was, and it works the same on archived recipes. Your rating is five stars 
 it, your own and nobody else's: tapping a star saves it right away, and tapping your current
 star again clears it. Each tap goes by the stars shown when it's made, so tapping a star twice
 before the page shows the first tap, as with a double tap or on a slow connection, keeps that
-rating instead of clearing it (MEA-86). Beside the stars is the household's average, rounded
+rating instead of clearing it (MEA-86). Once saved, Tried it or the star tapped keeps focus, so
+someone with a keyboard or a screen reader goes on from there, not from the top of the page
+(MEA-167). Beside the stars is the household's average, rounded
 to the nearest half star, with the number of ratings, such as "★ 4.5 (2)". A removed member's
 ratings stay in it.
 Under the stars, each rating is listed with the name of the person who gave it (6.1) and their stars,
@@ -1783,7 +1797,8 @@ open. The day under the pointer is outlined while dragging; "Not planned" days c
 and releasing on the same day or outside the days changes nothing. Touch never drags, so tapping
 still opens a day and swiping up and down scrolls. If someone cleared or moved the dragged day's dinners
 since the week loaded, nothing moves, the week shows the menu as it is now, and it says "Someone
-cleared or moved that day's dinners, so nothing moved." ("Check pantry" is hidden for now; 6.8.) Under the week, on every week,
+cleared or moved that day's dinners, so nothing moved." until the next drag, or until Previous,
+Next, This week or a swipe opens a week (MEA-147). ("Check pantry" is hidden for now; 6.8.) Under the week, on every week,
 **Requests** lists the active dish and restaurant requests together (6.12), or "No requests
 yet.", each with Edit, Complete and Remove side by side, beside it or under it when they don't
 fit. Each keeps the week shown. Edit opens a sheet to change the request's name and note (6.12),
@@ -1946,7 +1961,9 @@ that would run the page's load and clear the dot without anyone opening it.
 assistants, Invite a household and Households. Invite a household lists the invites for new
 households not yet set up, each with Cancel. Households lists each household with its members'
 emails, the emails it invited that haven't joined, as "Invited: pat@example.com, sam@example.com"
-(MEA-112), and when it started. AI assistants (MEA-266) shows the address to connect
+(MEA-112), and when it started, as "Since Wed, Oct 14" (with the year when it isn't this year), its
+date in the admin's own household's time zone (MEA-163).
+AI assistants (MEA-266) shows the address to connect
 ChatGPT or Claude with, the connections, each with when it was connected and last used and Revoke,
 which asks first, and the 20 newest proposals, each linking to its page with its assistant, how many
 changes, when it was proposed and its status (6.17). Email checks that Meals can send email

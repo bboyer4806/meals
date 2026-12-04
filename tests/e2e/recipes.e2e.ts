@@ -1252,6 +1252,13 @@ test('lists who rated a recipe, with a removed member as Former member', async (
 	await expect(ratings).toHaveText(['Robin ★★★★★', 'Former member ★★★☆☆']);
 	await expect(average).toHaveText('★ 4 (2)');
 
+	// Recipe help tells people about Tried it, the stars and this list.
+	await page.getByRole('banner').getByRole('button', { name: 'Help', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Help: Recipe' })).toContainText(
+		"Tried it and your stars save as soon as you tap them. Tap your star again to clear it. Everyone's ratings are listed under them."
+	);
+	await page.keyboard.press('Escape');
+
 	// Left out of the printed recipe.
 	await page.emulateMedia({ media: 'print' });
 	await expect(list).toBeHidden();
@@ -1348,6 +1355,36 @@ test("keeps the servings shown when Tried it or a star isn't saved", async ({
 	expect(
 		db.prepare('select count(*) from dish_ratings where dish_id = ?').pluck().get(dishId)
 	).toBe(0);
+});
+
+// Each used to leave focus at the top of the page once saved, so someone with a keyboard or a
+// screen reader went on from there (section 7, "Recipe"; MEA-167).
+test('keeps focus on Tried it and the stars once they are saved', async ({ page, db, person }) => {
+	const dishId = addRecipe(db, person.householdId, { name: 'Omelet' });
+	const box = page.getByRole('checkbox', { name: 'Tried it' });
+	const average = page.locator('.rating .average');
+	const fourStars = page.getByRole('button', { name: '4 stars' });
+	await open(page, `/recipes/${dishId}`);
+
+	// Nothing else on the page changes as Tried it saves, so the box is seen to lose focus to the
+	// save before it gets it back.
+	await box.evaluate((element) =>
+		element.addEventListener('focusout', () => element.setAttribute('data-left', ''), {
+			once: true
+		})
+	);
+	await box.press('Space');
+	await expect(box).toHaveAttribute('data-left');
+	await expect(box).toBeFocused();
+	expect(db.prepare('select tried from dishes where id = ?').pluck().get(dishId)).toBe(1);
+
+	await fourStars.press('Enter');
+	await expect(average).toHaveText('★ 4 (1)');
+	await expect(fourStars).toBeFocused();
+	// Pressed again, it clears the stars, and keeps focus still.
+	await page.keyboard.press('Enter');
+	await expect(average).toHaveCount(0);
+	await expect(fourStars).toBeFocused();
 });
 
 // Requesting a dish from its recipe (design 6.12; section 7, "Recipe").
@@ -1579,6 +1616,12 @@ test('sorts recipes by rating, kept with the search, tag and archived switch', a
 	await expect(page).toHaveURL(/\/recipes$/);
 	await expect(sort).toHaveValue('name');
 	await expect(names).toHaveText(['Apple pie', 'Brownies', 'Chili']);
+
+	// Recipes help tells people about it.
+	await page.getByRole('banner').getByRole('button', { name: 'Help', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Help: Recipes' })).toContainText(
+		'Sort the list by name, or by rating with the highest first.'
+	);
 });
 
 /** Makes requests that match take a while, as on a slow phone connection. */

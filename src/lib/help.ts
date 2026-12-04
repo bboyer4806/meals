@@ -81,7 +81,7 @@ export const HELP: Record<HelpRouteId, Help> = {
 		points: [
 			"Your household's recipes. Tap one to open it.",
 			'Search by name, or tap tags to see only recipes with all of them. Tap a tag again to remove it.',
-			'Grouped sorts recipes by when they were last on the Menu: in the last 60 days, longer ago, or never.',
+			'Sort the list by name, or by rating with the highest first. Grouped sorts recipes by when they were last on the Menu: in the last 60 days, longer ago, or never.',
 			'New recipe adds one. Import adds many at once from a spreadsheet.',
 			'No recipe means a dish has a name but no ingredients or steps yet.',
 			'Show archived lists recipes you archived, so you can restore them.'
@@ -113,7 +113,8 @@ export const HELP: Record<HelpRouteId, Help> = {
 			'Cook opens a big-text view to cook from.',
 			'Print prints the recipe at the servings shown.',
 			'Edit changes the recipe. Archive hides it from Recipes, and past dinners keep it.',
-			'Request adds this dish to Requests on the Menu, and then says Requested. ‹ Recipes goes back to the list.'
+			"Tried it and your stars save as soon as you tap them. Tap your star again to clear it. Everyone's ratings are listed under them.",
+			'Request adds this dish to Requests on the Menu, and then says Requested.'
 		]
 	},
 	'/(app)/recipes/[id]/edit': {

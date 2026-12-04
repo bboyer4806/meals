@@ -26,6 +26,10 @@
 	afterNavigate(({ to, shallow }) => {
 		// Dropping it from the address is a navigation too.
 		if (shallow || !to) return;
+		// The message from a failed drag, or from Complete or Remove on a request, is about the week
+		// it showed on, so it goes when Previous, Next, This week or a swipe opens a week (MEA-147).
+		moveError = '';
+		requestsError = '';
 		clearTimeout(savedTimer);
 		const dinnerId = to.url.searchParams.get('saved');
 		saved = dinnerId;

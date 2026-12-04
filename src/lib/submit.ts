@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import type { ActionResult, SubmitFunction } from '$app/forms';
 
 // What a page says when a form's action wasn't done. The page stays as it is, with any open sheet
@@ -41,4 +42,41 @@ export function keepPage(
 			else await (callback ? callback(options) : options.update());
 		};
 	};
+}
+
+/**
+ * Sends a form as `submit` does, then gives focus back to the control that had it as the form was
+ * sent, if the change lost it (MEA-167). SvelteKit moves focus to the top of the page after a form
+ * succeeds, and a control the page draws anew, hides or turns off loses it, so someone with a
+ * keyboard or a screen reader would go on from the top. The control is found by its id, so it can
+ * be one the page drew anew, wherever it is now; focus on a control without an id is left as it
+ * is. `target` can name another control to focus instead, by its id, once the change is done.
+ */
+export function keepFocus(submit?: SubmitFunction, target?: () => string): SubmitFunction {
+	return async (input) => {
+		const focused = document.activeElement?.id ?? '';
+		const callback = await submit?.(input);
+		return async (options) => {
+			await (callback ? callback(options) : options.update());
+			const id = target ? target() : focused;
+			if (id === '') return;
+			// Once the page shows the change.
+			await tick();
+			if (focusLost()) document.getElementById(id)?.focus({ preventScroll: true });
+		};
+	};
+}
+
+/**
+ * Whether focus is lost: on the page itself, or on a control that's hidden, as in a sheet that
+ * closed, or turned off, which browsers soon take it from.
+ */
+function focusLost(): boolean {
+	const active = document.activeElement;
+	return (
+		active === null ||
+		active === document.body ||
+		active.getClientRects().length === 0 ||
+		active.matches(':disabled')
+	);
 }

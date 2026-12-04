@@ -236,6 +236,33 @@ test('manages stores and invites', async ({ page, db, person }) => {
 	await expect(page.getByText(friend, { exact: true })).toHaveCount(0);
 });
 
+// Adding a store used to leave focus at the top of the page, so adding the next one started with
+// finding the store field again (MEA-167).
+test('keeps focus in the store form to add one store after another', async ({
+	page,
+	person: _
+}) => {
+	await open(page, '/household');
+	const field = page.getByLabel('Store name');
+	const add = page.getByRole('button', { name: 'Add', exact: true });
+
+	await field.fill('Aldi');
+	await field.press('Enter');
+	await expect(page.getByText('Aldi', { exact: true })).toBeVisible();
+	await expect(field).toHaveValue('');
+	await expect(field).toBeFocused();
+	await page.keyboard.type('Costco');
+	await page.keyboard.press('Enter');
+	await expect(page.getByText('Costco', { exact: true })).toBeVisible();
+	await expect(field).toBeFocused();
+
+	// Add keeps it the same way.
+	await field.fill('Walmart');
+	await add.press('Enter');
+	await expect(page.getByText('Walmart', { exact: true })).toBeVisible();
+	await expect(add).toBeFocused();
+});
+
 test("shows an invite whose email couldn't be sent as saved, and says so (MEA-26)", async ({
 	page,
 	db,

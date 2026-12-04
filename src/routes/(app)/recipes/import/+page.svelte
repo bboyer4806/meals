@@ -129,7 +129,8 @@
 					: 'Fix these problems, then choose the file again.'}
 			</p>
 			<ul>
-				{#each outcome.problems as problem (problem)}
+				<!-- By place, not text, since a repeated key throws (MEA-153). -->
+				{#each outcome.problems as problem, index (index)}
 					<li>{problem}</li>
 				{/each}
 			</ul>

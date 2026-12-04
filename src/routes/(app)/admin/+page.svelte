@@ -155,7 +155,7 @@
 				<strong>{household.name}</strong>
 				<div class="muted">{household.members ?? 'No members'}</div>
 				{#if household.invites}<div class="muted">Invited: {household.invites}</div>{/if}
-				<div class="muted">Since {created(household.createdAt)}</div>
+				<div class="muted">Since {household.since}</div>
 			</li>
 		{/each}
 	</ul>

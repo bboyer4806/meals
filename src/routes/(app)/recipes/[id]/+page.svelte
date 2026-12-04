@@ -17,7 +17,7 @@
 	} from '#lib/recipe-view.ts';
 	import { scaleFactor } from '#lib/scaling.ts';
 	import { splitSteps, stepHasUnscaledAmount } from '#lib/steps.ts';
-	import { keepPage } from '#lib/submit.ts';
+	import { keepFocus, keepPage } from '#lib/submit.ts';
 
 	let { data, form } = $props();
 
@@ -51,16 +51,19 @@
 	}
 
 	// Tried it, saved on tap. When it can't be saved, the box goes back to what's saved, so tapping
-	// it again sends what the first tap did (MEA-111).
-	const sendTried = keepPage(
-		(error) => {
-			form = { action: 'tried', error };
-			triedBox.checked = dish.tried;
-		},
-		() =>
-			({ update }) =>
-				// Landing on ?/tried would drop ?servings= and show the recipe's own servings.
-				update({ navigate: false, reset: false })
+	// it again sends what the first tap did (MEA-111). Once it's saved, the box keeps focus, as the
+	// stars do (MEA-167).
+	const sendTried = keepFocus(
+		keepPage(
+			(error) => {
+				form = { action: 'tried', error };
+				triedBox.checked = dish.tried;
+			},
+			() =>
+				({ update }) =>
+					// Landing on ?/tried would drop ?servings= and show the recipe's own servings.
+					update({ navigate: false, reset: false })
+		)
 	);
 
 	function setServings(next: number) {
@@ -111,6 +114,7 @@
 	<label class="check-off">
 		<input
 			type="checkbox"
+			id="tried"
 			name="tried"
 			bind:this={triedBox}
 			checked={dish.tried}
@@ -123,24 +127,27 @@
 
 <!-- Your own stars, saved on tap; the current star again clears them. Each star sends its stars,
 or none from your current star, so a second tap sent before the page shows the first saves the
-same again instead of undoing it (MEA-86). Beside them, the household's average (section 7,
-"Recipe"). -->
+same again instead of undoing it (MEA-86). The star tapped keeps focus once it's saved (MEA-167).
+Beside them, the household's average (section 7, "Recipe"). -->
 <form
 	class="rating no-print"
 	method="POST"
 	action="?/rate"
-	use:enhance={send(
-		'rate',
-		() =>
-			({ update }) =>
-				// Landing on ?/rate would drop ?servings= and show the recipe's own servings.
-				update({ navigate: false, reset: false })
+	use:enhance={keepFocus(
+		send(
+			'rate',
+			() =>
+				({ update }) =>
+					// Landing on ?/rate would drop ?servings= and show the recipe's own servings.
+					update({ navigate: false, reset: false })
+		)
 	)}
 >
 	<div class="stars" role="group" aria-label="Your rating">
 		{#each [1, 2, 3, 4, 5] as stars (stars)}
 			<button
 				class="star"
+				id="star-{stars}"
 				name="stars"
 				value={data.ownRating === stars ? '' : stars}
 				aria-label={starsLabel(stars)}
