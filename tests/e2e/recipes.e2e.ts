@@ -1252,6 +1252,13 @@ test('lists who rated a recipe, with a removed member as Former member', async (
 	await expect(ratings).toHaveText(['Robin ★★★★★', 'Former member ★★★☆☆']);
 	await expect(average).toHaveText('★ 4 (2)');
 
+	// Recipe help tells people about Tried it, the stars and this list.
+	await page.getByRole('banner').getByRole('button', { name: 'Help', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Help: Recipe' })).toContainText(
+		"Tried it and your stars save as soon as you tap them. Tap your star again to clear it. Everyone's ratings are listed under them."
+	);
+	await page.keyboard.press('Escape');
+
 	// Left out of the printed recipe.
 	await page.emulateMedia({ media: 'print' });
 	await expect(list).toBeHidden();
@@ -1579,6 +1586,12 @@ test('sorts recipes by rating, kept with the search, tag and archived switch', a
 	await expect(page).toHaveURL(/\/recipes$/);
 	await expect(sort).toHaveValue('name');
 	await expect(names).toHaveText(['Apple pie', 'Brownies', 'Chili']);
+
+	// Recipes help tells people about it.
+	await page.getByRole('banner').getByRole('button', { name: 'Help', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Help: Recipes' })).toContainText(
+		'Sort the list by name, or by rating with the highest first.'
+	);
 });
 
 /** Makes requests that match take a while, as on a slow phone connection. */
