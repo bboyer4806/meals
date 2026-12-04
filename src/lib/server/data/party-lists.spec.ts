@@ -34,6 +34,7 @@ import {
 import {
 	addDinnerToPartyList,
 	addPartyItem,
+	addPartyItemToGroceries,
 	addToGroceries,
 	createPartyList,
 	deletePartyList,
@@ -219,6 +220,7 @@ describe("another household's party list", () => {
 
 		expectHttpError(() => renamePartyList(householdId, list, 'Mine'), 404);
 		expectHttpError(() => setPartyItemQuantity(householdId, list, chips.id, 1, NOON), 404);
+		expectHttpError(() => addPartyItemToGroceries(householdId, list, chips.id, NOON), 404);
 		expectHttpError(() => markBought(householdId, list, chips.id, walmart, NOON), 404);
 		expectHttpError(() => unmarkBought(householdId, list, soda.id, NOON), 404);
 		expectHttpError(() => removePartyItem(householdId, list, chips.id), 404);
@@ -317,6 +319,23 @@ describe('adding to Groceries', () => {
 		expect(linesOf('Plates')).toEqual([['to_order', 20, null]]);
 		expect(linesOf('Soda')).toEqual([]);
 		expect(linesOf('Balloons')).toEqual([]);
+	});
+
+	it('adds one thing once, and refuses one no longer on the list (MEA-280)', () => {
+		const birthday = newList('Birthday');
+		const chips = addThing(birthday, 'Chips', 3, 'bags');
+		const soda = addThing(birthday, 'Soda', 2);
+		addPartyItemToGroceries(householdId, birthday, chips.id, NOON);
+		addPartyItemToGroceries(householdId, birthday, chips.id, NOON);
+		expect(linesOf('Chips')).toEqual([['to_order', 3, 'bags']]);
+		expect(thing(birthday, 'Chips')).toMatchObject({ onGroceries: 3, toAdd: 0 });
+
+		// Meanwhile, on another phone, Soda comes off the list. It stays off, and nothing goes on
+		// Groceries for it.
+		removePartyItem(householdId, birthday, soda.id);
+		expectHttpError(() => addPartyItemToGroceries(householdId, birthday, soda.id, NOON), 404);
+		expect(linesOf('Soda')).toEqual([]);
+		expect(getPartyList(householdId, birthday).items.map((t) => t.itemName)).toEqual(['Chips']);
 	});
 });
 
