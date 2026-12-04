@@ -232,7 +232,7 @@ test('creates a recipe with every field on a phone, with a photo', async ({ page
 			].join('\n')
 		);
 	await page.getByLabel('Notes').fill('Keeps for a week.\nFreezes well.');
-	await page.getByLabel('Source').fill('https://example.com/pound-cake');
+	await page.getByLabel('Source').fill('https://example.com/pound-cake (we halve the sugar)');
 	await page.getByLabel('Calories').fill('420');
 	await page.getByLabel('Protein (g)').fill('5');
 	await page.getByLabel('Carbs (g)').fill('52.5');
@@ -283,10 +283,14 @@ test('creates a recipe with every field on a phone, with a photo', async ({ page
 	expect(await section(page, 'Notes').locator('p').innerText()).toBe(
 		'Keeps for a week.\nFreezes well.'
 	);
-	const source = page.getByRole('link', { name: 'https://example.com/pound-cake' });
+	// Only the address is the link, with the words after it as text (MEA-158).
+	const source = page.getByRole('link', { name: 'https://example.com/pound-cake', exact: true });
 	await expect(source).toHaveAttribute('href', 'https://example.com/pound-cake');
 	await expect(source).toHaveAttribute('target', '_blank');
 	await expect(source).toHaveAttribute('rel', 'noopener noreferrer');
+	await expect(page.locator('.source')).toHaveText(
+		'Source: https://example.com/pound-cake (we halve the sugar)'
+	);
 	await expect(section(page, 'Nutrition per serving').locator('dl > div')).toHaveText([
 		/Calories\s*420/,
 		/Protein\s*5 g/,

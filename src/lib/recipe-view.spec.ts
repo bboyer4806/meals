@@ -88,9 +88,34 @@ describe('parseRecipeId', () => {
 
 describe('sourceLink', () => {
 	it('links web addresses', () => {
-		expect(sourceLink('https://example.com/pound-cake')).toBe('https://example.com/pound-cake');
-		expect(sourceLink('http://example.com')).toBe('http://example.com');
-		expect(sourceLink('HTTPS://EXAMPLE.COM')).toBe('HTTPS://EXAMPLE.COM');
+		for (const source of [
+			'https://example.com/pound-cake',
+			'http://example.com',
+			'HTTPS://EXAMPLE.COM',
+			'https://example.com/cake?serves=8#glaze'
+		]) {
+			expect(sourceLink(source)).toEqual({ href: source, rest: '' });
+		}
+	});
+
+	it('links only the address, keeping the words after it as text', () => {
+		expect(sourceLink('https://example.com/cake (we halve the sugar)')).toEqual({
+			href: 'https://example.com/cake',
+			rest: ' (we halve the sugar)'
+		});
+		expect(sourceLink("https://example.com/cake - Grandma's version")).toEqual({
+			href: 'https://example.com/cake',
+			rest: " - Grandma's version"
+		});
+	});
+
+	it('ends the address at any whitespace, such as a tab or a non-breaking space', () => {
+		for (const space of ['\t', '\u00a0']) {
+			expect(sourceLink(`https://example.com/cake${space}Grandma`)).toEqual({
+				href: 'https://example.com/cake',
+				rest: `${space}Grandma`
+			});
+		}
 	});
 
 	it('leaves anything else as text', () => {
