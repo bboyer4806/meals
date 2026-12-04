@@ -28,6 +28,11 @@ function addReceived(db: Database.Database, householdId: number) {
 	}
 }
 
+/** What a list's search box says each search found, apart from Recipes' import summary (MEA-172). */
+function searchStatus(page: Page) {
+	return page.locator('form.search').getByRole('status');
+}
+
 /** Counts the list's data requests, one per search. */
 function countLoads(page: Page) {
 	const loads = { count: 0 };
@@ -107,7 +112,7 @@ for (const list of lists) {
 		addReceived(db, person.householdId);
 		const search = page.getByLabel(list.label);
 		// Always there, so a screen reader announces each change to it.
-		const status = page.getByRole('status');
+		const status = searchStatus(page);
 
 		await open(page, list.path);
 		await expect(status).toHaveText(list.said.both);
@@ -139,7 +144,7 @@ test('counts the recipes a search found in either view, and says when they are a
 	// Made yesterday, so Grouped shows it in one group and the others in another.
 	addDinner(db, person.householdId, addDays(today(), -1), { dishes: [[applePie, 'main']] });
 	const search = page.getByLabel('Search recipes');
-	const status = page.getByRole('status');
+	const status = searchStatus(page);
 
 	await open(page, '/recipes?view=grouped');
 	await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Recently made', 'Never made']);

@@ -346,12 +346,40 @@ test('says what it imported until the next navigation, not after Back or a reloa
 	await expect(page.getByRole('heading', { name: 'Toast', level: 1 })).toBeVisible();
 	await page.goBack();
 	await expect(recipeLink(page, 'Toast')).toBeVisible();
-	await expect(importSummary(page)).toHaveCount(0);
+	// Longer than the wait before the summary goes in (MEA-172).
+	await page.waitForTimeout(500);
+	await expect(importSummary(page)).toHaveText('');
 
 	await page.reload();
 	await expect(page.locator('html[data-started]')).toBeAttached();
 	await expect(recipeLink(page, 'Toast')).toBeVisible();
-	await expect(importSummary(page)).toHaveCount(0);
+	await page.waitForTimeout(500);
+	await expect(importSummary(page)).toHaveText('');
+});
+
+// The list is new after an import, and its status came with the summary, which screen readers
+// often didn't announce (MEA-172).
+test('puts what it imported in a status that Recipes already shows (MEA-172)', async ({
+	page,
+	person: _signedIn
+}) => {
+	await open(page, '/recipes/import');
+	await chooseFile(page, 'Recipe\nToast\n');
+	// What the status says in each frame the page draws, from when it's there.
+	const drawn = await page.evaluateHandle(() => {
+		const texts: string[] = [];
+		const draw = () => {
+			const status = document.querySelector('.imported');
+			const text = status?.textContent ?? '';
+			if (status && text !== texts.at(-1)) texts.push(text);
+			requestAnimationFrame(draw);
+		};
+		requestAnimationFrame(draw);
+		return texts;
+	});
+	await page.getByRole('button', { name: 'Import' }).click();
+	await expect(importSummary(page)).toHaveText('Imported 1 recipe.');
+	await expect.poll(() => drawn.jsonValue()).toEqual(['', 'Imported 1 recipe.']);
 });
 
 test("a link can't make Recipes say it imported something (MEA-81)", async ({
@@ -360,5 +388,7 @@ test("a link can't make Recipes say it imported something (MEA-81)", async ({
 }) => {
 	await open(page, '/recipes?imported=0&ignored=Your%20session%20expired.%20Sign%20in%20again');
 	await expect(page.getByRole('heading', { name: 'Recipes', level: 1 })).toBeVisible();
-	await expect(importSummary(page)).toHaveCount(0);
+	// Longer than the wait before a summary goes in (MEA-172).
+	await page.waitForTimeout(500);
+	await expect(importSummary(page)).toHaveText('');
 });

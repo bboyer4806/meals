@@ -13,12 +13,21 @@
 	// and the list says so until the next navigation. Only the app sets that state, so a link
 	// can't make the list say something else (MEA-81). A reload doesn't apply it, and it's
 	// dropped straight away, so coming back with Back doesn't say it again either.
-	let imported = $state<string | null>(null);
+	// The list is new after an import, and its status with it. A status that comes with its message
+	// often isn't announced, so the summary goes in a moment later, once the status is in the page
+	// (MEA-172).
+	const IMPORTED_DELAY = 100;
+	let imported = $state('');
+	let importedTimer: ReturnType<typeof setTimeout> | undefined;
 	afterNavigate(({ to, shallow }) => {
 		// Dropping it is a navigation too.
 		if (shallow || !to) return;
-		imported = page.state.importSummary ?? null;
-		if (imported !== null) void goto(to.url, { state: {}, shallow: true, replace: true });
+		clearTimeout(importedTimer);
+		imported = '';
+		const summary = page.state.importSummary;
+		if (summary === undefined) return;
+		void goto(to.url, { state: {}, shallow: true, replace: true });
+		importedTimer = setTimeout(() => (imported = summary), IMPORTED_DELAY);
 	});
 
 	// Every tag being filtered by gets a chip, so it can be removed, even when no active recipe
@@ -130,7 +139,8 @@
 	</div>
 </div>
 
-{#if imported}<p class="imported" role="status">{imported}</p>{/if}
+<!-- Always there, so a screen reader announces what an import did (MEA-172). -->
+<p class="imported" role="status">{imported}</p>
 
 <form method="GET" class="row search" data-sveltekit-replacestate data-sveltekit-reset="false">
 	{#each data.selectedTags as tag (tag)}<input type="hidden" name="tag" value={tag} />{/each}

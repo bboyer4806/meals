@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
 	UNREACHABLE,
 	addInvite,
@@ -26,6 +26,30 @@ function sideways(page: Page) {
 	return page.evaluate(
 		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 	);
+}
+
+/** A card on Household or Admin, found by its heading. */
+function card(page: Page, heading: string) {
+	return page
+		.locator('section')
+		.filter({ has: page.getByRole('heading', { name: heading, level: 2 }) });
+}
+
+/**
+ * Collects the words put into a status as new text, which a screen reader announces even when
+ * they're the words it had (MEA-172). Returns a function that reads them so far.
+ */
+async function newTexts(status: Locator): Promise<() => Promise<string[]>> {
+	const added = await status.evaluateHandle((element) => {
+		const texts: string[] = [];
+		new MutationObserver((records) => {
+			for (const record of records) {
+				for (const node of record.addedNodes) if (node.textContent) texts.push(node.textContent);
+			}
+		}).observe(element, { childList: true, subtree: true });
+		return texts;
+	});
+	return () => added.jsonValue();
 }
 
 /**
@@ -178,7 +202,7 @@ test('keeps typed settings through the page reloading until Save (MEA-130)', asy
 	// Save keeps what was typed, the last save winning (6.11), and the fields show what was saved.
 	await name.fill('  The   Robins ');
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.getByRole('status')).toHaveText('Saved.');
+	await expect(card(page, 'Settings').getByRole('status')).toHaveText('Saved.');
 	const settings = db.prepare(
 		'select name, default_servings, time_zone from households where id = ?'
 	);
@@ -188,6 +212,26 @@ test('keeps typed settings through the page reloading until Save (MEA-130)', asy
 		time_zone: 'America/Denver'
 	});
 	await expect(name).toHaveValue('The Robins');
+});
+
+// Its status came with "Saved." as focus went back to the start of the page, which screen readers
+// often didn't announce (MEA-172).
+test('says Saved in a status that is already there, and again for each Save (MEA-172)', async ({
+	page,
+	person: _
+}) => {
+	await open(page, '/household');
+	const status = card(page, 'Settings').getByRole('status');
+	await expect(status).toHaveText('');
+	const said = await newTexts(status);
+
+	const save = page.getByRole('button', { name: 'Save', exact: true });
+	await save.click();
+	await expect(status).toHaveText('Saved.');
+	// The same words for the next Save go in as new text, so a screen reader announces them too.
+	await save.click();
+	await expect.poll(said).toEqual(['Saved.', 'Saved.']);
+	await expect(status).toHaveText('Saved.');
 });
 
 test('manages stores and invites', async ({ page, db, person }) => {
@@ -228,8 +272,13 @@ test('manages stores and invites', async ({ page, db, person }) => {
 	await answerAction(page, '/household', 'invite', { action: 'invite', message: sent });
 	await page.getByLabel('Email').fill(friend);
 	addInvite(db, friend, person.householdId);
+	// The status is there before the invite, so a screen reader announces what it says (MEA-172).
+	const invited = card(page, 'Members').getByRole('status');
+	await expect(invited).toHaveText('');
+	const said = await newTexts(invited);
 	await page.getByRole('button', { name: 'Invite' }).click();
-	await expect(page.getByRole('status')).toHaveText(sent);
+	await expect(invited).toHaveText(sent);
+	await expect.poll(said).toEqual([sent]);
 	await expect(page.getByLabel('Email')).toHaveValue('');
 	await expect(page.getByText(friend, { exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Cancel' }).click();
@@ -278,7 +327,7 @@ test("shows an invite whose email couldn't be sent as saved, and says so (MEA-26
 	addInvite(db, friend, person.householdId);
 	await page.getByRole('button', { name: 'Invite' }).click();
 	await expect(page.getByRole('alert')).toHaveText(notSent);
-	await expect(page.getByRole('status')).toHaveCount(0);
+	await expect(card(page, 'Members').getByRole('status')).toHaveText('');
 	await expect(page.getByLabel('Email')).toHaveValue('');
 	await expect(page.getByText(friend, { exact: true })).toBeVisible();
 });
@@ -440,8 +489,13 @@ test('lets the admin invite a household', async ({ page, db, context, baseURL })
 	await answerAction(page, '/admin', 'invite', { action: 'invite', message: sent });
 	await page.getByLabel('Email').fill(email);
 	addInvite(db, email, null);
+	// The status is there before the invite, so a screen reader announces what it says (MEA-172).
+	const invited = card(page, 'Invite a household').getByRole('status');
+	await expect(invited).toHaveText('');
+	const said = await newTexts(invited);
 	await page.getByRole('button', { name: 'Invite' }).click();
-	await expect(page.getByRole('status')).toHaveText(sent);
+	await expect(invited).toHaveText(sent);
+	await expect.poll(said).toEqual([sent]);
 	await expect(page.getByLabel('Email')).toHaveValue('');
 	await expect(page.getByText(email, { exact: true })).toBeVisible();
 });
@@ -527,7 +581,7 @@ test('says where the admin test email went, and stays on Admin', async ({
 	await section.getByRole('button', { name: 'Send test email' }).click();
 	await expect(section.getByRole('status')).toHaveText(sent);
 	// Only in the Email section.
-	await expect(page.getByRole('status')).toHaveCount(1);
+	await expect(page.getByRole('status').filter({ hasText: sent })).toHaveCount(1);
 	await expect(page).toHaveURL(/\/admin$/);
 	await expect(page.getByRole('heading', { name: 'Admin', level: 1 })).toBeVisible();
 });

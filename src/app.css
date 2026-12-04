@@ -105,6 +105,12 @@ p {
 	margin: 0 0 0.75rem;
 }
 
+/* A status that's always in the page, so a screen reader announces its message, takes no room
+   until it has one (MEA-172). */
+p[role='status']:empty {
+	margin: 0;
+}
+
 a {
 	color: var(--accent);
 }
