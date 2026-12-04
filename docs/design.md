@@ -1620,8 +1620,8 @@ up to 10,000 characters, and the header and the cells in columns that aren't ign
 100,000 in all, not counting a row refused for a cell over 10,000 (4.5). If anything is wrong,
 nothing is imported, and the page lists each problem with its row number (the header is row 1),
 such as "Row 7: enter an amount like 1 1/2." Problems include a missing Recipe column, a repeated
-column, listed once however many times it repeats ("Row 1: Steps is there twice. Keep one Steps
-column.", MEA-153), a cell
+column, listed once however many times it repeats ("Row 1: Steps is there more than once. Keep
+one Steps column.", MEA-153), a cell
 over 10,000 characters ("Row 3: keep each cell under 10000 characters."), cells passing 100,000
 characters in all, on the row where they do, after which no row is read ("Row 57: the file is
 too long to import at once. Split it into smaller files."), a 1,001st recipe, after which no

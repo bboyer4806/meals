@@ -194,8 +194,8 @@ function readFile(
 		return { recipes: [], problems, ignored };
 	}
 	const columns = new Map<Column, number>();
-	// Columns already listed as there twice. A column is listed once, however many times it's
-	// there (design 7; MEA-153).
+	// Columns already listed as there more than once. A column is listed once, however many
+	// times it's there (design 7; MEA-153).
 	const repeated = new Set<Column>();
 	header.forEach((cell, index) => {
 		const name = normalizeName(cell);
@@ -205,7 +205,10 @@ function readFile(
 		} else if (columns.has(column)) {
 			if (!repeated.has(column)) {
 				repeated.add(column);
-				problems.push({ row: 1, text: `${column} is there twice. Keep one ${column} column.` });
+				problems.push({
+					row: 1,
+					text: `${column} is there more than once. Keep one ${column} column.`
+				});
 			}
 		} else {
 			columns.set(column, index);
