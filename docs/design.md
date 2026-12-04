@@ -1387,7 +1387,7 @@ that tap still goes to the page. Help sits in the header to the left of More.
 | Dinner           | `/menu/[date]`                       | See below.                                                                                                                           |
 | Pantry checklist | `/pantry`                            | Section 6.8. Hidden for now: nothing leads to it, and the page is not found.                                                         |
 | Reports          | `/reports`                           | See below.                                                                                                                           |
-| Household        | `/household`                         | Name, usual servings and time zone, where what's typed stays until Save, also when the page's data reloads (6.11, MEA-130); members; invites; stores. |
+| Household        | `/household`                         | Name, usual servings and time zone, where what's typed stays until Save, also when the page's data reloads (6.11, MEA-130); members; invites; stores, where the store name or Add keeps focus once a store is added, for the next one (MEA-167). |
 | What's new       | `/whats-new`                         | See below.                                                                                                                           |
 | Admin            | `/admin`                             | Invite households, list households with their members and invites, last backup date, send a test email, AI assistants. See below.   |
 | Connect an assistant | `/oauth/authorize`               | "Connect ChatGPT to Meals?" (or Claude): what it will be able to do, Allow and Deny. Admin only (6.17).                             |
@@ -1476,9 +1476,18 @@ add bar goes to the item field for the next item, without scrolling the page, if
 screen. If the add bar was scrolled away, nothing takes focus, so a phone doesn't open its keyboard
 over the list. Focus anywhere else stays where it is, and so does the page, so someone who
 scrolled down to tap a line while the Add was on its way taps that line, not the add bar (MEA-135).
+Someone with a keyboard or a screen reader goes on from where they were after a change to a line,
+not from the top of the page (MEA-167). After a circle with focus is pressed, once its line is
+received or gone, focus goes on to the circle of the line after it, so a run of check-offs goes
+down the list, or to the line's own circle when it was the last. The line after it is the next one
+showing when the circle was pressed, in an open group, and can be one already received. Picking a
+store under "Where did you get it?" goes on the same way. While the line is still to get, as when
+Meals can't be reached, focus stays on its circle, and undoing a check-off leaves focus on the
+line's circle, wherever the line now is.
 Tapping a row opens an edit sheet: quantity, unit, store, note, Mark ordered, Didn't come, Got
-fewer, and Delete. An item's notes (brand, size) show under its name, and its image, if it has
-one, beside it (Item images, below).
+fewer, and Delete. When a change closes the sheet and the row can still be tapped, focus goes back
+to the row, also when the change moved it, as Mark ordered does (MEA-167). An item's notes (brand,
+size) show under its name, and its image, if it has one, beside it (Item images, below).
 
 **Item images.** An item can have one image, so the household can tell items apart at a glance
 (MEA-50). A standard item starts with a photo (6.14). An item's sheet on Items has Image above Name and Notes. Add image picks a photo or file
@@ -1627,7 +1636,9 @@ as it was, and it works the same on archived recipes. Your rating is five stars 
 it, your own and nobody else's: tapping a star saves it right away, and tapping your current
 star again clears it. Each tap goes by the stars shown when it's made, so tapping a star twice
 before the page shows the first tap, as with a double tap or on a slow connection, keeps that
-rating instead of clearing it (MEA-86). Beside the stars is the household's average, rounded
+rating instead of clearing it (MEA-86). Once saved, Tried it or the star tapped keeps focus, so
+someone with a keyboard or a screen reader goes on from there, not from the top of the page
+(MEA-167). Beside the stars is the household's average, rounded
 to the nearest half star, with the number of ratings, such as "★ 4.5 (2)". A removed member's
 ratings stay in it.
 Under the stars, each rating is listed with the name of the person who gave it (6.1) and their stars,
