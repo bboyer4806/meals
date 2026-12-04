@@ -350,6 +350,19 @@ describe('importRecipeFile', () => {
 		});
 	});
 
+	it('lists a repeated column once, however many times it repeats (MEA-153)', async () => {
+		const csv = 'Recipe,Ingredients,Steps,ingredients,Steps,INGREDIENTS\nToast,1 slice bread,Toast,,,';
+		const result = await importRecipeFile(householdId, form(csv), NOW);
+		expect(result).toEqual({
+			kind: 'problems',
+			problems: [
+				'Row 1: Ingredients is there twice. Keep one Ingredients column.',
+				'Row 1: Steps is there twice. Keep one Steps column.'
+			]
+		});
+		expect(names()).toEqual([]);
+	});
+
 	it('asks about names already in Recipes, Skip selected, archived ones included', async () => {
 		makeDish(householdId, recipe('Pound cake'));
 		const archived = makeDish(householdId, recipe('Toast'));
