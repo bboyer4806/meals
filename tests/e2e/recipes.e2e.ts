@@ -1907,6 +1907,8 @@ test('scales the amounts with the servings control and warns on steps with amoun
 
 	await open(page, '/recipes');
 	await page.getByRole('link', { name: /^Scaling test/ }).click();
+	// The recipe's status, once it shows, not the list's, which has two (MEA-172).
+	await expect(page.getByRole('heading', { name: 'Scaling test', level: 1 })).toBeVisible();
 	await expect(servings).toHaveText('2 servings');
 	// As entered at the recipe's own servings, and no warnings.
 	await expect(ingredients(page)).toHaveText([

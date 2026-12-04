@@ -647,8 +647,9 @@ and proposals at it, so revoking it deletes them too.
 
    The email goes out once the invite is saved, outside its transaction, and the page waits for
    it: at most the 10 seconds Meals gives Resend to answer (7, Admin). When Resend accepts it,
-   the page says "Invited pat@example.com. An invite email was sent to them." Accepted isn't
-   delivered, since Resend can still bounce it or a spam filter hold it. When Resend refuses it
+   the page says "Invited pat@example.com. An invite email was sent to them.", which screen
+   readers hear (MEA-172). Accepted isn't delivered, since Resend can still bounce it or a spam
+   filter hold it. When Resend refuses it
    or doesn't answer in time, the invite stays saved: the page lists it and clears the address,
    as for any new invite, and warns "Invited pat@example.com, but the invite email couldn't be
    sent. Tell them to sign in with that Google account." On Admin, both messages say "Invited
@@ -1389,7 +1390,7 @@ that tap still goes to the page. Help sits in the header to the left of More.
 | Dinner           | `/menu/[date]`                       | See below.                                                                                                                           |
 | Pantry checklist | `/pantry`                            | Section 6.8. Hidden for now: nothing leads to it, and the page is not found.                                                         |
 | Reports          | `/reports`                           | See below.                                                                                                                           |
-| Household        | `/household`                         | Name, usual servings and time zone, where what's typed stays until Save, also when the page's data reloads (6.11, MEA-130); members; invites; stores, where the store name or Add keeps focus once a store is added, for the next one (MEA-167). |
+| Household        | `/household`                         | Name, usual servings and time zone, where what's typed stays until Save, also when the page's data reloads (6.11, MEA-130), and each Save says "Saved.", which screen readers hear every time (MEA-172); members; invites; stores, where the store name or Add keeps focus once a store is added, for the next one (MEA-167). |
 | What's new       | `/whats-new`                         | See below.                                                                                                                           |
 | Admin            | `/admin`                             | Invite households, list households with their members and invites, last backup date, send a test email, AI assistants. See below.   |
 | Connect an assistant | `/oauth/authorize`               | "Connect ChatGPT to Meals?" (or Claude): what it will be able to do, Allow and Deny. Admin only (6.17).                             |
@@ -1632,7 +1633,8 @@ it did until the next navigation, such as "Imported 9
 recipes, replaced 2 and skipped 3. Ignored columns: Step and Rating.", leaving out the parts that
 are 0 or empty, as in "Replaced 3 recipes." for an import that only replaced (MEA-154). It names
 at most three ignored columns and counts the rest, as in "Ignored columns: Step, Rating and 12
-more." The import page hands this to Recipes as navigation state,
+more." It shows a moment after the list, once the status it goes in is on the page, so screen
+readers hear it (MEA-172). The import page hands this to Recipes as navigation state,
 not in the address, so a link can't make Recipes say something else, a file with hundreds of
 extra columns still gets there, and a reload or coming back with Back doesn't say it again
 (MEA-81). New item names join the catalog, as from the editor.
