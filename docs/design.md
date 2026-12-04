@@ -705,7 +705,9 @@ list, its default store is filled in, unless that store is archived (Q18).
 
 - Typing an item name suggests existing, non-archived items: names that start with the
   typed text first, then names that contain it, most often added first within each. A
-  name with no match offers "Add new item".
+  name with no match offers "Add new item". Here and wherever items or dishes are suggested,
+  each suggestion has room around it and a line between it and the next, so it's clear where
+  a long name that wraps ends (MEA-139).
 - Quantity starts at 1. The unit is pre-filled with the one used last time for that item.
 - If the item already has a To Order line, a warning shows it ("Milk is already on the
   list: 2 gal at Walmart") and offers to change that line's quantity and unit. When the unit

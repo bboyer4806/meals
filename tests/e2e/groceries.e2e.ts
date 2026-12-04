@@ -473,6 +473,61 @@ test('offers to add a name that matches no item as a new item', async ({ page, p
 	await expect(addForm(page).getByRole('combobox', { name: 'Item' })).toHaveValue('Oat milk');
 });
 
+/**
+ * Where a suggestion's top, with the line over it, and its text are on the screen, and how tall a
+ * line of its text is.
+ */
+function suggestionEdges(option: Locator) {
+	return option.evaluate((element) => {
+		const text = document.createRange();
+		text.selectNodeContents(element);
+		const { top, bottom } = text.getBoundingClientRect();
+		const style = getComputedStyle(element);
+		return {
+			top: element.getBoundingClientRect().top,
+			textTop: top,
+			textBottom: bottom,
+			lineHeight: parseFloat(style.lineHeight),
+			line: `${style.borderTopWidth} ${style.borderTopStyle}`
+		};
+	});
+}
+
+// Two long names that wrap used to run together, so it was unclear where one suggestion ended
+// and someone could tap the wrong one (design 6.4; MEA-139).
+test('sets each suggestion apart when long names wrap', async ({ page, db, person }) => {
+	const mild = 'Mild cheddar cheese, shredded, family size';
+	const mini = 'Mini semi-sweet chocolate chips for cookies';
+	const addItemRow = db.prepare(
+		'insert into items (household_id, name, created_at) values (?, ?, 0)'
+	);
+	for (const name of [mild, mini]) addItemRow.run(person.householdId, name);
+	await open(page, '/groceries');
+	await addForm(page).getByRole('combobox', { name: 'Item' }).fill('mi');
+	const newItem = 'Add “mi” as a new item';
+	await expect(page.getByRole('listbox').getByRole('option')).toHaveText([mild, mini, newItem]);
+	const edges = (name: string) => suggestionEdges(page.getByRole('option', { name, exact: true }));
+	const first = await edges(mild);
+	const second = await edges(mini);
+	const last = await edges(newItem);
+
+	// Both names wrap onto a second line.
+	for (const wrapped of [first, second]) {
+		expect(wrapped.textBottom - wrapped.textTop).toBeGreaterThan(wrapped.lineHeight);
+	}
+
+	// A line runs between each suggestion and the next, with at least 0.5rem on either side.
+	expect(first.line).toBe('0px none');
+	for (const [above, below] of [
+		[first, second],
+		[second, last]
+	] as const) {
+		expect(below.line).toBe('1px solid');
+		expect(below.top - above.textBottom).toBeGreaterThanOrEqual(8);
+		expect(below.textTop - (below.top + 1)).toBeGreaterThanOrEqual(8);
+	}
+});
+
 test('shows a prompt error inside the prompt', async ({ page, person: _ }) => {
 	await open(page, '/groceries');
 	await addAndWait(page, { name: 'Coffee', quantity: '1', unit: 'bag' });
