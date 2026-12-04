@@ -301,14 +301,19 @@
 		max-height: clamp(3.5rem, var(--room, 13rem), 13rem);
 	}
 
+	/* Room around each suggestion and a line between them, so it's clear where a long name that
+	   wraps ends. Square, since a rounded corner bends the line's ends (design 6.4; MEA-139). */
 	li {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
 		min-height: var(--tap);
-		padding: 0 0.75rem;
-		border-radius: 8px;
+		padding: 0.5rem 0.75rem;
 		cursor: pointer;
+	}
+
+	li + li {
+		border-top: 1px solid var(--border);
 	}
 
 	li.new {
