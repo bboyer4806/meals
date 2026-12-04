@@ -24,10 +24,12 @@
 		your household enters: stores, items and their images, the grocery list and its history,
 		party lists, recipes and their photos, recipe ratings and who gave them, the dinner menu, dish
 		and restaurant requests and who asked for them, and pantry checks, and the email addresses of
-		people you invite until they join. One cookie keeps you signed in, another remembers which
-		groups of the grocery list you've collapsed on that device, and two short-lived cookies are
-		used while you sign in. If your address hasn't been invited yet, one more cookie holds it, so
-		the page can show it, until you close your browser.
+		people you invite until they join. It also keeps the newest release you've seen on What's new
+		and when you finished or skipped the first-time tour. One cookie keeps you signed in, another
+		remembers which groups of the grocery list you've collapsed on that device, and two
+		short-lived cookies are used while you sign in, or three when signing in from a page an AI
+		assistant sent the admin to, so Meals can go back to that page. If your address hasn't been
+		invited yet, one more cookie holds it, so the page can show it, until you close your browser.
 	</p>
 
 	<h2>Who can see it</h2>
@@ -43,8 +45,14 @@
 		which happen only if the admin approves them. It never sees anything that signs you in.
 	</p>
 	<p>
+		Meals sends its emails through Resend, an email service, which gets each email's address and
+		what it says. An invite goes to the address invited, with the name of the household it's from.
+		A new request for a dish or a restaurant emails each other member of the household with who
+		asked, what they asked for and any note.
+	</p>
+	<p>
 		Meals has no ads and no tracking, and your information is never sold. It's shared only with the
-		admin's AI assistants as described above, and in feedback you choose to send.
+		admin's AI assistants and Resend as described above, and in feedback you choose to send.
 	</p>
 
 	<h2>Feedback</h2>
@@ -66,10 +74,11 @@
 	<p>
 		Any member of your household can remove you, which deletes your account. Some of what you did
 		stays: your recipe ratings, shown as Former member instead of your name, and requests you made
-		that were completed, which still name you. Feedback you sent stays in the site owner's Jira,
-		with your name and email address. Backups made before you were removed still have your
-		information: each nightly copy until 14 newer ones are made, and each copy made before an
-		update until the site owner removes it.
+		that were completed, which still name you. A change an AI assistant proposed to one of your
+		requests also still names you, until the admin disconnects that assistant. Feedback you sent
+		stays in the site owner's Jira, with your name and email address. Backups made before you were
+		removed still have your information: each nightly copy until 14 newer ones are made, and each
+		copy made before an update until the site owner removes it.
 	</p>
 	<p>To delete a whole household, ask the person who invited your household.</p>
 
