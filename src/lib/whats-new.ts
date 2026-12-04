@@ -14,6 +14,23 @@ export type Release = {
 /** Newest first. */
 export const RELEASES: [Release, ...Release[]] = [
 	{
+		version: '1.21',
+		released: '2026-12-04',
+		lines: [
+			'The Menu now crosses off the whole of each day that has passed, with its dinners, dishes and notes, not just its date. You can still open and change them.',
+			'On the Menu, requesting a dish while you plan another week, or restoring an archived dish and requesting it, now keeps that week on screen instead of going back to this week. When suggestions show under a dish or item field, Escape now closes just the suggestions.',
+			"On a day's page, a dinner type you tap, such as Eating out, now fills in at once, and the other types are dimmed and can't be tapped until it's saved, so on a slow connection you can see which one is on its way.",
+			"If someone else changes a day's dinners while you're adding a dinner or a requested dish to that day, Meals now says the day's dinners changed and asks again from the day as it is now, so your next try goes through instead of being refused again.",
+			'Suggestions under item and dish fields now have more room and a line between them, so a long name that wraps reads as one suggestion.',
+			"On a party list, unchecking something now also puts back the store it had and the item's usual store, as the grocery list does, so a store picked by mistake when checking it off doesn't stick.",
+			'On a party list, tapping something someone else just removed now leaves it in place, dimmed, and says it has been removed, instead of making it vanish without a word. It goes the next time the list refreshes.',
+			'On a recipe, a Source that starts with a web address now links just the address, so words typed after it, such as a note, no longer break the link.',
+			'On small phones, the Recipes title now shows in full with Import and New recipe under it, and the recipe editor puts a prep note on its own line under the amount and unit, so you can read what you type.',
+			'In the recipe editor, screen readers now say which ingredient or section was removed when you tap Remove, so you know it worked.',
+			'On Household and Admin, long email addresses now wrap so you can read them in full, and the pages no longer scroll sideways on a phone.'
+		]
+	},
+	{
 		version: '1.20',
 		released: '2026-11-28',
 		lines: [
