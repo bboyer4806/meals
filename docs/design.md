@@ -1611,8 +1611,10 @@ the household's average. Rating doesn't change Tried it, and works the same on a
 Under the stars and the list, **Request** asks for the dish on the Menu's Requests (6.12), on any recipe that isn't
 archived, "No recipe" ones included. It saves as soon as it's tapped, and the page stays at the
 servings shown. A recipe with any active request says "Requested" in its place. Ingredients grouped by section and scaled (section
-6.6), numbered steps with warnings when scaled (6.7), notes, source (a link when it's a
-URL), and nutrition per serving. Actions: Cook, Print, Edit, Archive ("Check pantry" is
+6.6), numbered steps with warnings when scaled (6.7), notes, source, and nutrition per serving.
+A source that starts with a web address, http:// or https://, links only the address, which ends
+at the first space, and shows any words after it as text, such as "(we halve the sugar)"
+(MEA-158). Any other source, such as a book, is text. Actions: Cook, Print, Edit, Archive ("Check pantry" is
 hidden for now; 6.8). Print uses a print layout of this page at the current servings,
 without buttons, Tried it, ratings, "Requested" or navigation (including "‹ Recipes").
 

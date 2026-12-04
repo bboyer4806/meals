@@ -284,9 +284,9 @@ or the Menu, says Requested in its place, and an archived one has no Request (6.
 	<p class="source">
 		Source:
 		{#if link}
-			<a class="link-tap" href={link} target="_blank" rel="noopener noreferrer">
-				{dish.source}
-			</a>
+			<a class="link-tap" href={link.href} target="_blank" rel="noopener noreferrer">
+				{link.href}
+			</a>{link.rest}
 		{:else}
 			{dish.source}
 		{/if}
