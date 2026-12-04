@@ -109,9 +109,26 @@
 		}, fieldId(row.key, button));
 	}
 
+	// What the last Remove took out, for screen readers, and how many rows have gone (MEA-155).
+	let removed = $state('');
+	let removals = $state(0);
+
+	/** Says which row went, like "Removed ingredient 2, Ground beef". */
+	function removedMessage(row: EditorRow, label: string) {
+		const name = (row.kind === 'section' ? row.heading : row.item).trim();
+		const message = `Removed ${label.toLowerCase()}`;
+		return name === '' ? message : `${message}, ${name}`;
+	}
+
 	function remove(index: number) {
+		const row = rows[index];
+		const label = labels[index];
+		if (!row || !label) throw new Error(`There's no row ${index} to remove`);
 		const neighbor = rows[index + 1] ?? rows[index - 1];
-		// A button rather than a field, so a phone doesn't open its keyboard.
+		removed = removedMessage(row, label);
+		removals += 1;
+		// A button rather than a field, so a phone doesn't open its keyboard. The next row's Remove
+		// takes this one's number, so the status says what went (MEA-155).
 		change(() => rows.splice(index, 1), neighbor ? fieldId(neighbor.key, 'remove') : `${uid}-add`);
 	}
 </script>
@@ -222,6 +239,12 @@
 		</li>
 	{/each}
 </ol>
+
+<!-- Always there, so a screen reader announces each removal. Each is new text, so removing a row
+	with the same words as the last, such as another blank one, is announced too (MEA-155). -->
+<p class="visually-hidden" role="status">
+	{#key removals}{removed}{/key}
+</p>
 
 <p class="muted help">Amounts like 2, 1 1/2 or ½. Pick a unit or type your own, like cloves.</p>
 
