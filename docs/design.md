@@ -1801,7 +1801,8 @@ shows it, then "Completed" and the date, such as "Completed Sat, Nov 7" (with th
 isn't this year), and no buttons.
 
 **Dinner.** "‹ Week of" goes to the dinner's week. Type (four buttons), note, servings,
-and dishes. You add a dish by searching existing dishes or typing a new name (MEA-56). Picking
+and dishes. The four types are two by two on a phone, a 320 px one too, and in one row on a wider
+screen (MEA-152). You add a dish by searching existing dishes or typing a new name (MEA-56). Picking
 an existing dish from the suggestions, with a tap, a click or the keyboard, adds it right away
 with the role shown under the field, so a different role is picked first. A new name is added
 with Add; picking "Add ... as a new dish" only fills it in. The suggestions show in the page
@@ -1818,7 +1819,10 @@ afterwards, they pass beneath it, so a tap there does what it says (MEA-143). On
 added, the field is empty and ready for the next. Each dish links to its
 recipe at this dinner's servings. A dish whose recipe has a photo shows its thumbnail, a 40 px
 square, left of its name as part of that link, so tapping it opens the recipe too; a dish without
-one shows its name alone, with no space kept for a photo (MEA-269). The page shows the photo each
+one shows its name alone, with no space kept for a photo (MEA-269). Each dish's role and Remove
+sit together at the end of its row: beside its name, or under it when the name's photo and longest
+word don't fit beside them, such as on a 320 px phone, so its words stay whole (MEA-152). The page
+shows the photo each
 recipe has when its data loads, so one added, replaced or removed shows once the day reloads
 (6.11). Eating out has a Restaurant field, with "Where to go" as its
 hint, in place of servings and dishes (MEA-58; 6.9). Actions: Copy a dinner, Add to party list on
