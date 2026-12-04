@@ -15,6 +15,7 @@ import {
 	dayLabel,
 	dropActions,
 	expect,
+	lineCount,
 	makeJpeg,
 	open,
 	photoFile,
@@ -2800,15 +2801,6 @@ test('fits long names and words on a phone screen without scrolling sideways', a
 		expect(await sideways(), path).toBe(0);
 	}
 });
-
-/** How many lines a heading's text is on. */
-function lineCount(heading: Locator) {
-	return heading.evaluate((element) => {
-		const text = document.createRange();
-		text.selectNodeContents(element);
-		return new Set([...text.getClientRects()].map((line) => Math.round(line.top))).size;
-	});
-}
 
 test('puts Import and New recipe under the title on a phone too narrow for them beside it', async ({
 	page,
