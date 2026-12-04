@@ -112,9 +112,11 @@
 </svelte:head>
 
 <div class="title row">
-	<h1 class="grow">{data.archived ? 'Archived recipes' : 'Recipes'}</h1>
-	<a class="button" href="/recipes/import">Import</a>
-	<a class="button primary" href="/recipes/new">New recipe</a>
+	<h1>{data.archived ? 'Archived recipes' : 'Recipes'}</h1>
+	<div class="row">
+		<a class="button" href="/recipes/import">Import</a>
+		<a class="button primary" href="/recipes/new">New recipe</a>
+	</div>
 </div>
 
 {#if imported}<p class="imported" role="status">{imported}</p>{/if}
@@ -237,11 +239,16 @@
 {/if}
 
 <style>
+	/* The title takes the rest of the row but keeps its words whole: where there isn't room for it
+	   beside Import and New recipe, as on a 320 px phone, they go under it together (design 7,
+	   Recipes; MEA-159). Not .grow, which would let it shrink to a letter wide. */
 	.title {
 		margin-bottom: 0.5rem;
+		flex-wrap: wrap;
 	}
 
 	.title h1 {
+		flex: 1;
 		margin: 0;
 	}
 
