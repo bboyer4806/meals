@@ -6093,6 +6093,71 @@ test.describe('dragging days in the week', () => {
 		await expectWeekShown(page, addDays(sun, 7));
 		await expect(page.getByRole('alert')).toHaveCount(0);
 	});
+
+	// On a slow connection, a day dragged again before its move was in was refused, as if someone
+	// else had moved it (MEA-148).
+	test('dims both days until their move is in, and no day drags until then (MEA-148)', async ({
+		page,
+		db,
+		person
+	}) => {
+		const [sun, mon, tue, wed, thu] = nextWeek();
+		const tacosId = addDinner(db, person.householdId, mon, { note: 'Taco night' });
+		const pizzaId = addDinner(db, person.householdId, wed, { type: 'eat_out', note: 'Pizza' });
+		addDinner(db, person.householdId, thu, { note: 'Curry' });
+		let sent = 0;
+		page.on('request', (request) => {
+			if (new URL(request.url()).search === '?/move') sent += 1;
+		});
+		await open(page, `/menu?week=${sun}`);
+		const moveAnswered = await holdAnswers(page, (url) => url.search === '?/move');
+		const week = page.locator('ol.days');
+		const opacity = (date: string, value: string) =>
+			expect(day(page, date)).toHaveCSS('opacity', value);
+
+		await drag(page, mon, wed);
+		await expect(week).toHaveAttribute('aria-busy', 'true');
+		for (const date of [mon, wed]) await opacity(date, '0.6');
+		for (const date of [sun, tue, thu]) await opacity(date, '1');
+		await expect(day(page, mon).locator('.note')).toHaveText('Taco night');
+
+		// Dragged again meanwhile, the same day or another outlines nothing and sends nothing.
+		for (const [from, to] of [
+			[mon, wed],
+			[thu, tue]
+		] as const) {
+			const start = await center(page, from);
+			await page.mouse.move(start.x, start.y);
+			await page.mouse.down();
+			const end = await center(page, to);
+			await page.mouse.move(end.x, end.y, { steps: 8 });
+			await expect(page.locator('a.day.target')).toHaveCount(0);
+			await page.mouse.up();
+		}
+		await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sun}$`));
+
+		moveAnswered();
+		await expect(week).toHaveAttribute('aria-busy', 'false');
+		await expect(day(page, mon).locator('.note')).toHaveText('Pizza');
+		await expect(day(page, wed).locator('.note')).toHaveText('Taco night');
+		for (const date of [mon, wed]) await opacity(date, '1');
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		expect(sent).toBe(1);
+		expect(ids(db, person.householdId, mon)).toEqual([pizzaId]);
+		expect(ids(db, person.householdId, wed)).toEqual([tacosId]);
+
+		// Days drag again once it's in, and a refused move ends the same way, as when someone else
+		// moved the day's dinner meanwhile.
+		db.prepare('update dinners set date = ? where id = ?').run(tue, tacosId);
+		await drag(page, wed, thu);
+		await expect(page.getByRole('alert')).toHaveText(
+			"Someone cleared or moved that day's dinners, so nothing moved."
+		);
+		await expect(week).toHaveAttribute('aria-busy', 'false');
+		for (const date of [wed, thu]) await opacity(date, '1');
+		await expect(day(page, tue).locator('.note')).toHaveText('Taco night');
+		expect(sent).toBe(2);
+	});
 });
 
 test('never drags on touch: pressing and moving on a day moves nothing', async ({
