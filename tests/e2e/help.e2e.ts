@@ -96,6 +96,15 @@ test("closes with ✕, Escape or the backdrop and keeps a dinner's unsaved note"
 	await expect(page).toHaveURL(new RegExp(`/menu/${date}$`));
 });
 
+// An open sheet adds no landmarks of its own, so a screen reader doesn't list its title row as a
+// banner, here inside the page's banner (MEA-174).
+test("doesn't make the sheet's title row a banner", async ({ page, person: _signedIn }) => {
+	await open(page, '/groceries');
+	await helpButton(page).click();
+	await expect(sheet(page, 'Grocery list')).toBeVisible();
+	await expect(sheet(page, 'Grocery list').getByRole('banner')).toHaveCount(0);
+});
+
 test("isn't on Household setup", async ({ page, db, context, baseURL }) => {
 	const { userId } = addNewcomer(db, { startInvite: true });
 	await signInAs(db, context, baseURL, userId);

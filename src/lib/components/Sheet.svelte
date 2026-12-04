@@ -74,12 +74,13 @@
 	}}
 >
 	<div class="content">
-		<header>
+		<!-- Not a header, which screen readers list as a banner landmark (MEA-174). -->
+		<div class="head">
 			<h2 id={titleId}>{title}</h2>
 			<button type="button" class="quiet" aria-label="Close" onclick={() => (open = false)}>
 				✕
 			</button>
-		</header>
+		</div>
 		{@render children()}
 	</div>
 </dialog>
@@ -133,11 +134,11 @@
 		overflow-wrap: anywhere;
 	}
 
-	header button {
+	.head button {
 		min-width: var(--tap);
 	}
 
-	header {
+	.head {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
