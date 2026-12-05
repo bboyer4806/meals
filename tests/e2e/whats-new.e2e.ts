@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, open, signInAs, test } from './fixtures.ts';
 
-// What's new (design 7). 1.21 was released on 2026-12-04, six days after 1.20.
+// What's new (design 7). 1.22 was released on 2026-12-04, the same day as 1.21.
 
 function setCreatedAt(db: import('better-sqlite3').Database, userId: number, ms: number) {
 	db.prepare('update users set created_at = ? where id = ?').run(ms, userId);
@@ -29,8 +29,8 @@ test('lists the releases from More, newest first', async ({ page, person: _ }) =
 	await link(page).click();
 
 	await expect(page.getByRole('heading', { name: "What's new", level: 1 })).toBeVisible();
-	await expect(page.getByRole('heading', { level: 2 })).toHaveText(['1.21', '1.20', '1.19', '1.18', '1.17', '1.16', '1.15', '1.14', '1.13', '1.12', '1.11', '1.10', '1.9', '1.8', '1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1']);
-	const [v121, v120, v119, v118, v117, v116, v115, v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11] = [
+	await expect(page.getByRole('heading', { level: 2 })).toHaveText(['1.22', '1.21', '1.20', '1.19', '1.18', '1.17', '1.16', '1.15', '1.14', '1.13', '1.12', '1.11', '1.10', '1.9', '1.8', '1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1']);
+	const [v122, v121, v120, v119, v118, v117, v116, v115, v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11] = [
 		page.locator('section').nth(0),
 		page.locator('section').nth(1),
 		page.locator('section').nth(2),
@@ -51,8 +51,30 @@ test('lists the releases from More, newest first', async ({ page, person: _ }) =
 		page.locator('section').nth(17),
 		page.locator('section').nth(18),
 		page.locator('section').nth(19),
-		page.locator('section').nth(20)
+		page.locator('section').nth(20),
+		page.locator('section').nth(21)
 	];
+	await expect(v122.getByText('Released December 4, 2026')).toBeVisible();
+	await expect(v122.getByRole('listitem')).toHaveText([
+		"On the grocery list, drag a line onto another store to move it there. On a phone, hold the line for a moment first. Moving a line doesn't change the item's usual store.",
+		"On the Menu, swiping twice now moves two weeks, even on a slow connection, instead of the second swipe doing nothing until the first week shows. The days now dim while a week loads, so you can see it's on its way.",
+		"On the Menu on a computer, both days now dim as soon as you drop one onto the other, and no day can be dragged until Meals answers, so a second drag on a slow connection is no longer refused as if someone else had moved that day's dinners.",
+		"When a swap on the Menu is refused because someone cleared or moved that day's dinners, the message now goes once you open another week, instead of staying on every week until your next drag.",
+		"On small phones, a day's page now shows the four dinner types two by two, and keeps each dish's role and Remove together at the end of its row, beside the dish's name or under it, so the name's words stay whole.",
+		"When a file has the same column three or more times, Import recipes now lists it once as a problem to fix, saying it's there more than once, instead of showing an error page.",
+		'After an import that only replaced or skipped recipes, Recipes now says just that, such as Replaced 3 recipes, instead of Imported 0 recipes and replaced 3.',
+		'Help on a recipe now explains Tried it, the stars and the ratings under them, including how to clear your rating, and Help on Recipes now explains sorting by name or rating.',
+		"On a computer, selecting text in a sheet, such as a grocery line's note, and letting go of the mouse outside the sheet no longer closes it, so what you typed stays. Clicking outside the sheet still closes it.",
+		"Grocery lines, recipes, what you type and other text now grow with your browser's font size setting, as headings already did.",
+		'With a keyboard or a screen reader, checking off a grocery line now takes you on to the next line instead of back to the top of the page. Undoing a check-off, Mark ordered, Tried it and the stars on a recipe, and adding a store on Household now keep your place.',
+		'When you move through a page with Tab or Shift+Tab, what you land on now stays clear of the header, the tabs and the Send feedback button, with its outline showing, instead of hiding under them.',
+		"Screen readers now say what each search found on Recipes, Items and Grocery History, such as 12 recipes or that nothing matched, and what's left as you type in Copy a dinner.",
+		"Screen readers now read a recipe's rating in words, such as Rated 4.5 by 2 people, on the recipe and on Recipes, instead of reading out the star symbol and numbers.",
+		'Screen readers now say Saved each time you save on Household, and Invited each time you invite someone on Household or Admin. After an import, Recipes now shows what it did a moment after the list, so screen readers say that too.',
+		'Screen readers now say when your feedback was sent, and when you reach the 2,000-character limit while typing it.',
+		"The Privacy page now lists more of what Meals stores, such as your Google account ID, recipe ratings and party lists, and names Resend, which sends Meals' emails. It also says which backups are kept and for how long, and what stays after someone is removed from a household, such as their ratings, shown as Former member.",
+		"On Admin, each household's start date now reads like Since Wed, Oct 14, in your own household's time zone, and no longer changes as the page finishes loading."
+	]);
 	await expect(v121.getByText('Released December 4, 2026')).toBeVisible();
 	await expect(v121.getByRole('listitem')).toHaveText([
 		'The Menu now crosses off the whole of each day that has passed, with its dinners, dishes and notes, not just its date. You can still open and change them.',
@@ -290,14 +312,14 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	browser,
 	baseURL
 }) => {
-	// Two members of the household who joined before 1.21 and have seen 1.20, released six days before.
+	// Two members of the household who joined before 1.22 and have seen 1.21, released the same day.
 	const joined = Date.UTC(2026, 9, 1, 17);
 	setCreatedAt(db, person.userId, joined);
-	db.prepare("update users set whats_new_seen = '1.20' where id = ?").run(person.userId);
+	db.prepare("update users set whats_new_seen = '1.21' where id = ?").run(person.userId);
 	const memberId = Number(
 		db
 			.prepare(
-				"insert into users (household_id, google_sub, email, name, created_at, tour_seen, whats_new_seen) values (?, ?, ?, 'Robin', ?, 0, '1.20')"
+				"insert into users (household_id, google_sub, email, name, created_at, tour_seen, whats_new_seen) values (?, ?, ?, 'Robin', ?, 0, '1.21')"
 			)
 			.run(
 				person.householdId,
@@ -313,7 +335,7 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	await link(page).click();
 	await expect(page.getByRole('heading', { name: "What's new", level: 1 })).toBeVisible();
 	await expect(more(page).locator('.dot')).toHaveCount(0);
-	expect(seen(db, person.userId)).toBe('1.21');
+	expect(seen(db, person.userId)).toBe('1.22');
 
 	// Opening it cleared only their own dot.
 	const other = await browser.newContext();
@@ -321,7 +343,7 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	const phone = await other.newPage();
 	await phone.goto('/groceries');
 	await expect(more(phone).locator('.dot')).toBeVisible();
-	expect(seen(db, memberId)).toBe('1.20');
+	expect(seen(db, memberId)).toBe('1.21');
 	await other.close();
 });
 
