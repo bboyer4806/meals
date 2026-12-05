@@ -25,7 +25,10 @@ test('steps through each control to Done, then never shows again', async ({
 	await expect(next(page)).toHaveCount(0);
 	await tour(page).getByRole('button', { name: 'Done' }).click();
 	await expect(tour(page)).toHaveCount(0);
-	expect(db.prepare('select tour_seen from users where id = ?').pluck().get(person.userId)).not.toBeNull();
+	// The tour closes before its save is sent, so wait for the save.
+	await expect
+		.poll(() => db.prepare('select tour_seen from users where id = ?').pluck().get(person.userId))
+		.not.toBeNull();
 
 	await open(page, '/groceries');
 	await expect(page.getByRole('heading', { name: 'Groceries', level: 1 })).toBeVisible();
