@@ -58,7 +58,7 @@ test('lists the releases from More, newest first', async ({ page, person: _ }) =
 	await expect(v122.getByRole('listitem')).toHaveText([
 		"On the grocery list, drag a line onto another store to move it there. On a phone, hold the line for a moment first. Moving a line doesn't change the item's usual store.",
 		"On the Menu, swiping twice now moves two weeks, even on a slow connection, instead of the second swipe doing nothing until the first week shows. The days now dim while a week loads, so you can see it's on its way.",
-		"On the Menu on a computer, both days now dim as soon as you drop one onto the other, and no day can be dragged until Meals answers. On a slow connection, dragging again no longer says someone cleared or moved that day's dinners.",
+		"On the Menu on a computer, both days now dim as soon as you drop one onto the other, and no day can be dragged until Meals answers, so a second drag on a slow connection is no longer refused as if someone else had moved that day's dinners.",
 		"When a swap on the Menu is refused because someone cleared or moved that day's dinners, the message now goes once you open another week, instead of staying on every week until your next drag.",
 		"On small phones, a day's page now shows the four dinner types two by two, and keeps each dish's role and Remove together at the end of its row, beside the dish's name or under it, so the name's words stay whole.",
 		"When a file has the same column three or more times, Import recipes now lists it once as a problem to fix, saying it's there more than once, instead of showing an error page.",
@@ -69,7 +69,7 @@ test('lists the releases from More, newest first', async ({ page, person: _ }) =
 		'With a keyboard or a screen reader, checking off a grocery line now takes you on to the next line instead of back to the top of the page. Undoing a check-off, Mark ordered, Tried it and the stars on a recipe, and adding a store on Household now keep your place.',
 		'When you move through a page with Tab or Shift+Tab, what you land on now stays clear of the header, the tabs and the Send feedback button, with its outline showing, instead of hiding under them.',
 		"Screen readers now say what each search found on Recipes, Items and Grocery History, such as 12 recipes or that nothing matched, and what's left as you type in Copy a dinner.",
-		"Screen readers now read a recipe's rating in words, such as Rated 4.5 by 2 people, on the recipe and on Recipes, instead of reading out the star and numbers.",
+		"Screen readers now read a recipe's rating in words, such as Rated 4.5 by 2 people, on the recipe and on Recipes, instead of reading out the star symbol and numbers.",
 		'Screen readers now say Saved each time you save on Household, and Invited each time you invite someone on Household or Admin. After an import, Recipes now shows what it did a moment after the list, so screen readers say that too.',
 		'Screen readers now say when your feedback was sent, and when you reach the 2,000-character limit while typing it.',
 		"The Privacy page now lists more of what Meals stores, such as your Google account ID, recipe ratings and party lists, and names Resend, which sends Meals' emails. It also says which backups are kept and for how long, and what stays after someone is removed from a household, such as their ratings, shown as Former member.",
