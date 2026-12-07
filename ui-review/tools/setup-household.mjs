@@ -1,0 +1,16 @@
+import { readFileSync } from 'node:fs';
+import { chromium, devices } from './pw.mjs';
+const users = JSON.parse(readFileSync('/tmp/uitools/users.json', 'utf8'));
+const browser = await chromium.launch();
+const context = await browser.newContext({ ...devices['Pixel 7'] });
+await context.clock.setFixedTime(new Date('2026-12-11T23:30:00Z'));
+await context.addCookies([{ name: 'session', value: users.jordan.token, url: 'http://localhost:4173' }]);
+const page = await context.newPage();
+await page.goto('http://localhost:4173/setup');
+await page.locator('html[data-started]').waitFor({ state: 'attached' });
+await page.fill('#name', 'The Martinez-Hendersons');
+await page.fill('#defaultServings', '4');
+await page.selectOption('#timeZone', 'America/Chicago');
+await Promise.all([page.waitForURL('**/groceries'), page.click('button:has-text("Create household")')]);
+console.log('now at', page.url());
+await browser.close();

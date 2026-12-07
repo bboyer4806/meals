@@ -19,6 +19,10 @@
     {
       "file": "/home/user/meals/ui-review/MEA-284/after-2.png",
       "caption": "Whole week in the same page height"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-284/after-3.png",
+      "caption": "Alternative: the same one-line rows, still crossed off (MEA-278)"
     }
   ]
 }

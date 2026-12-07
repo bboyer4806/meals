@@ -4,13 +4,17 @@
   "before": [
     {
       "file": "/home/user/meals/ui-review/MEA-287/before-1.png",
-      "caption": "Only ‹ Week of Dec 6 leads off the page"
+      "caption": "Only ‹ Week of Dec 6 leads to other days"
     }
   ],
   "after": [
     {
       "file": "/home/user/meals/ui-review/MEA-287/after-1.png",
       "caption": "‹ Thu and Sat › beside the date open those days"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-287/after-2.png",
+      "caption": "Alternative: the day links share the Week of line, so the date row keeps room (for MEA-303's Move)"
     }
   ]
 }
