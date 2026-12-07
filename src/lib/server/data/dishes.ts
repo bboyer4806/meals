@@ -769,7 +769,7 @@ export function listDishes(
 				filter.archived ? isNotNull(dishes.archivedAt) : isNull(dishes.archivedAt),
 				filter.search === ''
 					? undefined
-					: sql`instr(fold(${dishes.name}), fold(${filter.search})) > 0`,
+					: sql`instr(search_key(${dishes.name}), search_key(${filter.search})) > 0`,
 				...filter.tags.map(
 					(tag) => sql`exists (select 1 from ${dishTags} where ${dishTags.dishId} = ${dishes.id}
 						and fold(${dishTags.tag}) = fold(${tag}))`

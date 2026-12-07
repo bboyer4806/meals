@@ -4,9 +4,11 @@
 </script>
 
 <script lang="ts">
+	import { failureMessage } from '#lib/submit.ts';
+	import { fieldsOf, reconcileFields, type DinnerDraft } from '../dinner-draft.ts';
 	import { untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { refreshAll } from '$app/navigation';
+	import { reloadDinner } from '../dinner-changes.ts';
 	import {
 		DINNER_LABEL_MAX,
 		DINNER_NOTE_MAX,
@@ -28,7 +30,7 @@
 		labeled,
 		typedDish,
 		send,
-		servings = $bindable(null)
+		draft
 	}: {
 		/** A saved dinner, or with no id the Cooking at home a date with no dinner shows (6.9). */
 		dinner: Pick<Dinner, 'label' | 'type' | 'restaurantName' | 'note' | 'servings'> & {
@@ -43,11 +45,7 @@
 		typedDish: string;
 		/** Sends one of the page's own changes. */
 		send: (submit: SubmitFunction) => SubmitFunction;
-		/**
-		 * The servings on screen, saved or not, which the dish links use. A number field bound
-		 * with bind:value holds a number, or null while it's empty.
-		 */
-		servings?: number | null;
+		draft: DinnerDraft;
 	} = $props();
 
 	const uid = $props.id();
@@ -64,44 +62,26 @@
 
 	// Copied from the saved dinner, and kept in step with it while unchanged here, so a reload
 	// shows someone else's change (Q11) without dropping what's being typed.
-	let note = $state(untrack(() => dinner.note ?? ''));
-	let label = $state(untrack(() => dinner.label ?? ''));
-	let restaurant = $state(untrack(() => dinner.restaurantName ?? ''));
-	servings = untrack(() => dinner.servings);
-	let savedNote = untrack(() => dinner.note ?? '');
-	let savedLabel = untrack(() => dinner.label ?? '');
-	let savedRestaurant = untrack(() => dinner.restaurantName ?? '');
-	let savedServings = untrack(() => dinner.servings);
+	let fields = $derived(draft.fields);
+	let savedFields = $derived(draft.saved);
 	$effect(() => {
-		const nextNote = dinner.note ?? '';
-		const nextLabel = dinner.label ?? '';
-		const nextRestaurant = dinner.restaurantName ?? '';
-		const nextServings = dinner.servings;
-		untrack(() => {
-			if (note === savedNote) note = nextNote;
-			if (label === savedLabel) label = nextLabel;
-			if (restaurant === savedRestaurant) restaurant = nextRestaurant;
-			if (servings === savedServings) servings = nextServings;
-			savedNote = nextNote;
-			savedLabel = nextLabel;
-			savedRestaurant = nextRestaurant;
-			savedServings = nextServings;
-		});
+		const next = fieldsOf(dinner);
+		untrack(() => reconcileFields(draft, next));
 	});
 
 	/** The label as typed, as it would be stored, while it shows. */
 	function typedLabel(): string {
-		return labeled ? normalizeName(label) : savedLabel;
+		return labeled ? normalizeName(fields.label) : savedFields.label;
 	}
 
 	/** The restaurant as typed, as it would be stored, while it shows. */
 	function typedRestaurant(): string {
-		return withRestaurant ? normalizeName(restaurant) : savedRestaurant;
+		return withRestaurant ? normalizeName(fields.restaurant) : savedFields.restaurant;
 	}
 
 	/** The servings as typed, while they show. An emptied servings field has nothing to keep. */
 	function typedServings(): number {
-		return withServings && servings !== null ? servings : savedServings;
+		return withServings && fields.servings !== null ? fields.servings : savedFields.servings;
 	}
 
 	// What saving would change, or null when nothing would: the note as it's stored, and the
@@ -109,10 +89,10 @@
 	function unsaved(): string | null {
 		const typed = [typedNote(), typedServings(), typedLabel(), typedRestaurant()];
 		if (
-			typed[0] === savedNote &&
-			typed[1] === savedServings &&
-			typed[2] === savedLabel &&
-			typed[3] === savedRestaurant
+			typed[0] === savedFields.note &&
+			typed[1] === savedFields.servings &&
+			typed[2] === savedFields.label &&
+			typed[3] === savedFields.restaurant
 		) {
 			return null;
 		}
@@ -125,20 +105,17 @@
 
 	/** The fields typed and not saved, as typed. */
 	export function typedFields(): TypedFields {
-		const fields: TypedFields = {};
-		if (typedNote() !== savedNote) fields.note = note;
-		if (typedServings() !== savedServings) fields.servings = typedServings();
-		if (typedLabel() !== savedLabel) fields.label = label;
-		if (typedRestaurant() !== savedRestaurant) fields.restaurant = restaurant;
-		return fields;
+		const changed: TypedFields = {};
+		if (typedNote() !== savedFields.note) changed.note = fields.note;
+		if (typedServings() !== savedFields.servings) changed.servings = typedServings();
+		if (typedLabel() !== savedFields.label) changed.label = fields.label;
+		if (typedRestaurant() !== savedFields.restaurant) changed.restaurant = fields.restaurant;
+		return changed;
 	}
 
 	/** Puts back the fields that were typed and not saved. */
-	export function restoreTyped(fields: TypedFields): void {
-		if (fields.note !== undefined) note = fields.note;
-		if (fields.servings !== undefined) servings = fields.servings;
-		if (fields.label !== undefined) label = fields.label;
-		if (fields.restaurant !== undefined) restaurant = fields.restaurant;
+	export function restoreTyped(changed: TypedFields): void {
+		Object.assign(fields, changed);
 	}
 
 	// What leaving would lose, or null when nothing would: what saving would change, and the
@@ -179,12 +156,12 @@
 
 	/** The note as typed, as it would be stored. */
 	export function typedNote(): string {
-		return note.replace(/\r\n?/g, '\n').trim();
+		return fields.note.replace(/\r\n?/g, '\n').trim();
 	}
 
 	/** Whether what's typed here is what another dinner already has saved. */
 	export function matches(other: Dinner): boolean {
-		const typedServings = withServings && servings !== null ? servings : other.servings;
+		const typedServings = withServings && fields.servings !== null ? fields.servings : other.servings;
 		return (
 			typedNote() === (other.note ?? '') &&
 			typedServings === other.servings &&
@@ -195,14 +172,14 @@
 
 	/** Shows the saved dinner again, dropping what was typed. */
 	export function reset(): void {
-		note = dinner.note ?? '';
-		label = dinner.label ?? '';
-		restaurant = dinner.restaurantName ?? '';
-		servings = dinner.servings;
-		savedNote = note;
-		savedLabel = label;
-		savedRestaurant = restaurant;
-		savedServings = dinner.servings;
+		fields.note = dinner.note ?? '';
+		fields.label = dinner.label ?? '';
+		fields.restaurant = dinner.restaurantName ?? '';
+		fields.servings = dinner.servings;
+		savedFields.note = fields.note;
+		savedFields.label = fields.label;
+		savedFields.restaurant = fields.restaurant;
+		savedFields.servings = dinner.servings;
 		dropped = null;
 		problem = '';
 		status = '';
@@ -213,8 +190,8 @@
 	 * saved gets it on its end too, so Save keeps it. An unchanged note already shows it.
 	 */
 	export function addNote(added: string): void {
-		if (note === savedNote) return;
-		note = appendNote(typedNote(), added);
+		if (fields.note === savedFields.note) return;
+		fields.note = appendNote(typedNote(), added);
 	}
 
 	/**
@@ -241,8 +218,8 @@
 	let moreButton = $state<HTMLButtonElement>();
 
 	function step(by: number) {
-		const next = Math.min(MAX_SERVINGS, Math.max(1, Math.round((servings ?? savedServings) + by)));
-		servings = next;
+		const next = Math.min(MAX_SERVINGS, Math.max(1, Math.round((fields.servings ?? savedFields.servings) + by)));
+		fields.servings = next;
 		status = '';
 		// The button that reached its limit is disabled, which would drop focus to the page.
 		if (next <= 1) moreButton?.focus();
@@ -255,7 +232,7 @@
 		leftWhileBusy = false;
 		problem = '';
 		status = '';
-		const sent = { note, servings, label, restaurant };
+		const sent = { ...fields };
 		// SvelteKit moves focus to the top of the page after a form succeeds; Save (or the field
 		// Enter was pressed in) keeps it.
 		const focused = formElement.contains(document.activeElement) ? document.activeElement : null;
@@ -265,10 +242,8 @@
 				// dinner than the one now on the date. What was typed stays here for another try, with
 				// the dinner as it is now.
 				if (result.type === 'failure') {
-					problem =
-						(result.data as { error?: string } | undefined)?.error ??
-						'Something went wrong. Please try again.';
-					await refreshAll();
+					problem = failureMessage(result.data);
+					await reloadDinner();
 					return;
 				}
 				// Saved, so it goes to the week. The page doesn't reload before it leaves, so what was
@@ -279,10 +254,10 @@
 					new URL(result.location, location.href).searchParams.has('saved');
 				if (saved) {
 					if (leftWhileBusy) return;
-					savedNote = sent.note.replace(/\r\n?/g, '\n').trim();
-					if (withServings && sent.servings !== null) savedServings = sent.servings;
-					if (labeled) savedLabel = normalizeName(sent.label);
-					if (withRestaurant) savedRestaurant = normalizeName(sent.restaurant);
+					savedFields.note = sent.note.replace(/\r\n?/g, '\n').trim();
+					if (withServings && sent.servings !== null) savedFields.servings = sent.servings;
+					if (labeled) savedFields.label = normalizeName(sent.label);
+					if (withRestaurant) savedFields.restaurant = normalizeName(sent.restaurant);
 				}
 				await update({ reset: false });
 				// Still here after a save: more was typed meanwhile, and the person chose to stay with it.
@@ -291,10 +266,10 @@
 				// Someone had cleared or moved the dinner, so the save planned the date again, and the
 				// page stays to say so. It shows what was saved (the note trimmed), unless more was
 				// typed meanwhile.
-				if (note === sent.note) note = dinner.note ?? '';
-				if (servings === sent.servings) servings = dinner.servings;
-				if (label === sent.label) label = dinner.label ?? '';
-				if (restaurant === sent.restaurant) restaurant = dinner.restaurantName ?? '';
+				if (fields.note === sent.note) fields.note = dinner.note ?? '';
+				if (fields.servings === sent.servings) fields.servings = dinner.servings;
+				if (fields.label === sent.label) fields.label = dinner.label ?? '';
+				if (fields.restaurant === sent.restaurant) fields.restaurant = dinner.restaurantName ?? '';
 				status =
 					'Someone had cleared or moved this dinner, so it was planned again with what you saved.';
 				if (focused instanceof HTMLElement && focused.isConnected) focused.focus();
@@ -317,7 +292,7 @@
 				autocomplete="off"
 				maxlength={DINNER_LABEL_MAX}
 				placeholder="Such as Kids or Adults"
-				bind:value={label}
+				bind:value={fields.label}
 				oninput={() => (status = '')}
 			/>
 		</div>
@@ -331,7 +306,7 @@
 				autocomplete="off"
 				maxlength={DINNER_RESTAURANT_MAX}
 				placeholder="Where to go"
-				bind:value={restaurant}
+				bind:value={fields.restaurant}
 				oninput={() => (status = '')}
 			/>
 		</div>
@@ -345,7 +320,7 @@
 					class="adjust"
 					aria-label="Fewer servings"
 					bind:this={fewerButton}
-					disabled={servings !== null && servings <= 1}
+					disabled={fields.servings !== null && fields.servings <= 1}
 					onclick={() => step(-1)}>−</button
 				>
 				<input
@@ -357,7 +332,7 @@
 					max={MAX_SERVINGS}
 					step="1"
 					required
-					bind:value={servings}
+					bind:value={fields.servings}
 					oninput={() => (status = '')}
 				/>
 				<button
@@ -365,7 +340,7 @@
 					class="adjust"
 					aria-label="More servings"
 					bind:this={moreButton}
-					disabled={servings !== null && servings >= MAX_SERVINGS}
+					disabled={fields.servings !== null && fields.servings >= MAX_SERVINGS}
 					onclick={() => step(1)}>+</button
 				>
 			</div>
@@ -379,7 +354,7 @@
 			rows="3"
 			maxlength={DINNER_NOTE_MAX}
 			placeholder={NOTE_HINTS[dinner.type]}
-			bind:value={note}
+			bind:value={fields.note}
 			oninput={() => (status = '')}
 		></textarea>
 	</div>

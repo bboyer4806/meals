@@ -24,8 +24,7 @@
 		photoKey,
 		tags,
 		items,
-		cancelHref,
-		failure = null
+		cancelHref
 	}: {
 		/** Where the fields start. */
 		values: RecipeFormValues;
@@ -37,8 +36,6 @@
 		items: { id: number; name: string; timesAdded: number }[];
 		/** Where Cancel returns to: the recipe, or Recipes for a new one. */
 		cancelHref: string;
-		/** A failure from a save that didn't go through this page's script. */
-		failure?: RecipeFailure | null;
 	} = $props();
 
 	const { rows: initialRows, tags: initialTags, ...initial } = untrack(() => values);
@@ -157,10 +154,6 @@
 		}
 	}
 
-	// A save without the page's script: its rows' problems go on the rows the editor starts with.
-	untrack(() => {
-		if (failure) setProblems(failure, rows);
-	});
 
 	/** Shows a failed save's problems, and focuses the first one on the page. */
 	async function show(failure: RecipeFailure, sent: EditorRow[]) {

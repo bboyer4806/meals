@@ -109,7 +109,7 @@
 						<span class="name">{item.name}</span>
 						{#if item.notes}<span class="muted small">{item.notes}</span>{/if}
 						<span class="muted small">
-							{item.defaultStoreName ?? 'No store yet'}
+							{item.defaultStoreName ?? 'No store yet'}{item.defaultStoreArchivedAt !== null ? ' (archived)' : ''}
 							{#if item.lastBoughtDate}
 								· last bought {formatDateLabel(item.lastBoughtDate, {
 									today: data.today

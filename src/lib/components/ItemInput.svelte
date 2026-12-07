@@ -3,7 +3,7 @@
 	generics="T extends { id: number; name: string; timesAdded: number; photoKey?: string | null }"
 >
 	import { onMount, tick, type Snippet } from 'svelte';
-	import { foldCase, normalizeName } from '../text.ts';
+	import { foldCase, normalizeName, searchKey } from '../text.ts';
 	import ItemThumb from './ItemThumb.svelte';
 
 	// A text field that suggests existing items as you type: names that start with the text
@@ -13,11 +13,12 @@
 	// editor suggests dishes, so its new option says "new dish", and it adds a dish picked from
 	// them right away, with its role and Add under the field (MEA-56). Its suggestions are kept
 	// above the tab bar (MEA-238) and a phone's keyboard (MEA-265). The dish request sheet
-	// suggests dishes too, with the name's limit warning under the field, so they show in the
+	// offers a new dish, which requesting adds to Recipes, with the name's limit warning under the field, so they show in the
 	// sheet rather than over its Note and Request (6.12, MEA-151). The grocery list's suggestions
 	// show each item's image, if it has one (design 7, Item images).
 	let {
 		items,
+		exclude = [],
 		value = $bindable(''),
 		id,
 		name,
@@ -30,6 +31,7 @@
 		children
 	}: {
 		items: T[];
+		exclude?: number[];
 		value?: string;
 		id: string;
 		name: string;
@@ -42,7 +44,7 @@
 		 * The field is then marked invalid and described by it.
 		 */
 		problemId?: string;
-		/** Called once the field shows an existing item someone chose from the suggestions. */
+		/** Called once the field shows the name chosen from the suggestions. */
 		onchoose?: () => void;
 		/**
 		 * With `children`, whether the page scrolls as the suggestions open, just enough to show
@@ -69,9 +71,10 @@
 
 	const options = $derived.by((): Option[] => {
 		if (typed === '') return [];
-		const query = foldCase(typed);
+		const query = searchKey(typed);
 		const matches = items
-			.map((item) => ({ item, position: foldCase(item.name).indexOf(query) }))
+			.filter((item) => !exclude.includes(item.id))
+			.map((item) => ({ item, position: searchKey(item.name).indexOf(query) }))
 			.filter((match) => match.position >= 0)
 			.sort(
 				(a, b) =>
@@ -81,7 +84,8 @@
 			)
 			.slice(0, 8)
 			.map((match): Option => ({ kind: 'item', item: match.item }));
-		const exists = items.some((item) => foldCase(item.name) === query);
+		const exact = foldCase(typed);
+		const exists = items.some((item) => foldCase(item.name) === exact);
 		return exists || noun === null ? matches : [...matches, { kind: 'new' }];
 	});
 
@@ -153,8 +157,7 @@
 	async function choose(option: Option) {
 		open = false;
 		active = -1;
-		if (option.kind === 'new') return;
-		value = option.item.name;
+		if (option.kind === 'item') value = option.item.name;
 		if (!onchoose) return;
 		// Once the field shows the name, so a form sent from here sends it.
 		await tick();
@@ -169,6 +172,10 @@
 	}
 
 	function onkeydown(event: KeyboardEvent) {
+		if (!showList && event.key === 'ArrowDown' && options.length) {
+			open = true;
+			active = -1;
+		}
 		if (!showList) return;
 		if (event.key === 'ArrowDown') {
 			event.preventDefault();
@@ -229,7 +236,7 @@
 		<!-- Out of the Tab order, so Tab from the field goes past the suggestions. In the page they
 		     scroll, and the browser would otherwise stop on them just as they close, leaving focus
 		     nowhere (MEA-151). -->
-		<ul id={listId} role="listbox" tabindex="-1">
+		<ul id={listId} role="listbox" aria-label={noun ? `${noun.charAt(0).toUpperCase()}${noun.slice(1)} suggestions` : 'Suggestions'} tabindex="-1">
 			{#each options as option, i (option.kind === 'item' ? option.item.id : 'new')}
 				<li
 					id="{listId}-{i}"

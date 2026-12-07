@@ -1,15 +1,8 @@
 <script module lang="ts">
+	import type { Editing } from '../dinner-draft.ts';
 	import type { Dinner } from '../server/data/dinners.ts';
 	import type { TypedFields } from './DinnerDetails.svelte';
-
-	/**
-	 * What a dinner's forms are for: a saved dinner, the unsaved Cooking at home a date with no
-	 * dinner shows (no id), or a dinner someone cleared while something typed for it isn't saved
-	 * (6.11, MEA-256).
-	 */
-	export type Editing = Pick<Dinner, 'label' | 'type' | 'restaurantName' | 'note' | 'servings'> & {
-		id: number | null;
-	};
+	export type { Editing } from '../dinner-draft.ts';
 
 	/**
 	 * What's typed in a dinner's forms and not saved: the details, as typed, and a name in the dish
@@ -19,9 +12,10 @@
 </script>
 
 <script lang="ts">
+	import { failureMessage } from '#lib/submit.ts';
 	import { tick } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { refreshAll } from '$app/navigation';
+	import { reloadDinner } from '../dinner-changes.ts';
 	import {
 		DINNER_TYPES,
 		DINNER_TYPE_LABELS,
@@ -45,6 +39,7 @@
 	let {
 		dinner,
 		editing,
+		draft,
 		labeled,
 		suggestions,
 		partyLists,
@@ -57,6 +52,7 @@
 		dinner: Dinner | null;
 		/** What the details form is for. */
 		editing: Editing;
+		draft: import('../dinner-draft.ts').DinnerDraft;
 		/** Whether the date has more than one dinner, so each has a label (6.9). */
 		labeled: boolean;
 		suggestions: { id: number; name: string; timesAdded: number }[];
@@ -79,7 +75,7 @@
 
 	// The servings field's value, saved or not, so a dish opens at what the person sees (design 7).
 	// One that can't be saved opens it at the saved servings.
-	let shownServings = $state<number | null>(null);
+	const shownServings = $derived(draft.fields.servings);
 	const linkServings = $derived(
 		shownServings !== null &&
 			Number.isInteger(shownServings) &&
@@ -208,12 +204,10 @@
 			try {
 				switchOpen = false;
 				if (result.type === 'failure') {
-					typeError =
-						(result.data as { error?: string } | undefined)?.error ??
-						'Something went wrong. Please try again.';
+					typeError = failureMessage(result.data);
 					// Shows any dishes someone added, so the next tap asks, or the dinner someone
 					// put on this date.
-					await refreshAll();
+					await reloadDinner();
 				} else {
 					await update({ reset: false });
 				}
@@ -285,6 +279,8 @@
 
 	{#if withDishes(dinner)}
 		<DinnerDishes
+			bind:name={draft.dishName}
+			{labeled}
 			{dinner}
 			{suggestions}
 			servings={linkServings}
@@ -299,7 +295,7 @@
 		{labeled}
 		typedDish={dishEditor?.typedName() ?? ''}
 		{send}
-		bind:servings={shownServings}
+		{draft}
 		bind:this={details}
 	/>
 
@@ -316,8 +312,9 @@
 			{@render shownDinner()}
 			<ConfirmButton
 				label="Clear"
+				title={labeled ? `Clear ${dinner.label}?` : undefined}
 				message={labeled
-					? 'Clear this dinner? Its dishes stay in your recipes.'
+					? `Clear ${dinner.label}? Its dishes stay in your recipes.`
 					: 'Clear this dinner? The date goes back to not planned. Its dishes stay in your recipes.'}
 				confirmLabel="Clear"
 				danger

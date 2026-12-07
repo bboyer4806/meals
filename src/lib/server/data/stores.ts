@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { and, eq, sql } from 'drizzle-orm';
-import { db } from '../db/index.ts';
+import { db, transaction } from '../db/index.ts';
 import { stores } from '../db/schema.ts';
 
 export type Store = { id: number; name: string; archivedAt: number | null };
@@ -45,11 +45,26 @@ function findByName(householdId: number, name: string): Store | undefined {
 
 export type StoreNameResult = { kind: 'saved' } | { kind: 'taken'; archived: boolean };
 
-export function createStore(householdId: number, name: string): StoreNameResult {
+export function storeNameProblem(name: string, archived: boolean): string {
+	return archived
+		? `${name} is archived. Restore it from the archived stores.`
+		: `You already have a store called ${name}.`;
+}
+
+export function createStore(householdId: number, name: string): { kind: 'saved'; id: number } | { kind: 'taken'; archived: boolean } {
 	const existing = findByName(householdId, name);
 	if (existing) return { kind: 'taken', archived: existing.archivedAt !== null };
-	db().insert(stores).values({ householdId, name }).run();
-	return { kind: 'saved' };
+	const store = db().insert(stores).values({ householdId, name }).returning({ id: stores.id }).get();
+	return { kind: 'saved', id: store.id };
+}
+
+/** Save the new store and its line change together, including status and quantity checks. */
+export function withNewStore<T>(householdId: number, name: string, change: (id: number) => T): T {
+	return transaction(() => {
+		const store = createStore(householdId, name);
+		if (store.kind === 'taken') error(400, storeNameProblem(name, store.archived));
+		return change(store.id);
+	});
 }
 
 export function renameStore(householdId: number, storeId: number, name: string): StoreNameResult {

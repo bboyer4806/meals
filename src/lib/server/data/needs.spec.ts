@@ -22,7 +22,7 @@ import {
 	withLineChanges,
 	type AddInput
 } from './needs.ts';
-import { createStore } from './stores.ts';
+import { createStore, listStores, withNewStore } from './stores.ts';
 
 const TZ = 'America/Chicago';
 // Sat 2026-10-03 12:00 in Chicago.
@@ -94,6 +94,17 @@ describe('adding', () => {
 		});
 	});
 
+	it('rolls back a new store when the line can no longer be checked off', () => {
+		add(householdId, { itemName: 'Milk' });
+		const line = onlyLine(householdId);
+		markReceived(householdId, line.id, aldi, NOON);
+		expect(() => withNewStore(householdId, 'Corner shop', (storeId) =>
+			markReceived(householdId, line.id, storeId, NOON)
+		)).toThrow();
+		expect(listStores(householdId).map((store) => store.name)).toEqual(['Aldi', 'Walmart']);
+		expect(onlyLine(householdId).storeId).toBe(aldi);
+	});
+
 	it('matches existing items ignoring case', () => {
 		add(householdId, { itemName: 'Milk' });
 		markReceived(householdId, onlyLine(householdId).id, walmart, NOON);
@@ -123,10 +134,11 @@ describe('adding', () => {
 			itemName: 'Éclairs',
 			suggestedQuantity: 2
 		});
-		expect(createStore(householdId, 'SEÑOR MARKET')).toEqual({ kind: 'saved' });
+		expect(createStore(householdId, 'SEÑOR MARKET')).toMatchObject({ kind: 'saved', id: expect.any(Number) });
 		expect(createStore(householdId, 'señor market')).toEqual({ kind: 'taken', archived: false });
 		markReceived(householdId, onlyLine(householdId).id, walmart, NOON);
 		expect(listHistory(householdId, 'éCLAIR', 10)).toHaveLength(1);
+		expect(listHistory(householdId, 'eclair', 10)).toHaveLength(1);
 	});
 
 	it('matches accented names whichever way they were typed', () => {

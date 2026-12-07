@@ -321,7 +321,10 @@
 	// since the same form stays on the page from one line to the next.
 	const submitPicker: SubmitFunction = (input) => checkOff(picking!.id, 'picker')(input);
 
+	let addingStore = $state(false);
+
 	function edit(line: Line) {
+		addingStore = false;
 		editing = line;
 		editKey += 1;
 		showFewer = false;
@@ -558,7 +561,7 @@
 
 <div class="title row">
 	<h1>Groceries</h1>
-	<div class="row">
+	<div class="row no-print">
 		<a class="link-tap" href="/groceries/items">Items</a>
 		<a class="link-tap" href="/groceries/history">Grocery History</a>
 		<a class="link-tap" href="/groceries/parties">Party lists</a>
@@ -566,7 +569,7 @@
 </div>
 
 <form
-	class="add card"
+	class="add card no-print"
 	method="POST"
 	action="?/add"
 	use:enhance={submitAdd}
@@ -617,7 +620,7 @@
 {/if}
 
 {#if data.groups.length === 0}
-	<p class="empty muted">Nothing on the list. Add something above.</p>
+	<p class="empty muted">Nothing on the list. Add something above. You can set up stores on the Household page.</p>
 {/if}
 
 <form method="POST" action="?/move" hidden bind:this={moveForm} use:enhance={submitMove}>
@@ -638,17 +641,18 @@
 	>
 		<summary>
 			<h2>{group.name}</h2>
-			<span class="muted">{group.toOrder.length + group.ordered.length}</span>
+			<span class="muted">{group.toOrder.length + group.ordered.length}<span class="visually-hidden"> left to get</span></span>
 		</summary>
 
 		{#if group.storeId !== null && (group.toOrder.length > 0 || group.ordered.length > 0)}
-			<div class="group-actions row">
+			<div class="group-actions row no-print">
 				{#if group.toOrder.length > 0}
 					<form method="POST" action="?/orderAll" use:enhance={send(group.key)}>
 						<input type="hidden" name="storeId" value={group.storeId} />
 						<input type="hidden" name="ids" value={lineIds(group.toOrder)} />
 						<ConfirmButton
 							label="Mark all ordered"
+							ariaLabel={`Mark all ${group.name} items ordered`}
 							message={`Mark ${group.toOrder.length} ${group.name} ${group.toOrder.length === 1 ? 'item' : 'items'} as ordered?`}
 							confirmLabel="Mark ordered"
 						/>
@@ -660,6 +664,7 @@
 						<input type="hidden" name="ids" value={lineIds(group.ordered)} />
 						<ConfirmButton
 							label="Mark all received"
+							ariaLabel={`Mark all ${group.name} items received`}
 							message={`Mark ${group.ordered.length} ordered ${group.name} ${group.ordered.length === 1 ? 'item' : 'items'} as received?`}
 							confirmLabel="Mark received"
 						/>
@@ -863,9 +868,7 @@
 	{#if picking}
 		<p>{picking.itemName} doesn't have a store yet.</p>
 		{#if lineError?.where === 'picker'}<p class="error" role="alert">{lineError.message}</p>{/if}
-		{#if activeStores.length === 0}
-			<p>Add your stores on the <a class="link-tap" href="/household">Household</a> page first.</p>
-		{:else}
+		{#if activeStores.length > 0}
 			<form method="POST" action="?/receive" use:enhance={submitPicker} class="stores">
 				<input type="hidden" name="id" value={picking.id} />
 				{#each activeStores as option (option.id)}
@@ -875,6 +878,12 @@
 				{/each}
 			</form>
 		{/if}
+		<form method="POST" action="?/receiveAtNewStore" use:enhance={submitPicker}>
+			<input type="hidden" name="id" value={picking.id} />
+			<label for="pick-new-store">New store</label>
+			<input id="pick-new-store" name="newStore" required maxlength="40" />
+			<button class="primary" disabled={sending.has(picking.id)}>Add store and mark received</button>
+		</form>
 	{/if}
 </Sheet>
 
@@ -906,14 +915,19 @@
 				</div>
 				<div class="field">
 					<label for="edit-store">Store</label>
-					<select id="edit-store" name="store">
+					<select id="edit-store" name="store" onchange={(event) => (addingStore = event.currentTarget.value === 'new')}>
 						{#if editing.status === 'to_order'}
 							<option value="none" selected={editing.storeId === null}>No store</option>
 						{/if}
 						{#each data.stores.filter((s) => s.archivedAt === null || s.id === editing?.storeId) as option (option.id)}
 							<option value={option.id} selected={option.id === editing.storeId}>{option.name}</option>
 						{/each}
+						<option value="new">New store…</option>
 					</select>
+					{#if addingStore}
+						<label for="edit-new-store">New store</label>
+						<input id="edit-new-store" name="newStore" required maxlength="40" />
+					{/if}
 				</div>
 				<div class="field">
 					<label for="edit-note">Note</label>
@@ -1037,7 +1051,7 @@
 	}
 
 	summary::before {
-		content: '▸';
+		content: '▸' / '';
 		color: var(--muted);
 		transition: transform 0.15s;
 	}
@@ -1225,5 +1239,16 @@
 	.stores {
 		display: grid;
 		gap: 0.5rem;
+	}
+	@media print {
+		.group::details-content { content-visibility: visible; display: block; }
+		summary::before { display: none; }
+		.check, .body { border: 0; background: none; }
+		.circle, .circle.checked {
+			border: 1pt solid black;
+			border-radius: 0;
+			background: white;
+			color: transparent;
+		}
 	}
 </style>

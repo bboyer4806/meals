@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { error } from '@sveltejs/kit';
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from 'drizzle-orm';
 import { dateIn } from '../../dates.ts';
@@ -9,6 +10,7 @@ import {
 	DINNER_NOTE_MAX,
 	DINNER_RESTAURANT_MAX,
 	DINNER_TYPES,
+	DINNER_TYPE_LABELS,
 	DISH_ROLES,
 	hasDishes,
 	hasRestaurant,
@@ -19,7 +21,7 @@ import {
 	type DishRole
 } from '../../menu.ts';
 import { MAX_SERVINGS } from '../../recipe-view.ts';
-import { foldCase, normalizeName } from '../../text.ts';
+import { foldCase, joinAnd, normalizeName } from '../../text.ts';
 import { db, transaction } from '../db/index.ts';
 import { dinnerDishes, dinners, dishes } from '../db/schema.ts';
 import { findDishByName, insertDish, setDishArchived } from './dishes.ts';
@@ -678,6 +680,37 @@ export function clearDinner(
 				.where(and(eq(dinners.id, last.id), eq(dinners.householdId, householdId)))
 				.run();
 		}
+	});
+}
+
+/** Names used to ask about and report a date-page swap. */
+export function dinnerNames(day: Dinner[]): string {
+	return joinAnd(day.map((dinner) =>
+		dinner.label || dinner.restaurantName || joinAnd(dinner.dishes.map((dish) => dish.name)) ||
+		DINNER_TYPE_LABELS[dinner.type]
+	));
+}
+
+/** Check the destination and perform the requested move under the same write lock. */
+export function moveFromDate(
+	householdId: number,
+	from: string,
+	to: string,
+	shownId: number | null,
+	confirmed: string | undefined,
+	now: number
+) {
+	return transaction(() => {
+		if (!shownDinner(householdId, from, shownId)) error(404, 'Not found');
+		const day = getDay(householdId, to);
+		if (day.length) {
+			const names = dinnerNames(day);
+			const target = JSON.stringify([to, day.map((dinner) => dinner.id), names]);
+			const token = createHash('sha256').update(target).digest('hex');
+			if (confirmed !== token) return { confirmSwap: { to, names, token } };
+		}
+		moveDinners(householdId, from, to, shownId, now);
+		return { swapped: day.length > 0 };
 	});
 }
 

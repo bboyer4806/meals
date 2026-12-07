@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { failureMessage } from '#lib/submit.ts';
 	import { tick } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { afterNavigate, goto, onNavigate, refreshAll } from '$app/navigation';
 	import { navigating } from '$app/state';
+	import RequestDetails from '#lib/components/RequestDetails.svelte';
+	import RequestList from '#lib/components/RequestList.svelte';
 	import EditRequest from '#lib/components/EditRequest.svelte';
 	import ItemInput from '#lib/components/ItemInput.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
@@ -68,16 +71,11 @@
 	let requestName = $state('');
 	let requestNote = $state('');
 	let requestError = $state('');
-	let requesting = $state(false);
 	let requestsError = $state('');
 	let requestButton = $state<HTMLButtonElement>();
 	// Edit on a request opens its sheet, shared with a date's page (6.12).
 	let editor = $state<ReturnType<typeof EditRequest>>();
 
-	function failureMessage(data: unknown): string {
-		const error = (data as { error?: string } | undefined)?.error;
-		return error ?? 'Something went wrong. Please try again.';
-	}
 
 	function openRequest() {
 		requestError = '';
@@ -93,34 +91,47 @@
 		requestButton?.focus();
 	}
 
-	const submitRequest: SubmitFunction = ({ cancel }) => {
-		if (requesting) return cancel();
-		requesting = true;
-		requestError = '';
-		const sent = { name: requestName, note: requestNote };
-		return async ({ result, update }) => {
-			try {
-				if (result.type === 'failure') {
-					requestError = failureMessage(result.data);
-					return;
+	type RequestKind = 'dish' | 'restore' | 'restaurant';
+	const pendingRequests = new Set<RequestKind>();
+	function submitRequest(kind: RequestKind): SubmitFunction {
+		return ({ cancel }) => {
+			if (pendingRequests.has(kind)) return cancel();
+			pendingRequests.add(kind);
+			const sent = { sentName: requestName, sentNote: requestNote };
+			const showError = (message: string) => {
+				if (kind === 'dish') requestError = message;
+				else if (kind === 'restore') restoreError = message;
+				else restaurantError = message;
+			};
+			showError('');
+			return async ({ result, update }) => {
+				try {
+					if (result.type === 'failure') return showError(failureMessage(result.data));
+					const offer = kind === 'dish' && result.type === 'success' && archivedIn(result.data);
+					if (offer) {
+						archived = { ...offer, ...sent };
+						restoreError = '';
+						restoreOpen = true;
+						return;
+					}
+					await update({ navigate: false, reset: false });
+					if (result.type !== 'success') return;
+					if (kind === 'restaurant') {
+						restaurantName = '';
+						restaurantNote = '';
+						restaurantOpen = false;
+						await tick();
+						restaurantButton?.focus();
+					} else {
+						restoreOpen = false;
+						await requested();
+					}
+				} finally {
+					pendingRequests.delete(kind);
 				}
-				const offer = result.type === 'success' ? archivedIn(result.data) : null;
-				if (offer) {
-					// Nothing changed, so there's nothing to reload. The Request sheet stays open
-					// under this one for Cancel.
-					archived = { ...offer, sentName: sent.name, sentNote: sent.note };
-					restoreError = '';
-					restoreOpen = true;
-					return;
-				}
-				// Landing on ?/request would drop ?week= and show this week instead (MEA-141).
-				await update({ navigate: false, reset: false });
-				if (result.type === 'success') await requested();
-			} finally {
-				requesting = false;
-			}
+			};
 		};
-	};
+	}
 
 	// A request for an archived dish's name offers to restore it, since its name stays taken
 	// (6.10). The restore sends the name and note again, as the request keeps its name as typed.
@@ -130,32 +141,11 @@
 	let archived = $state<(Archived & { sentName: string; sentNote: string }) | null>(null);
 	let restoreOpen = $state(false);
 	let restoreError = $state('');
-	let restoring = $state(false);
 
 	function archivedIn(data: unknown): Archived | null {
 		return (data as { archived?: Archived | null } | undefined)?.archived ?? null;
 	}
 
-	const submitRestore: SubmitFunction = ({ cancel }) => {
-		if (restoring) return cancel();
-		restoring = true;
-		restoreError = '';
-		return async ({ result, update }) => {
-			try {
-				if (result.type === 'failure') {
-					restoreError = failureMessage(result.data);
-					return;
-				}
-				// Landing on ?/restoreRequest would drop ?week= and show this week instead (MEA-141).
-				await update({ navigate: false, reset: false });
-				if (result.type !== 'success') return;
-				restoreOpen = false;
-				await requested();
-			} finally {
-				restoring = false;
-			}
-		};
-	};
 
 	// A restaurant request is only its name and note, linked to nothing.
 
@@ -163,7 +153,6 @@
 	let restaurantName = $state('');
 	let restaurantNote = $state('');
 	let restaurantError = $state('');
-	let requestingRestaurant = $state(false);
 	let restaurantButton = $state<HTMLButtonElement>();
 
 	function openRestaurant() {
@@ -171,29 +160,6 @@
 		restaurantOpen = true;
 	}
 
-	const submitRestaurant: SubmitFunction = ({ cancel }) => {
-		if (requestingRestaurant) return cancel();
-		requestingRestaurant = true;
-		restaurantError = '';
-		return async ({ result, update }) => {
-			try {
-				if (result.type === 'failure') {
-					restaurantError = failureMessage(result.data);
-					return;
-				}
-				// Landing on ?/requestRestaurant would drop ?week= and show this week instead.
-				await update({ navigate: false, reset: false });
-				if (result.type !== 'success') return;
-				restaurantName = '';
-				restaurantNote = '';
-				restaurantOpen = false;
-				await tick();
-				restaurantButton?.focus();
-			} finally {
-				requestingRestaurant = false;
-			}
-		};
-	};
 
 	// Swiping the week's days sideways changes the week, like Previous and Next (design 7, Menu):
 	// to the left for the next week, to the right for the previous one, one week per swipe however
@@ -450,7 +416,11 @@
 
 	// Complete or Remove on a request. Someone else may have completed or removed it meanwhile, and
 	// the page then shows the requests as they are now (6.11).
-	const submitRequestChange: SubmitFunction = () => {
+	let removedMessage = $state('');
+	const submitRequestChange: SubmitFunction = ({ action, formData }) => {
+		const index = data.requests.findIndex((request) => request.id === Number(formData.get('id')));
+		const removed = action.search === '?/removeRequest' ? data.requests[index] : null;
+		removedMessage = '';
 		requestsError = '';
 		return async ({ result, update }) => {
 			if (result.type === 'error' && result.status === 404) {
@@ -461,9 +431,12 @@
 				// Landing on the action's address would drop ?week= and show this week instead.
 				await update({ navigate: false });
 			}
-			// The request's buttons went with it.
 			await tick();
-			requestButton?.focus();
+			if (removed) {
+				if (result.type === 'success') removedMessage = `Removed ${removed.name}.`;
+				const next = data.requests[Math.min(index, data.requests.length - 1)];
+				document.getElementById(next ? `remove-request-${next.id}` : 'requests-heading')?.focus();
+			} else requestButton?.focus();
 		};
 	};
 </script>
@@ -482,7 +455,7 @@
 <h1>Menu</h1>
 
 <nav class="weeks" aria-label="Weeks">
-	<p class="label" aria-live="polite">{data.label}</p>
+	<p class="week-label" aria-live="polite">{data.label}</p>
 	<div class="week-buttons">
 		<a class="button" href="/menu?week={data.previous}">
 			<span aria-hidden="true">‹</span> Previous
@@ -544,7 +517,7 @@
 		{#each dinners as dinner (dinner.id)}
 			<span class="dinner">
 				<!-- Found by its dinner's id after a save (MEA-243). -->
-				<span class="label" data-dinner-id={dinner.id}>
+				<span class="dinner-label" data-dinner-id={dinner.id}>
 					{dinner.label}
 					{@render savedStatus(saved === String(dinner.id))}
 				</span>
@@ -618,49 +591,29 @@
 	</div>
 </div>
 
-<!-- A request's dish, linked to its recipe, or "Eating out" and its restaurant, then its note and
-     who asked, as both lists show it. -->
-{#snippet requestDetails(request: (typeof data.requests)[number])}
-	{#if request.kind === 'dish'}
-		<a class="dish link-tap" href="/recipes/{request.dishId}">{request.name}</a>
-	{:else}
-		<span class="kind">{DINNER_TYPE_LABELS.eat_out}</span>
-		<span class="restaurant">{request.name}</span>
-	{/if}
-	{#if request.note}<span class="request-note">{request.note}</span>{/if}
-	<span class="muted">Asked by {request.askedBy}</span>
-{/snippet}
 
 <section class="card requests" aria-labelledby="requests-heading">
-	<h2 id="requests-heading">Requests</h2>
+	<h2 id="requests-heading" tabindex="-1">Requests</h2>
+	<p class="visually-hidden" aria-live="polite">{removedMessage}</p>
 	{#if requestsError}<p class="error" role="alert">{requestsError}</p>{/if}
-	{#if data.requests.length > 0}
-		<ul class="list">
-			{#each data.requests as request (request.id)}
-				<li class="request">
-					<div class="what">{@render requestDetails(request)}</div>
-					<div class="request-actions">
-						<button
-							type="button"
-							class="quiet"
-							aria-label="Edit {request.name}"
-							onclick={(event) => editor?.edit(request, event.currentTarget)}>Edit</button
-						>
-						<form method="POST" action="?/completeRequest" use:enhance={submitRequestChange}>
-							<input type="hidden" name="id" value={request.id} />
-							<button class="quiet" aria-label="Complete {request.name}">Complete</button>
-						</form>
-						<form method="POST" action="?/removeRequest" use:enhance={submitRequestChange}>
-							<input type="hidden" name="id" value={request.id} />
-							<button class="quiet" aria-label="Remove {request.name}">Remove</button>
-						</form>
-					</div>
-				</li>
-			{/each}
-		</ul>
-	{:else}
-		<p class="muted">No requests yet.</p>
-	{/if}
+	<RequestList requests={data.requests}>
+		{#snippet controls(request)}
+			<button
+				type="button"
+				class="quiet"
+				aria-label="Edit {request.name}"
+				onclick={(event) => editor?.edit(request, event.currentTarget)}>Edit</button
+			>
+			<form method="POST" action="?/completeRequest" use:enhance={submitRequestChange}>
+				<input type="hidden" name="id" value={request.id} />
+				<button class="quiet" aria-label="Complete {request.name}">Complete</button>
+			</form>
+			<form method="POST" action="?/removeRequest" use:enhance={submitRequestChange}>
+				<input type="hidden" name="id" value={request.id} />
+				<button class="quiet" id="remove-request-{request.id}" aria-label="Remove {request.name}, asked by {request.askedBy}">Remove</button>
+			</form>
+		{/snippet}
+	</RequestList>
 	<div class="request-buttons">
 		<button type="button" bind:this={requestButton} onclick={openRequest}>Request a dish</button>
 		<button type="button" bind:this={restaurantButton} onclick={openRestaurant}>
@@ -677,7 +630,7 @@
 			{#each data.completed as request (request.id)}
 				<li class="request">
 					<div class="what">
-						{@render requestDetails(request)}
+						<RequestDetails {request} />
 						<span class="muted">
 							Completed {formatDateLabel(request.completedOn, { today: data.today })}
 						</span>
@@ -691,7 +644,7 @@
 </details>
 
 <Sheet bind:open={requestOpen} title="Request a dish">
-	<form method="POST" action="?/request" use:enhance={submitRequest}>
+	<form method="POST" action="?/request" use:enhance={submitRequest('dish')}>
 		{#if requestError}<p class="error" role="alert">{requestError}</p>{/if}
 		<div class="field">
 			<label for="request-name">Dish</label>
@@ -724,7 +677,7 @@
 </Sheet>
 
 <Sheet bind:open={restaurantOpen} title="Request a restaurant">
-	<form method="POST" action="?/requestRestaurant" use:enhance={submitRestaurant}>
+	<form method="POST" action="?/requestRestaurant" use:enhance={submitRequest('restaurant')}>
 		{#if restaurantError}<p class="error" role="alert">{restaurantError}</p>{/if}
 		<div class="field">
 			<label for="restaurant-name">Restaurant</label>
@@ -758,7 +711,7 @@
 <Sheet bind:open={restoreOpen} title={archived?.name ?? ''}>
 	{#if archived}
 		<p>{archived.name} is archived. Restore it and request it?</p>
-		<form method="POST" action="?/restoreRequest" use:enhance={submitRestore}>
+		<form method="POST" action="?/restoreRequest" use:enhance={submitRequest('restore')}>
 			<input type="hidden" name="dishId" value={archived.dishId} />
 			<input type="hidden" name="name" value={archived.sentName} />
 			<input type="hidden" name="note" value={archived.sentNote} />
@@ -776,7 +729,7 @@
 		margin-bottom: 0.75rem;
 	}
 
-	.label {
+	.week-label {
 		margin: 0 0 0.5rem;
 		font-weight: 700;
 	}
@@ -854,7 +807,7 @@
 	}
 
 	.day::after {
-		content: '›';
+		content: '›' / '';
 		position: absolute;
 		right: 0.85rem;
 		top: 50%;
@@ -943,7 +896,7 @@
 		border-top: 1px solid var(--border);
 	}
 
-	.label {
+	.dinner-label {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
@@ -983,7 +936,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	.requests ul {
+	.requests :global(ul.list) {
 		margin-bottom: 0.75rem;
 	}
 
@@ -1003,10 +956,6 @@
 		flex-direction: column;
 	}
 
-	.request-actions {
-		display: flex;
-		margin-left: auto;
-	}
 
 	/* Like a store's group on the grocery list, with the arrow turning as it opens. */
 	.completed {
@@ -1041,23 +990,7 @@
 		margin: 0;
 	}
 
-	.dish,
-	.restaurant {
-		font-weight: 700;
-	}
 
-	/* "Eating out" over a restaurant's name, styled like a dish's role on the week. */
-	.kind {
-		font-size: 0.8rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		color: var(--muted);
-	}
-
-	.request-note {
-		white-space: pre-line;
-	}
 
 	/* Side by side, wrapping onto two lines when they don't fit. */
 	.request-buttons {

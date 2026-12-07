@@ -17,7 +17,7 @@
 	import type { LeftOut, LinkValues } from '#lib/recipe-schema.ts';
 	import type { RecipeFormValues } from '#lib/server/recipe-form.ts';
 
-	let { data, form } = $props();
+	let { data } = $props();
 
 	// The servings the recipe was shown at, which its Edit passes on, so Cancel returns to them
 	// (MEA-156).
@@ -101,7 +101,6 @@
 		onimport={compare}
 	/>
 
-	<!-- The import's result never reaches `form`, so it only holds a failed save. -->
 	<RecipeForm
 		bind:this={editor}
 		values={data.values}
@@ -111,7 +110,6 @@
 		cancelHref={servings === null
 			? `/recipes/${data.dish.id}`
 			: `/recipes/${data.dish.id}?servings=${encodeURIComponent(servings)}`}
-		failure={form?.action === 'recipe' ? form : null}
 	/>
 {/key}
 

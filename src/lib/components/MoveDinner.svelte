@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { failureMessage } from '#lib/submit.ts';
 	import { onDestroy, tick } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { refreshAll } from '$app/navigation';
+	import { reloadDinner } from '../dinner-changes.ts';
 	import { formatDateLabel } from '../dates.ts';
 	import { addDays, isDate } from '../menu.ts';
 	import Sheet from './Sheet.svelte';
@@ -43,14 +44,22 @@
 	const uid = $props.id();
 	let open = $state(false);
 	let to = $state('');
-	let busy = $state(false);
 	let problem = $state('');
+	let swap = $state<{ to: string; names: string; token: string } | null>(null);
 
 	// Set once Move is off the page.
 	let removed = false;
 	onDestroy(() => (removed = true));
 
+	$effect(() => {
+		if (!open && swap) {
+			keepAsking();
+			swap = null;
+		}
+	});
+
 	export function show() {
+		swap = null;
 		to = addDays(date, 1);
 		problem = '';
 		open = true;
@@ -58,29 +67,32 @@
 
 	const submit: SubmitFunction = ({ cancel }) => {
 		// Moving opens the new date, so anything unsaved is asked about before the dinner moves.
-		if (busy || !canLeave()) return cancel();
-		busy = true;
+		if (!canLeave()) return cancel();
 		problem = '';
 		return async ({ result, update }) => {
 			try {
 				if (result.type === 'failure' || (result.type === 'error' && result.status === 404)) {
 					problem =
 						result.type === 'failure'
-							? ((result.data as { error?: string } | undefined)?.error ??
-								'Something went wrong. Please try again.')
+							? failureMessage(result.data)
 							: 'This dinner is no longer on the menu.';
 					// Shows the date as it is now, such as another dinner someone moved onto it.
-					await refreshAll();
-					await tick();
+					await reloadDinner();
 					if (removed) onlost(problem);
 					return;
 				}
-				if (result.type === 'redirect') open = false;
+				if (result.type === 'success') {
+					swap = (result.data as { confirmSwap: NonNullable<typeof swap> }).confirmSwap;
+					return;
+				}
+				if (result.type === 'redirect') {
+					swap = null;
+					open = false;
+				}
 				await update();
 			} finally {
-				busy = false;
 				// The dinner didn't move, so what's typed on the page is still worth asking about.
-				if (result.type !== 'redirect') keepAsking();
+				if (result.type !== 'redirect' && !swap) keepAsking();
 			}
 		};
 	};
@@ -89,19 +101,25 @@
 <Sheet bind:open title="Move to another date">
 	<form method="POST" action="?/move" use:enhance={send(submit)}>
 		<input type="hidden" name="dinnerId" value={dinnerId} />
-		<div class="field">
-			<label for="{uid}-to">New date</label>
-			<input id="{uid}-to" name="to" type="date" required bind:value={to} />
-		</div>
-		<p class="muted">
-			{count === 1
-				? 'If that date already has a dinner, the two swap places.'
-				: `All ${count} dinners move together. If that date already has dinners, the two dates ` +
-					'swap them.'}
-		</p>
+		{#if swap}
+			<input type="hidden" name="to" value={swap.to} />
+			<input type="hidden" name="confirmSwap" value={swap.token} />
+			<p role="alert">{formatDateLabel(swap.to, { today })} has {swap.names}. Swap them?</p>
+		{:else}
+			<div class="field">
+				<label for="{uid}-to">New date</label>
+				<input id="{uid}-to" name="to" type="date" required bind:value={to} />
+			</div>
+			<p class="muted">
+				{count === 1
+					? 'If that date already has a dinner, the two swap places.'
+					: `All ${count} dinners move together. If that date already has dinners, the two dates ` +
+						'swap them.'}
+			</p>
+		{/if}
 		{#if problem}<p class="error" role="alert">{problem}</p>{/if}
 		<div class="row">
-			<button class="primary">{isDate(to) ? `Move to ${formatDateLabel(to, { today })}` : 'Move'}</button>
+			<button class="primary">{swap ? 'Swap' : isDate(to) ? `Move to ${formatDateLabel(to, { today })}` : 'Move'}</button>
 			<button type="button" onclick={() => (open = false)}>Cancel</button>
 		</div>
 	</form>

@@ -142,7 +142,7 @@
 					<span class="grow">{invite.email}</span>
 					<form method="POST" action="?/cancelInvite" use:enhance>
 						<input type="hidden" name="id" value={invite.id} />
-						<button class="quiet">Cancel</button>
+						<button class="quiet" aria-label="Cancel invite for {invite.email}">Cancel</button>
 					</form>
 				</li>
 			{/each}

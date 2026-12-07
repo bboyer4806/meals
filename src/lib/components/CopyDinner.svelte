@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { deserialize, enhance, type SubmitFunction } from '$app/forms';
-	import { refreshAll } from '$app/navigation';
+	import { reloadDinner } from '../dinner-changes.ts';
 	import { filterCopyGroups } from '../copy-groups.ts';
 	import { formatDateLabel } from '../dates.ts';
 	import type { CopyGroup } from '../server/data/dinners.ts';
-	import { UNREACHABLE, WENT_WRONG } from '../submit.ts';
+	import { failureMessage, UNREACHABLE, WENT_WRONG } from '../submit.ts';
 	import Sheet from './Sheet.svelte';
 
 	// Copy a dinner (design 6.9, Q3, Q30): past dinners grouped by their dishes, most made first.
@@ -41,7 +41,6 @@
 	// How many times the sheet has asked for them, so only the latest answer shows.
 	let asked = 0;
 	let confirming = $state<CopyGroup | null>(null);
-	let busy = $state(false);
 	let problem = $state('');
 	let searchInput = $state<HTMLInputElement>();
 	let replaceButton = $state<HTMLButtonElement>();
@@ -121,32 +120,26 @@
 		return group.timesMade === 1 ? `Made ${last}` : `Made ${group.timesMade} times, last ${last}`;
 	}
 
-	const submit: SubmitFunction = ({ cancel }) => {
-		if (busy) return cancel();
-		busy = true;
+	const submit: SubmitFunction = () => {
 		problem = '';
 		return async ({ result, update }) => {
-			try {
-				if (result.type === 'failure') {
-					problem = (result.data as { error?: string } | undefined)?.error ?? WENT_WRONG;
-					// Shows this dinner's dishes and the past dinners as they are now.
-					await Promise.all([refreshAll(), getGroups()]);
-					await confirm(null);
-					return;
-				}
-				if (result.type !== 'success') {
-					await update({ reset: false });
-					return;
-				}
-				open = false;
-				await update({ reset: false });
-				// SvelteKit moves focus to the top of the page after a form succeeds. The sheet's
-				// button gets it back, as when the sheet closes.
-				await tick();
-				opener?.focus();
-			} finally {
-				busy = false;
+			if (result.type === 'failure') {
+				problem = failureMessage(result.data);
+				// Shows this dinner's dishes and the past dinners as they are now.
+				await Promise.all([reloadDinner(), getGroups()]);
+				await confirm(null);
+				return;
 			}
+			if (result.type !== 'success') {
+				await update({ reset: false });
+				return;
+			}
+			open = false;
+			await update({ reset: false });
+			// SvelteKit moves focus to the top of the page after a form succeeds. The sheet's
+			// button gets it back, as when the sheet closes.
+			await tick();
+			opener?.focus();
 		};
 	};
 </script>

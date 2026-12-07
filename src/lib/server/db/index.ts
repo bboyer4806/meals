@@ -4,7 +4,7 @@ import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { canonicalTimeZone } from '../../dates.ts';
-import { foldCase } from '../../text.ts';
+import { foldCase, searchKey } from '../../text.ts';
 import * as schema from './schema.ts';
 
 export type DB = BetterSQLite3Database<typeof schema>;
@@ -66,6 +66,9 @@ export function migrate(sqlite: Database.Database, folder: string): void {
 	// the file.
 	sqlite.function('fold', { deterministic: true }, (value: unknown) =>
 		typeof value === 'string' ? foldCase(value) : value
+	);
+	sqlite.function('search_key', { deterministic: true }, (value: unknown) =>
+		typeof value === 'string' ? searchKey(value) : value
 	);
 	// Used in migrations only, and likewise never in the schema (section 5, MEA-272).
 	sqlite.function('canonical_time_zone', { deterministic: true }, canonicalTimeZone);

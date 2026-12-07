@@ -45,6 +45,7 @@
 					<span class="grow">
 						<strong>{line.itemName}</strong>
 						{formatQuantity(line.quantity)}{line.unit ? ` ${line.unit}` : ''}
+						{#if line.note}<small class="muted">{line.note}</small>{/if}
 					</span>
 					<span class="muted">{line.storeName}</span>
 				</li>
@@ -67,6 +68,7 @@
 {/if}
 
 <style>
+	small { display: block; overflow-wrap: anywhere; }
 	.back {
 		font-weight: 700;
 	}

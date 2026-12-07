@@ -78,7 +78,7 @@ function locals(as: Who = 'member') {
 
 function loadPage(date: string, as?: Who) {
 	try {
-		return load({ locals: locals(as), params: { date } } as unknown as Parameters<typeof load>[0]);
+		return load({ locals: locals(as), params: { date }, url: new URL(`http://localhost/menu/${date}`) } as unknown as Parameters<typeof load>[0]);
 	} catch (e) {
 		return e;
 	}
@@ -167,6 +167,7 @@ describe('loading a date', () => {
 		// Not the past dinners to copy, such as yesterday's: Copy a dinner asks for those when it
 		// opens, so they stay out of every reload (MEA-102).
 		expect(loadPage(TOMORROW)).toEqual({
+			swap: null,
 			date: TOMORROW,
 			today: TODAY,
 			dinners: [
@@ -802,9 +803,24 @@ describe('moving a dinner', () => {
 	it('swaps with a dinner already on that date (2.2.2)', async () => {
 		const dinnerId = shown(makeDinner(householdId, TOMORROW, { note: 'First' }));
 		makeDinner(householdId, TODAY, { note: 'Second', type: 'eat_out' });
-		expectRedirect(await post('move', { to: TODAY, dinnerId }), `/menu/${TODAY}`);
+		const asked = await post('move', { to: TODAY, dinnerId }) as { confirmSwap: { token: string } };
+		expect(getDay(householdId, TOMORROW)).not.toHaveLength(0);
+		expectRedirect(await post('move', { to: TODAY, dinnerId, confirmSwap: asked.confirmSwap.token }), `/menu/${TODAY}?swapped=${TOMORROW}`);
 		expect(dinnerOn(householdId, TODAY)?.note).toBe('First');
 		expect(dinnerOn(householdId, TOMORROW)).toMatchObject({ note: 'Second', type: 'eat_out' });
+	});
+
+	it('asks again if another dinner takes the place of the one named in the question', async () => {
+		const dinnerId = shown(makeDinner(householdId, TOMORROW));
+		const original = makeDinner(householdId, TODAY, { dishes: [[rice, 'main']] });
+		const move = { to: TODAY, dinnerId };
+		const first = await post('move', move) as { confirmSwap: { token: string } };
+		moveDinners(householdId, TODAY, YESTERDAY, original, NOW);
+		makeDinner(householdId, TODAY, { dishes: [[tacos, 'main']] });
+		expect(await post('move', { ...move, confirmSwap: first.confirmSwap.token })).toMatchObject({
+			confirmSwap: { to: TODAY, names: 'Tacos' }
+		});
+		expect(String(current(TOMORROW))).toBe(dinnerId);
 	});
 
 	it('says what is wrong with the date', async () => {
@@ -957,7 +973,9 @@ describe('more than one dinner on a date (6.9)', () => {
 
 	it('moves every dinner on the date, and swaps with every dinner on the other', async () => {
 		const other = makeDinner(householdId, TODAY, { type: 'leftovers' });
-		expectRedirect(await post('move', { to: TODAY, dinnerId: String(kids) }), `/menu/${TODAY}`);
+		const asked = await post('move', { to: TODAY, dinnerId: String(kids) }) as { confirmSwap: { token: string } };
+		expect(getDay(householdId, TOMORROW)).not.toHaveLength(0);
+		expectRedirect(await post('move', { to: TODAY, dinnerId: String(kids), confirmSwap: asked.confirmSwap.token }), `/menu/${TODAY}?swapped=${TOMORROW}`);
 		expect(getDay(householdId, TODAY).map((dinner) => dinner.id)).toEqual([adults, kids]);
 		expect(getDay(householdId, TOMORROW).map((dinner) => dinner.id)).toEqual([other]);
 	});

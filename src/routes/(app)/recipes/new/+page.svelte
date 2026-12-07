@@ -3,7 +3,7 @@
 	import RecipeForm from '#lib/components/RecipeForm.svelte';
 	import type { ImportedRecipe } from '#lib/recipe-schema.ts';
 
-	let { data, form } = $props();
+	let { data } = $props();
 
 	// Import from a link (design 7) fills in the editor in place, keeping its photo, tags and
 	// notes, and asks first when that replaces anything else typed or changed. A failed import,
@@ -32,7 +32,6 @@
 	onimport={fill}
 />
 
-<!-- The import's result never reaches `form`, so it only holds a failed save. -->
 <RecipeForm
 	bind:this={editor}
 	values={data.values}
@@ -40,5 +39,4 @@
 	tags={data.tags}
 	items={data.items}
 	cancelHref="/recipes"
-	failure={form?.action === 'recipe' ? form : null}
 />

@@ -24,7 +24,8 @@ import {
 	getDay,
 	listCopyGroups,
 	MAX_DISH_NAME,
-	moveDinners,
+	moveFromDate,
+	dinnerNames,
 	removeDinnerDish,
 	restoreAndAddDinnerDish,
 	saveDinner,
@@ -55,12 +56,14 @@ function dinnerDate(params: { date: string }): string {
 	return params.date;
 }
 
-export function load({ locals, params }) {
+export function load({ locals, params, url }) {
 	const user = requireHousehold(locals);
 	const date = dinnerDate(params);
 	const household = getHousehold(user.householdId);
 	const today = dateIn(Date.now(), household.timeZone);
+	const from = url.searchParams.get('swapped');
 	return {
+		swap: from && isDate(from) ? { from, names: dinnerNames(getDay(user.householdId, from)) } : null,
 		date,
 		today,
 		dinners: getDay(user.householdId, date),
@@ -148,6 +151,7 @@ const addDinnerSchema = z.object({
 const copySchema = z.object({ dishIds: idList, dinnerId: shownDinner, replaceDishes: confirmed });
 
 const moveSchema = z.object({
+	confirmSwap: z.string().optional(),
 	to: z.string({ error: 'Pick a date' }).refine(isDate, 'Pick a date'),
 	dinnerId: shownDinner
 });
@@ -370,10 +374,10 @@ export const actions = {
 		const { to, dinnerId } = parsed.data;
 		if (to === date) return fail(400, { action: 'move', error: 'Pick a different date' });
 		const moved = attempt('move', () =>
-			moveDinners(user.householdId, date, to, dinnerId, Date.now())
+			moveFromDate(user.householdId, date, to, dinnerId, parsed.data.confirmSwap, Date.now())
 		);
-		if (moved !== undefined) return moved;
-		redirect(303, `/menu/${to}`);
+		if (!('swapped' in moved)) return moved;
+		redirect(303, `/menu/${to}${moved.swapped ? `?swapped=${date}` : ''}`);
 	},
 
 	clear: async ({ locals, params, request }) => {

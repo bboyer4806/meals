@@ -1,18 +1,19 @@
 <script lang="ts">
+	import { failureMessage } from '#lib/submit.ts';
 	import { tick } from 'svelte';
 	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
-	import { refreshAll } from '$app/navigation';
+	import { reloadDinner } from '../dinner-changes.ts';
 	import {
 		DAY_CHANGED,
 		DINNER_CHANGED,
-		DINNER_LABEL_MAX,
-		DINNER_TYPE_LABELS,
 		MAX_DINNERS,
 		hasDishes
 	} from '../menu.ts';
 	import type { Dinner } from '../server/data/dinners.ts';
 	import type { DishRequest } from '../server/data/requests.ts';
+	import RequestList from '#lib/components/RequestList.svelte';
 	import EditRequest from './EditRequest.svelte';
+	import DinnerLabels from './DinnerLabels.svelte';
 	import Sheet from './Sheet.svelte';
 
 	// The Menu's requests on a date's page (design 6.12; 7, Dinner), under its dinners, each with
@@ -139,10 +140,7 @@
 
 	function failureIn(result: ActionResult): string | null {
 		if (result.type === 'failure') {
-			return (
-				(result.data as { error?: string } | undefined)?.error ??
-				'Something went wrong. Please try again.'
-			);
+			return failureMessage(result.data);
 		}
 		if (result.type === 'error' && result.status === 404) return GONE;
 		return null;
@@ -169,7 +167,7 @@
 						if (fromSheet) sheetProblem = message === DINNER_CHANGED ? DAY_CHANGED : message;
 						else problem = message;
 						// Shows the date's dinners and the requests as they are now.
-						await refreshAll();
+						await reloadDinner();
 						if (fromSheet) askAgain(request);
 						return;
 					}
@@ -215,52 +213,34 @@
 	<h2 id="{uid}-heading">Requests</h2>
 	{#if status}<p class="status" tabindex="-1" bind:this={statusElement}>{status}</p>{/if}
 	{#if problem}<p class="error" role="alert">{problem}</p>{/if}
-	{#if requests.length > 0}
-		<ul class="list">
-			{#each requests as request (request.id)}
-				<li class="request">
-					<div class="what">
-						{#if request.kind === 'dish'}
-							<a class="dish link-tap" href="/recipes/{request.dishId}">{request.name}</a>
-						{:else}
-							<span class="kind">{DINNER_TYPE_LABELS.eat_out}</span>
-							<span class="restaurant">{request.name}</span>
-						{/if}
-						{#if request.note}<span class="request-note">{request.note}</span>{/if}
-						<span class="muted">Asked by {request.askedBy}</span>
-					</div>
-					<div class="request-actions">
-						<button
-							type="button"
-							class="quiet"
-							aria-label="Edit {request.name}"
-							onclick={(event) => editor?.edit(request, event.currentTarget)}>Edit</button
-						>
-						<form
-							method="POST"
-							action={actionFor(request)}
-							use:enhance={send(submitFor(() => request))}
-						>
-							<input type="hidden" name="requestId" value={request.id} />
-							{#if request.kind === 'dish' && only}
-								<input type="hidden" name="dinnerId" value={only.id} />
-							{/if}
-							<button
-								aria-label="Add {request.name}"
-								onclick={(event) => {
-									if (!asks(request)) return;
-									event.preventDefault();
-									ask(request);
-								}}>Add</button
-							>
-						</form>
-					</div>
-				</li>
-			{/each}
-		</ul>
-	{:else}
-		<p class="muted">No requests yet.</p>
-	{/if}
+	<RequestList requests={requests}>
+		{#snippet controls(request)}
+			<button
+				type="button"
+				class="quiet"
+				aria-label="Edit {request.name}"
+				onclick={(event) => editor?.edit(request, event.currentTarget)}>Edit</button
+			>
+			<form
+				method="POST"
+				action={actionFor(request)}
+				use:enhance={send(submitFor(() => request))}
+			>
+				<input type="hidden" name="requestId" value={request.id} />
+				{#if request.kind === 'dish' && only}
+					<input type="hidden" name="dinnerId" value={only.id} />
+				{/if}
+				<button
+					aria-label="Add {request.name}"
+					onclick={(event) => {
+						if (!asks(request)) return;
+						event.preventDefault();
+						ask(request);
+					}}>Add</button
+				>
+			</form>
+		{/snippet}
+	</RequestList>
 </section>
 
 <Sheet bind:open title="Add {asked?.request.name ?? ''}">
@@ -276,28 +256,7 @@
 				</div>
 			{:else}
 				<p>{newDinnerText(asked.request, asked.count)}</p>
-				{#if asked.count === 1}
-					<div class="field">
-						<label for="{uid}-first">Label for the dinner already planned</label>
-						<input
-							id="{uid}-first"
-							name="firstLabel"
-							autocomplete="off"
-							maxlength={DINNER_LABEL_MAX}
-							bind:value={first}
-						/>
-					</div>
-				{/if}
-				<div class="field">
-					<label for="{uid}-label">Label for the new dinner</label>
-					<input
-						id="{uid}-label"
-						name="label"
-						autocomplete="off"
-						maxlength={DINNER_LABEL_MAX}
-						bind:value={label}
-					/>
-				</div>
+				<DinnerLabels showFirst={asked.count === 1} bind:first bind:label />
 			{/if}
 			{#if sheetProblem}<p class="error" role="alert">{sheetProblem}</p>{/if}
 			<div class="row">
@@ -325,46 +284,6 @@
 		margin: 0 0 0.25rem;
 		font-weight: 700;
 		color: var(--received);
-	}
-
-	/* Edit and Add beside the request, or under it, on the right, when they don't fit, as on the
-	   Menu. */
-	.request {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		column-gap: 0.5rem;
-	}
-
-	.what {
-		flex: 1 1 10rem;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-	}
-
-	.request-actions {
-		display: flex;
-		gap: 0.25rem;
-		margin-left: auto;
-	}
-
-	.dish,
-	.restaurant {
-		font-weight: 700;
-	}
-
-	/* "Eating out" over a restaurant's name, as the week shows it. */
-	.kind {
-		font-size: 0.8rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		color: var(--muted);
-	}
-
-	.request-note {
-		white-space: pre-line;
 	}
 
 	/* One button per dinner, its label, two by two on a phone. */
