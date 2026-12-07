@@ -1,0 +1,16 @@
+{
+  "ticket": "MEA-307",
+  "title": "UI Review: Name Reports in the tour's More step",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-307/before-1.png",
+      "caption": "The More step leaves out Reports"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-307/after-1.png",
+      "caption": "Reports named, in More's order"
+    }
+  ]
+}

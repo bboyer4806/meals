@@ -1,0 +1,16 @@
+{
+  "ticket": "MEA-306",
+  "title": "UI Review: Drop the household name from the header",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-306/before-1.png",
+      "caption": "Household name beside Meals, cut off at 412 px"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-306/after-1.png",
+      "caption": "Meals, Help and More only"
+    }
+  ]
+}
