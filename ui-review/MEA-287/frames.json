@@ -1,0 +1,16 @@
+{
+  "ticket": "MEA-287",
+  "title": "UI Review: Add previous and next day buttons to a dinner's page",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-287/before-1.png",
+      "caption": "Only ‹ Week of Dec 6 leads off the page"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-287/after-1.png",
+      "caption": "‹ Thu and Sat › beside the date open those days"
+    }
+  ]
+}

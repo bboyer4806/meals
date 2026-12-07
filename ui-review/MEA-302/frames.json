@@ -1,0 +1,32 @@
+{
+  "ticket": "MEA-302",
+  "title": "UI Review: Simplify the Menu's Requests",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-302/before-1.png",
+      "caption": "Edit, Complete and Remove on their own line; two Request buttons wrap"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-302/before-2.png",
+      "caption": "Request a dish sheet"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-302/after-1.png",
+      "caption": "One actions button per request, one Request button"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-302/after-2.png",
+      "caption": "Request asks dish or restaurant first"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-302/after-3.png",
+      "caption": "Dish picked: its fields as now"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-302/after-4.png",
+      "caption": "Actions for Beef Stroganoff opened"
+    }
+  ]
+}

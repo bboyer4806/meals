@@ -1,0 +1,24 @@
+{
+  "ticket": "MEA-291",
+  "title": "UI Review: Hide the header, tabs and feedback button in the cooking view",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-291/before-1.png",
+      "caption": "Header, tab bar and feedback button around the recipe"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-291/before-2.png",
+      "caption": "Scrolled to the sauce: they stay on screen"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-291/after-1.png",
+      "caption": "Own top line with Back to recipe and Help, nothing else"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-291/after-2.png",
+      "caption": "Scrolled to the sauce: the whole screen is the recipe"
+    }
+  ]
+}

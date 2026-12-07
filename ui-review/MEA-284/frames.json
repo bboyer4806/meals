@@ -1,0 +1,24 @@
+{
+  "ticket": "MEA-284",
+  "title": "UI Review: Shorten the Menu's day rows",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-284/before-1.png",
+      "caption": "Friday: crossed-off days fill the screen, tonight needs a scroll"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-284/before-2.png",
+      "caption": "Whole week as one page, tab bar left out"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-284/after-1.png",
+      "caption": "Past days one dimmed line, tonight on the first screen"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-284/after-2.png",
+      "caption": "Whole week in the same page height"
+    }
+  ]
+}

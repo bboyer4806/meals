@@ -1,0 +1,16 @@
+{
+  "ticket": "MEA-299",
+  "title": "UI Review: Keep Save and Cancel on screen in the recipe editor",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-299/before-1.png",
+      "caption": "Midway down the editor, Save is 1,374 px below the screen"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-299/after-1.png",
+      "caption": "Save and Cancel pinned above the tab bar"
+    }
+  ]
+}

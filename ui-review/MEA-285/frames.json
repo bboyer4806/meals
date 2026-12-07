@@ -1,0 +1,24 @@
+{
+  "ticket": "MEA-285",
+  "title": "UI Review: Put cooking first on the recipe page",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-285/before-1.png",
+      "caption": "First screen: Tried it, ratings and Request; Cook and ingredients below it"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-285/before-2.png",
+      "caption": "Whole page (2,366 px)"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-285/after-1.png",
+      "caption": "First screen: Edit beside the name, times, servings, Cook, Ingredients"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-285/after-2.png",
+      "caption": "Whole page: recipe first, then the household block, Print and Archive"
+    }
+  ]
+}

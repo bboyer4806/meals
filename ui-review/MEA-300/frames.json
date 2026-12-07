@@ -1,0 +1,20 @@
+{
+  "ticket": "MEA-300",
+  "title": "UI Review: Type a recipe's ingredients in one text box",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-300/before-1.png",
+      "caption": "Ingredients as rows of four fields, 157 px each"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-300/after-1.png",
+      "caption": "One box, one ingredient per line, # for sections"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-300/after-2.png",
+      "caption": "Failed Save: line 4's item erased, its problem under the box"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "ticket": "MEA-304",
+  "title": "UI Review: Fold older releases on What's new",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-304/before-1.png",
+      "caption": "End of 1.22, then 1.21 and every older release in full (20,725 px page)"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-304/after-1.png",
+      "caption": "1.22 in full, then each older release folded under its version and date"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-304/after-2.png",
+      "caption": "1.21 opened with a tap"
+    }
+  ]
+}

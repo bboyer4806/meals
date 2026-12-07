@@ -1,0 +1,28 @@
+{
+  "ticket": "MEA-292",
+  "title": "UI Review: Suggest dinners on an unplanned day",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-292/before-1.png",
+      "caption": "First screen: type, dishes and servings, no suggestions"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-292/before-2.png",
+      "caption": "End of the page: Copy a dinner, then the requests"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-292/after-1.png",
+      "caption": "Ideas leads: the active requests with Add"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-292/after-2.png",
+      "caption": "The five most-made dinners from Copy a dinner's list"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-292/after-3.png",
+      "caption": "Five Forgotten Favorites, then the page as now"
+    }
+  ]
+}

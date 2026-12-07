@@ -1,0 +1,24 @@
+{
+  "ticket": "MEA-308",
+  "title": "UI Review: Prefill servings and show readable time zones on setup",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-308/before-1.png",
+      "caption": "Servings starts empty; time zone shows America/Chicago"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-308/before-2.png",
+      "caption": "The time zone list, opened as a listbox for the screenshot: raw IANA names"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-308/after-1.png",
+      "caption": "Servings starts at 4; time zone reads Chicago (Central Time)"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-308/after-2.png",
+      "caption": "The list as a listbox for the screenshot: city and zone name, from Intl"
+    }
+  ]
+}

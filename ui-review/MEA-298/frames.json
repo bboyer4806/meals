@@ -1,0 +1,16 @@
+{
+  "ticket": "MEA-298",
+  "title": "UI Review: Mark recipes that have details instead of those that don't",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-298/before-1.png",
+      "caption": "No recipe on 76 of 85 cards; the 2 recipes here have no label"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-298/after-1.png",
+      "caption": "Recipe on Baked Salmon and Beef Stroganoff, no badge on the rest"
+    }
+  ]
+}

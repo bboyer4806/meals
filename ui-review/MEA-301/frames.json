@@ -1,0 +1,40 @@
+{
+  "ticket": "MEA-301",
+  "title": "UI Review: Say 1 Egg, not 1 Eggs, in recipe amounts",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-301/before-1.png",
+      "caption": "Chicken Parmesan: 1 Eggs, 1 Yellow Onions"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-301/before-2.png",
+      "caption": "Baked Salmon: 1/2 Lemons"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-301/before-3.png",
+      "caption": "Cooking view: 1 Eggs, 1 Yellow Onions"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-301/before-4.png",
+      "caption": "Spaghetti at 4 of its 6 servings, as Thursday's dinner opens it: 2/3 Yellow Onions"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-301/after-1.png",
+      "caption": "1 Egg, 1 Yellow Onion; 1 cup Bread Crumbs stays"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-301/after-2.png",
+      "caption": "1/2 Lemon"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-301/after-3.png",
+      "caption": "Cooking view: 1 Egg, 1 Yellow Onion"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-301/after-4.png",
+      "caption": "Scaled amounts too: 2/3 Yellow Onion"
+    }
+  ]
+}

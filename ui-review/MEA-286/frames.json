@@ -1,0 +1,32 @@
+{
+  "ticket": "MEA-286",
+  "title": "UI Review: Trim the controls above the Recipes list",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-286/before-1.png",
+      "caption": "First recipe at 662 px, under the controls and 7 rows of tags"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-286/before-2.png",
+      "caption": "Grouped, picked with the List and Grouped buttons"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-286/before-3.png",
+      "caption": "End of the list: nothing after the last recipe"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-286/after-1.png",
+      "caption": "New recipe beside the title; first recipe up 112 px, at 550 px"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-286/after-2.png",
+      "caption": "Sort set to Last made shows the Grouped groups"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-286/after-3.png",
+      "caption": "Show archived and Import from a CSV file at the end"
+    }
+  ]
+}

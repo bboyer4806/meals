@@ -1,0 +1,28 @@
+{
+  "ticket": "MEA-303",
+  "title": "UI Review: Label Move and group a dinner's less-used actions",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-303/before-1.png",
+      "caption": "Move is the calendar icon after the date"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-303/before-2.png",
+      "caption": "Add to party list and Clear each take room under the dinner"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-303/after-1.png",
+      "caption": "Move, with its icon, beside the date"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-303/after-2.png",
+      "caption": "One More actions button beside Copy a dinner; Clear's row is gone"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-303/after-3.png",
+      "caption": "More actions opened: Add to party list and Clear"
+    }
+  ]
+}

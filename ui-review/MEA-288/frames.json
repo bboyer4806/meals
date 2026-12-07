@@ -1,0 +1,20 @@
+{
+  "ticket": "MEA-288",
+  "title": "UI Review: Save a dinner's servings and note without a Save button",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-288/before-1.png",
+      "caption": "Servings changed to 6 wait for Save, which goes back to the week"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-288/after-1.png",
+      "caption": "No Save: the change saves where it is, and the card says Saved"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-288/after-2.png",
+      "caption": "A save that fails says why under the field and keeps the 150 typed"
+    }
+  ]
+}

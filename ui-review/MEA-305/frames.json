@@ -1,0 +1,32 @@
+{
+  "ticket": "MEA-305",
+  "title": "UI Review: Move Send feedback into the Help sheet",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-305/before-1.png",
+      "caption": "Mid-scroll, the round button covers Print"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-305/before-2.png",
+      "caption": "Help on a recipe"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-305/before-3.png",
+      "caption": "Tour step 5 of 6, Help, with a Send feedback step after it"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-305/after-1.png",
+      "caption": "No round button, so Print is clear"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-305/after-2.png",
+      "caption": "Help ends with Send feedback, which opens the Send feedback sheet"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-305/after-3.png",
+      "caption": "Help is the last step, 5 of 5, and says feedback is sent from Help"
+    }
+  ]
+}

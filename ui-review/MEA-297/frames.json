@@ -1,0 +1,24 @@
+{
+  "ticket": "MEA-297",
+  "title": "UI Review: Shorten the Items list",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-297/before-1.png",
+      "caption": "Intro says \"Everything you've added\"; nearly every row says No store yet (22,320 px page)"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-297/before-2.png",
+      "caption": "Further down: Apples and Avocados show their store; the rest say No store yet"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-297/after-1.png",
+      "caption": "New intro; no store and nothing bought shows the name alone, same row height (22,231 px)"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-297/after-2.png",
+      "caption": "Apples and Avocados keep their line; Baby Carrots, with no image, is one line"
+    }
+  ]
+}
