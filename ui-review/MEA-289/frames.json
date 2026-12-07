@@ -1,0 +1,20 @@
+{
+  "ticket": "MEA-289",
+  "title": "UI Review: Show the grocery add bar's amount, unit and store once an item is typed",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-289/before-1.png",
+      "caption": "Add bar of three rows, about four list lines on screen"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-289/after-1.png",
+      "caption": "One row until something is typed: item field with Add beside it"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-289/after-2.png",
+      "caption": "Milk typed: Quantity, Unit and Store show, filled in as now"
+    }
+  ]
+}

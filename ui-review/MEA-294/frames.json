@@ -1,0 +1,24 @@
+{
+  "ticket": "MEA-294",
+  "title": "UI Review: Line up item names when an item has no image",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-294/before-1.png",
+      "caption": "Birthday Candles and Thai Basil start left of Sparkling Water"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-294/before-2.png",
+      "caption": "Suggestions for \"Bread\": Bread Crumbs starts left of the rest"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-294/after-1.png",
+      "caption": "First-letter placeholders, 40 px: names line up"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-294/after-2.png",
+      "caption": "Suggestions: 32 px placeholder for Bread Crumbs"
+    }
+  ]
+}

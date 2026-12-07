@@ -1,0 +1,24 @@
+{
+  "ticket": "MEA-290",
+  "title": "UI Review: Move Mark all ordered and Mark all received into each store's heading",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-290/before-1.png",
+      "caption": "Whole list: a row of Mark all buttons opens each store group"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-290/before-2.png",
+      "caption": "Costco group: its two buttons before its lines"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-290/after-1.png",
+      "caption": "Whole list: one Mark all button in each store heading, none for No store"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-290/after-2.png",
+      "caption": "Costco's Mark all opened: Mark all ordered and Mark all received"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "ticket": "MEA-296",
+  "title": "UI Review: Put Add to Groceries beside each party list thing",
+  "before": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-296/before-1.png",
+      "caption": "Add to Groceries on a second line under each thing"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-296/before-2.png",
+      "caption": "At 320 px wide"
+    }
+  ],
+  "after": [
+    {
+      "file": "/home/user/meals/ui-review/MEA-296/after-1.png",
+      "caption": "Compact Add at the end of each row, no second line"
+    },
+    {
+      "file": "/home/user/meals/ui-review/MEA-296/after-2.png",
+      "caption": "At 320 px wide: names wrap beside Add, nothing overlaps"
+    }
+  ]
+}
