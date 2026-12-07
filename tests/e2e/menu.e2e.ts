@@ -80,7 +80,7 @@ async function addDish(
 	await dishField(page).fill(typed);
 	if (pick === 'new') {
 		await page.getByRole('option', { name: `Add “${typed}” as a new dish` }).click();
-		await addButton(page).click();
+
 	} else {
 		await page.getByRole('option', { name: pick.suggestion, exact: true }).click();
 	}
@@ -195,7 +195,7 @@ async function suggestionsHeight(page: Page): Promise<number> {
 
 /**
  * Plans a dinner three days from today with four dishes, which put its dish field low enough on a
- * phone that, with the keyboard closed and the page at its top, the five suggestions for "Cr" (four
+ * phone that, with the keyboard closed and the page at its top, the six suggestions for "Cr" (five
  * dishes and "new dish") would reach the feedback button and the tab bar. Returns its date.
  */
 function addLowDishField(db: Database.Database, householdId: number): string {
@@ -208,7 +208,7 @@ function addLowDishField(db: Database.Database, householdId: number): string {
 			[addRecipe(db, householdId, { name: 'Apple pie' }), 'dessert']
 		]
 	});
-	for (const name of ['Cranberry sauce', 'Creamed corn', 'Crispy potatoes', 'Croissants']) {
+	for (const name of ['Cranberry sauce', 'Creamed corn', 'Crispy potatoes', 'Croissants', 'Croutons']) {
 		addRecipe(db, householdId, { name });
 	}
 	return date;
@@ -390,7 +390,7 @@ test('plans a week with all four dinner types, with dishes and roles', async ({
 	await expect(page).toHaveURL(/\/menu$/);
 	await expect(page.getByRole('heading', { name: 'Menu', level: 1 })).toBeVisible();
 	const weeks = page.getByRole('navigation', { name: 'Weeks' });
-	await expect(weeks.locator('.label')).toHaveText(weekRange(sunday));
+	await expect(weeks.locator('.week-label')).toHaveText(weekRange(sunday));
 	await expect(weeks.getByRole('link', { name: 'This week' })).toHaveAttribute(
 		'aria-current',
 		'page'
@@ -439,12 +439,11 @@ test('plans a week with all four dinner types, with dishes and roles', async ({
 			.get(person.householdId)
 	).toEqual({ servings: 4, ingredients: 0 });
 
-	// A dish already on the dinner isn't added twice.
+	// Suggestions exclude this dinner's dishes, including the exact-name new option.
 	await dishField(page).fill('chicken');
-	await page.getByRole('option', { name: 'Chicken tacos', exact: true }).click();
-	await expect(dishSection(page).getByRole('alert')).toHaveText(
-		'Chicken tacos is already on this dinner'
-	);
+	await expect(page.getByRole('option', { name: 'Chicken tacos', exact: true })).toHaveCount(0);
+	await dishField(page).fill('Chicken tacos');
+	await expect(page.getByRole('listbox')).toHaveCount(0);
 	await expect(dishLinks(page)).toHaveText(['Chicken tacos', 'Garlic bread']);
 
 	// A role picked before adding, then the default again.
@@ -462,8 +461,14 @@ test('plans a week with all four dinner types, with dishes and roles', async ({
 		'Apple pie'
 	]);
 
-	// Changing a role moves the dish to its place.
-	await page.getByLabel('Role for Sweet corn').selectOption('other');
+	// A sequence of role changes saves only the last choice.
+	let rolePosts = 0;
+	page.on('request', (request) => {
+		if (request.method() === 'POST' && new URL(request.url()).search === '?/role') rolePosts++;
+	});
+	const role = page.getByLabel('Role for Sweet corn');
+	await role.selectOption('dessert');
+	await role.selectOption('other');
 	await expect(dishLinks(page)).toHaveText([
 		'Chicken tacos',
 		'Garlic bread',
@@ -471,7 +476,8 @@ test('plans a week with all four dinner types, with dishes and roles', async ({
 		'Apple pie',
 		'Sweet corn'
 	]);
-	await expect(page.getByLabel('Role for Sweet corn')).toHaveValue('other');
+	await expect(role).toHaveValue('other');
+	expect(rolePosts).toBe(1);
 
 	// Removing a dish takes it off the dinner, not out of the recipes.
 	await page.getByRole('button', { name: 'Remove Sweet corn' }).click();
@@ -568,7 +574,7 @@ test('plans a week with all four dinner types, with dishes and roles', async ({
 	const nextSunday = addDays(sunday, 7);
 	await weeks.getByRole('link', { name: 'Next' }).click();
 	await expect(page).toHaveURL(new RegExp(`/menu\\?week=${nextSunday}$`));
-	await expect(weeks.locator('.label')).toHaveText(weekRange(nextSunday));
+	await expect(weeks.locator('.week-label')).toHaveText(weekRange(nextSunday));
 	await expect(page.locator('a.day .date')).toHaveText(
 		Array.from({ length: 7 }, (_, index) => dayLabel(addDays(nextSunday, index)))
 	);
@@ -577,12 +583,12 @@ test('plans a week with all four dinner types, with dishes and roles', async ({
 	await expect(weeks.getByRole('link', { name: 'This week' })).not.toHaveAttribute('aria-current');
 	await weeks.getByRole('link', { name: 'This week' }).click();
 	await expect(page).toHaveURL(/\/menu$/);
-	await expect(weeks.locator('.label')).toHaveText(weekRange(sunday));
+	await expect(weeks.locator('.week-label')).toHaveText(weekRange(sunday));
 	await expect(day(page, sun).locator('.note')).toHaveText('Birthday dinner');
 	const lastSunday = addDays(sunday, -7);
 	await weeks.getByRole('link', { name: 'Previous' }).click();
 	await expect(page).toHaveURL(new RegExp(`/menu\\?week=${lastSunday}$`));
-	await expect(weeks.locator('.label')).toHaveText(weekRange(lastSunday));
+	await expect(weeks.locator('.week-label')).toHaveText(weekRange(lastSunday));
 	await expect(page.locator('a.day .date').first()).toHaveText(dayLabel(lastSunday));
 	await expect(page.locator('a.day', { hasText: 'Not planned' })).toHaveCount(7);
 });
@@ -1454,7 +1460,7 @@ for (const screen of SCREENS) {
 				await expect(row.getByRole('status')).toHaveText(statuses);
 				expect(await tallerThanScreen(page, row)).toBe(true);
 				// That line is on screen, clear of the header and the tabs.
-				const saved = row.locator('.dinner .label', { hasText: label }).getByRole('status');
+				const saved = row.locator('.dinner .dinner-label', { hasText: label }).getByRole('status');
 				await expect(saved).toBeInViewport({ ratio: 1 });
 				expect(await uncovered(saved)).toBe(true);
 			}
@@ -1585,7 +1591,7 @@ test('offers to restore an archived dish typed by name, and keeps archived dishe
 	await newRole(page).selectOption('dessert');
 	await dishField(page).fill('banana bread');
 	await page.getByRole('option', { name: 'Add “banana bread” as a new dish' }).click();
-	await addButton(page).click();
+
 	const dialog = page.getByRole('dialog', { name: 'Banana bread' });
 	await expect(dialog).toContainText(
 		'Banana bread is archived. Restore it and add it to this dinner?'
@@ -1754,12 +1760,16 @@ test('keeps Add under the dish field on a phone, never covered or moved by the s
 	await expect(dishField(page)).toHaveValue('');
 	await expect(dishField(page)).toBeFocused();
 
-	// Tapping "new dish" adds nothing until Add.
+	// Tapping the new option adds the dish immediately.
 	await dishField(page).fill('Sweet corn');
-	await page.getByRole('option', { name: 'Add “Sweet corn” as a new dish' }).tap();
+	await dishField(page).press('Escape');
 	await expect(list).toHaveCount(0);
-	await expect(dishField(page)).toHaveValue('Sweet corn');
-	await addButton(page).tap();
+	await dishField(page).press('ArrowDown');
+	await expect(page.getByRole('listbox', { name: 'Dish suggestions' })).toBeVisible();
+	await dishField(page).press('Enter');
+	await expect(dishSection(page).getByText('Added Sweet corn.', { exact: true })).toBeAttached();
+	await expect(list).toHaveCount(0);
+
 	await expect(dishLinks(page)).toHaveText(['Wild rice', 'Garlic bread', 'Sweet corn']);
 	await expect(dishField(page)).toHaveValue('');
 	expect(adds()).toBe(3);
@@ -1781,7 +1791,7 @@ test('keeps the dish suggestions under the header, tab bar and feedback button, 
 	await open(page, `/menu/${date}`);
 	await dishField(page).fill('Cr');
 	const list = page.getByRole('listbox');
-	await expect(list.getByRole('option')).toHaveCount(5);
+	await expect(list.getByRole('option')).toHaveCount(6);
 	// They open above the tab bar (MEA-238).
 	expect(await suggestionsAt(recipesTab)).toBe(false);
 
@@ -1828,7 +1838,7 @@ test('scrolls the dish suggestions above the tab bar as they open, only when and
 	// At the top of the page they'd reach the tab bar, so it scrolls just far enough to show them
 	// above it. The field, the role and Add stay in their places over them, clear of the header.
 	await dishField(page).fill('Cr');
-	await expect(list.getByRole('option')).toHaveCount(5);
+	await expect(list.getByRole('option')).toHaveCount(6);
 	expect(await scrolled(page)).toBeGreaterThan(0);
 	const shown = await edges(list);
 	expect(tabsTop - shown.bottom).toBeGreaterThan(0);
@@ -1927,7 +1937,7 @@ test('keeps the dish field and its suggestions above a phone keyboard as it open
 	await open(page, `/menu/${date}`);
 	const tabsTop = (await edges(page.getByRole('navigation', { name: 'Main' }))).top;
 	await dishField(page).fill('Cr');
-	await expect(options).toHaveCount(5);
+	await expect(options).toHaveCount(6);
 	await expectDishesShownAbove(page, tabsTop);
 	const usual = await suggestionsHeight(page);
 
@@ -2065,12 +2075,12 @@ test('asks before Save leaves a dish name typed and not added, naming it (MEA-12
 		void dialog.dismiss();
 	});
 
-	// "Add ... as a new dish" only fills the name in, and Save doesn't add it, so going to the
+	// A name typed without adding it stays unsaved, so going to the
 	// week asks, naming the dish. Staying keeps it, with the note saved.
 	await open(page, `/menu/${date}`);
 	await page.getByLabel('Note', { exact: true }).fill('Taco night at 6');
 	await dishField(page).fill('Garlic bread');
-	await page.getByRole('option', { name: 'Add “Garlic bread” as a new dish' }).click();
+	await dishField(page).press('Escape');
 	await expect(dishField(page)).toHaveValue('Garlic bread');
 	await page.getByRole('button', { name: 'Save' }).click();
 	await expect.poll(() => questions).toEqual([leaveDish('Garlic bread')]);
@@ -2675,7 +2685,10 @@ test('moves a dinner to an empty date, and swaps it with a planned one', async (
 		void dialog.accept();
 	});
 	await sheet.getByRole('button', { name: `Move to ${dayLabel(wed)}` }).click();
-	await expect(page).toHaveURL(new RegExp(`/menu/${wed}$`));
+	await expect(sheet).toContainText('Swap them?');
+	await sheet.getByRole('button', { name: 'Swap' }).click();
+	await expect(page).toHaveURL(new RegExp(`/menu/${wed}\\?swapped=${tue}$`));
+	await expect(page.getByText(`Eating out moved to ${dayLabel(tue)}.`)).toBeVisible();
 	expect(questions).toEqual([LEAVE, LEAVE]);
 	await expect(dishLinks(page)).toHaveText(['Chicken tacos']);
 	await expect(page.getByLabel('Note', { exact: true })).toHaveValue('Taco night');
@@ -4481,9 +4494,12 @@ test('removes a request for everyone, keeping its recipe', async ({ page, db, pe
 	await open(page, '/menu');
 	const section = requestsSection(page);
 	await expect(section.getByRole('listitem')).toHaveText([/^Gumbo/, /^Chili/]);
-	await section.getByRole('button', { name: 'Remove Gumbo' }).click();
+	await section.getByRole('button', { name: /^Remove Gumbo, asked by / }).click();
+	await expect(section.getByText('Removed Gumbo.')).toBeAttached();
+	await expect(section.getByRole('button', { name: /^Remove Chili, asked by / })).toBeFocused();
 	await expect(section.getByRole('listitem')).toHaveText([/^Chili/]);
 	await section.getByRole('button', { name: 'Remove Chili' }).click();
+	await expect(section.getByRole('heading', { name: 'Requests' })).toBeFocused();
 	await expect(section.getByText('No requests yet.')).toBeVisible();
 	expect(
 		db
@@ -4786,7 +4802,7 @@ test('stops the restaurant at 80 characters and the note at 200, and needs a nam
 /** The week starting on `sunday` shows, at its own address. */
 async function expectWeekShown(page: Page, sunday: string) {
 	await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sunday}$`));
-	await expect(page.getByRole('navigation', { name: 'Weeks' }).locator('.label')).toHaveText(
+	await expect(page.getByRole('navigation', { name: 'Weeks' }).locator('.week-label')).toHaveText(
 		weekRange(sunday)
 	);
 	await expect(day(page, sunday)).toBeVisible();
@@ -5382,6 +5398,7 @@ test("asks for labels to add a requested restaurant beside a day's dinners, up t
 		['E', 'eat_out', 'Taco Bar']
 	]);
 	await expect(page.getByRole('button', { name: 'Add a dinner' })).toHaveCount(0);
+	await expect(page.getByText('This day already has 5 dinners. Clear one to add another.', { exact: true })).toBeVisible();
 	await expect(section.getByText('No requests yet.')).toBeVisible();
 });
 
@@ -5934,11 +5951,12 @@ test('plans two dinners on a day, each with its own label, dishes, Save and Clea
 	await expect(kids.getByLabel('Note', { exact: true })).toHaveValue('');
 	await expect(kids).toContainText('No dishes yet.');
 	expect(labels()).toEqual(['Adults', 'Kids']);
+	await expect(kids.getByRole('heading', { name: 'Dishes', level: 3 })).toBeVisible();
 
 	// A dish added to one dinner goes on that one only.
 	await kids.getByRole('combobox', { name: 'Add a dish' }).fill('Mac and cheese');
 	await page.getByRole('option', { name: 'Add “Mac and cheese” as a new dish' }).click();
-	await kids.getByRole('button', { name: 'Add', exact: true }).click();
+
 	await expect(kids.getByRole('region', { name: 'Dishes' }).getByRole('link')).toHaveText([
 		'Mac and cheese'
 	]);
@@ -5972,7 +5990,9 @@ test('plans two dinners on a day, each with its own label, dishes, Save and Clea
 	// Clearing one leaves the other as the day's only dinner, without a label.
 	await open(page, `/menu/${date}`);
 	await adults.getByRole('button', { name: 'Clear' }).click();
-	await page.getByRole('dialog', { name: 'Clear' }).getByRole('button', { name: 'Clear' }).click();
+	const clear = page.getByRole('dialog', { name: 'Clear Adults?', exact: true });
+	await expect(clear).toContainText('Clear Adults? Its dishes stay in your recipes.');
+	await clear.getByRole('button', { name: 'Clear' }).click();
 	await expect(page.getByRole('region', { name: 'Adults' })).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Kids' })).toHaveCount(0);
 	await expect(page.getByLabel('Label', { exact: true })).toHaveCount(0);
@@ -6137,7 +6157,7 @@ test.describe('dragging days in the week', () => {
 		await open(page, `/menu?week=${sun}`);
 		await drag(page, mon, tue);
 		const row = day(page, tue);
-		await expect(row.locator('.dinner .label')).toHaveText(['Adults', 'Kids']);
+		await expect(row.locator('.dinner .dinner-label')).toHaveText(['Adults', 'Kids']);
 		await expect(row.locator('.dinner').nth(0)).toContainText('After bedtime');
 		await expect(row.locator('.dinner').nth(1)).toContainText('Leftovers');
 		await expect(day(page, mon)).toContainText('Not planned');
@@ -6402,7 +6422,7 @@ test.describe('swiping between weeks', () => {
 	async function showsWeek(page: Page, sunday: string, notes: Record<string, string> = {}) {
 		const dates = Array.from({ length: 7 }, (_, index) => addDays(sunday, index));
 		await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sunday}$`));
-		await expect(page.getByRole('navigation', { name: 'Weeks' }).locator('.label')).toHaveText(
+		await expect(page.getByRole('navigation', { name: 'Weeks' }).locator('.week-label')).toHaveText(
 			weekRange(sunday)
 		);
 		await expect(page.locator('a.day .date')).toHaveText(dates.map((date) => dayLabel(date)));
@@ -6618,7 +6638,7 @@ test.describe('swiping between weeks', () => {
 		});
 		// Wednesday in whichever week shows, so a wrong week change fails at the end, not here.
 		const wednesday = page.locator('a.day').nth(3);
-		const heading = page.getByRole('navigation', { name: 'Weeks' }).locator('.label');
+		const heading = page.getByRole('navigation', { name: 'Weeks' }).locator('.week-label');
 
 		// Less than 60 pixels across.
 		await swipe(wednesday, -50);

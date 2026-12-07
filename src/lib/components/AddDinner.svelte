@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { failureMessage } from '#lib/submit.ts';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { refreshAll } from '$app/navigation';
-	import { DAY_CHANGED, DINNER_CHANGED, DINNER_LABEL_MAX } from '../menu.ts';
+	import { reloadDinner } from '../dinner-changes.ts';
+	import { DAY_CHANGED, DINNER_CHANGED } from '../menu.ts';
+	import DinnerLabels from './DinnerLabels.svelte';
 	import Sheet from './Sheet.svelte';
 
 	// Add a dinner (design 6.9, 7): another dinner on a planned date, such as one for the kids and
@@ -20,9 +22,7 @@
 		onadded: () => void;
 	} = $props();
 
-	const uid = $props.id();
 	let open = $state(false);
-	let busy = $state(false);
 	let problem = $state('');
 	let first = $state('');
 	let label = $state('');
@@ -38,29 +38,21 @@
 		open = true;
 	}
 
-	const submit: SubmitFunction = ({ cancel }) => {
-		if (busy) return cancel();
-		busy = true;
+	const submit: SubmitFunction = () => {
 		problem = '';
 		return async ({ result, update }) => {
-			try {
-				if (result.type === 'failure') {
-					const error =
-						(result.data as { error?: string } | undefined)?.error ??
-						'Something went wrong. Please try again.';
-					problem = error === DINNER_CHANGED ? DAY_CHANGED : error;
-					// Shows the date's dinners as they are now, such as one someone else added, and asks
-					// for the labels they need, so the next try can go through (MEA-146).
-					await refreshAll();
-					asked = count;
-					return;
-				}
-				if (result.type === 'success') open = false;
-				await update({ reset: false });
-				if (result.type === 'success') onadded();
-			} finally {
-				busy = false;
+			if (result.type === 'failure') {
+				const error = failureMessage(result.data);
+				problem = error === DINNER_CHANGED ? DAY_CHANGED : error;
+				// Shows the date's dinners as they are now, such as one someone else added, and asks
+				// for the labels they need, so the next try can go through (MEA-146).
+				await reloadDinner();
+				asked = count;
+				return;
 			}
+			if (result.type === 'success') open = false;
+			await update({ reset: false });
+			if (result.type === 'success') onadded();
 		};
 	};
 </script>
@@ -69,29 +61,8 @@
 
 <Sheet bind:open title="Add a dinner">
 	<form method="POST" action="?/addDinner" use:enhance={send(submit)}>
-		{#if asked === 1}
-			<p>Give each dinner a label, such as Kids or Adults.</p>
-			<div class="field">
-				<label for="{uid}-first">Label for the dinner already planned</label>
-				<input
-					id="{uid}-first"
-					name="firstLabel"
-					autocomplete="off"
-					maxlength={DINNER_LABEL_MAX}
-					bind:value={first}
-				/>
-			</div>
-		{/if}
-		<div class="field">
-			<label for="{uid}-label">Label for the new dinner</label>
-			<input
-				id="{uid}-label"
-				name="label"
-				autocomplete="off"
-				maxlength={DINNER_LABEL_MAX}
-				bind:value={label}
-			/>
-		</div>
+		{#if asked === 1}<p>Give each dinner a label, such as Kids or Adults.</p>{/if}
+		<DinnerLabels showFirst={asked === 1} bind:first bind:label />
 		{#if problem}<p class="error" role="alert">{problem}</p>{/if}
 		<div class="row">
 			<button class="primary">Add dinner</button>

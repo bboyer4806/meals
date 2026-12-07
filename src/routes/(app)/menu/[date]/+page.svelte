@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { deserialize, type SubmitFunction } from '$app/forms';
+	import { deserialize } from '$app/forms';
 	import { beforeNavigate, goto } from '$app/navigation';
+	import { fieldsOf, reconcileEditors, type DinnerDraft } from '#lib/dinner-draft.ts';
+	import { dinnerChanges } from '#lib/dinner-changes.ts';
 	import AddDinner from '#lib/components/AddDinner.svelte';
 	import DayRequests from '#lib/components/DayRequests.svelte';
 	import DinnerEditor, { type Editing, type Typing } from '#lib/components/DinnerEditor.svelte';
@@ -81,17 +83,22 @@
 	// left, the form keeps that dinner, since such a reload, as on coming back to the app (Q11),
 	// would otherwise drop what was typed without a word, and saving plans the date again with it
 	// (6.11, MEA-256).
-	type Slot = { key: number; dinner: Dinner | null; editing: Editing };
+	type Slot = { key: number; dinner: Dinner | null; editing: Editing; draft: DinnerDraft };
 	let nextKey = 0;
-	function slotFor(dinner: Dinner | null, key = nextKey++): Slot {
-		return { key, dinner, editing: dinner ?? unplannedDinner() };
+	function newDraft(editing: Editing): DinnerDraft {
+		const draft = $state({ fields: fieldsOf(editing), saved: fieldsOf(editing), dishName: '' });
+		return draft;
+	}
+	function slotFor(dinner: Dinner | null, key = nextKey++, draft?: DinnerDraft): Slot {
+		const editing = dinner ?? unplannedDinner();
+		return { key, dinner, editing, draft: draft ?? newDraft(editing) };
 	}
 	function freshSlots(now: Dinner[]): Slot[] {
 		return now.length > 0 ? now.map((dinner) => slotFor(dinner)) : [slotFor(null)];
 	}
 	/** A form that keeps a dinner gone from the date, for Save to plan the date again with it. */
-	function heldSlot(editing: Editing, key = nextKey++): Slot {
-		return { key, dinner: null, editing };
+	function heldSlot(editing: Editing, key = nextKey++, draft = newDraft(editing)): Slot {
+		return { key, dinner: null, editing, draft };
 	}
 	let slots = $state.raw<Slot[]>(untrack(() => freshSlots(data.dinners)));
 	const editors: Record<number, ReturnType<typeof DinnerEditor> | null> = $state({});
@@ -100,81 +107,8 @@
 	const CLEARED_OR_MOVED =
 		'Someone cleared or moved this dinner. Save to plan it again with what you typed.';
 
-	// How many of this page's own changes are on their way, each from when it's sent until the
-	// reload after it settles, or the page it goes to opens. Any reload meanwhile can show what
-	// they did, so it's the person's own: what it takes off the page goes without a word, and
-	// what's typed in the forms stays for Save, also when a change planned the date. A change that
-	// didn't go through changed nothing, so it stops counting when its answer comes, and the
-	// reload after it shows what someone else did (MEA-128).
-	let ownChanges = 0;
-
-	// The form whose change is planning the date, sent while it had no dinner. Until the reload
-	// after it, the page's other forms still show the date as not planned, so what's sent from
-	// them meanwhile would go to no dinner and be refused. It waits instead, and is sent again
-	// once the page shows the dinner just planned: the latest from each form, in the order they
-	// were first sent (MEA-128).
-	let planning: HTMLFormElement | null = null;
-	const waiting = new Map<HTMLFormElement, HTMLElement | null>();
-
-	/**
-	 * Sends one of the page's own changes, counted while it's on its way, or holds it while
-	 * another form's change is planning the date.
-	 */
-	function send(submit: SubmitFunction): SubmitFunction {
-		return async (input) => {
-			if (planning !== null && input.formElement !== planning) {
-				waiting.set(input.formElement, input.submitter);
-				return input.cancel();
-			}
-			const plans = planning === null && dinners.length === 0;
-			if (plans) planning = input.formElement;
-			ownChanges += 1;
-			let cancelled = false;
-			const callback = await submit({
-				...input,
-				cancel: () => {
-					cancelled = true;
-					input.cancel();
-				}
-			});
-			if (cancelled) {
-				ownChanges -= 1;
-				if (plans) await endPlanning(true);
-				return;
-			}
-			return async (options) => {
-				// Moving and saving go to another page, so they count until it opens. The page this
-				// one keeps for Back then knows the move was the person's own (MEA-256).
-				const went = options.result.type === 'success' || options.result.type === 'redirect';
-				if (!went) ownChanges -= 1;
-				try {
-					await (callback ? callback(options) : options.update());
-				} finally {
-					if (went) ownChanges -= 1;
-					if (plans) await endPlanning(options.result.type === 'success');
-				}
-			};
-		};
-	}
-
-	/**
-	 * Once the change planning the date is done, sends again what waited for it, each made as the
-	 * person made it, so a switch or a copy that would now take dishes off asks first. When that
-	 * change didn't go through, nothing that waited is sent: the page says why, and the person
-	 * can make them again.
-	 */
-	async function endPlanning(sendAgain: boolean): Promise<void> {
-		planning = null;
-		const waited = [...waiting];
-		waiting.clear();
-		if (!sendAgain) return;
-		// Once the forms show the dinner just planned.
-		await tick();
-		for (const [form, submitter] of waited) {
-			if (submitter) submitter.click();
-			else form.requestSubmit();
-		}
-	}
+	const changes = dinnerChanges(() => dinners.length === 0);
+	const { send } = changes;
 
 	// What's typed in a dinner's forms and not saved, under the dinner they're for (MEA-202,
 	// MEA-240, MEA-256).
@@ -340,7 +274,7 @@
 	function capture(): Kept {
 		const typed = slots.map(draftOf).filter((draft) => draft !== null);
 		const waited = moved.flatMap((group) => group.drafts);
-		return { drafts: [...typed, ...finding, ...waited], own: ownChanges > 0 };
+		return { drafts: [...typed, ...finding, ...waited], own: changes.own };
 	}
 
 	/**
@@ -381,9 +315,9 @@
 	 * that dinner went and keeps it (MEA-256).
 	 */
 	function reconcile(now: Dinner[], own: boolean): void {
-		const targets: (Dinner | null)[] = now.length > 0 ? now : [null];
-		const isFor = (slot: Slot, target: Dinner | null) => slot.editing.id === (target?.id ?? null);
-		const gone = slots.filter((slot) => !targets.some((target) => isFor(slot, target)));
+		const { matches, held, unused } = reconcileEditors(
+			slots, now, own, (slot) => editors[slot.key]?.hasUnsaved() ?? false
+		);
 		const next: Slot[] = [];
 		const lost: Lost[] = [];
 		// What was typed for a slot's dinner when it just went, someone else's doing, kept in the
@@ -392,24 +326,12 @@
 			const draft = !own && slot.dinner ? draftOf(slot) : null;
 			return slot.dinner && draft ? { id: slot.dinner.id, draft, key } : null;
 		};
-		let held = false;
-		for (const target of targets) {
-			const same = slots.find((slot) => isFor(slot, target));
-			if (target === null && !same && !own) {
-				const unsaved = gone.filter((slot) => editors[slot.key]?.hasUnsaved());
-				if (unsaved.length > 0) {
-					for (const slot of unsaved) {
-						gone.splice(gone.indexOf(slot), 1);
-						next.push(heldSlot(slot.editing, slot.key));
-						// Found out once, when the dinner goes; later reloads find it still gone.
-						const entry = lostFrom(slot, slot.key);
-						if (entry) lost.push(entry);
-					}
-					held = true;
-					continue;
-				}
-			}
-			const slot = same ?? gone.shift();
+		for (const slot of held) {
+			next.push(heldSlot(slot.editing, slot.key, slot.draft));
+			const entry = lostFrom(slot, slot.key);
+			if (entry) lost.push(entry);
+		}
+		for (const { target, same, slot } of matches) {
 			if (!slot) {
 				next.push(slotFor(target));
 				continue;
@@ -436,15 +358,16 @@
 				// note isn't replaced unseen, and what was typed goes in the notice to copy.
 				lostTyped(editor, 'Someone put another dinner on this date');
 				void tick().then(() => editor.reset());
-			} else if (!own && withDishes(slot.dinner) && !withDishes(target)) {
+			} else if (withDishes(slot.dinner) && !withDishes(target)) {
 				// Someone switched it to a type without dishes, which takes the dish field away.
 				const name = editor?.nameLost();
-				if (name) void showNotice(name);
+				slot.draft.dishName = '';
+				if (name && !own) void showNotice(name);
 			}
-			next.push(slotFor(target, slot.key));
+			next.push(slotFor(target, slot.key, slot.draft));
 		}
 		// Editors left over: someone cleared or moved their dinners while others are on the date.
-		for (const slot of gone) {
+		for (const slot of unused) {
 			const editor = editors[slot.key];
 			const entry = lostFrom(slot, null);
 			if (entry) lost.push(entry);
@@ -453,7 +376,7 @@
 			}
 		}
 		// The form held for a cleared dinner has nothing left to save, so its notice goes too.
-		if (!held) {
+		if (!held.length) {
 			dropNotice(CLEARED);
 			dropNotice(CLEARED_OR_MOVED);
 		}
@@ -478,7 +401,7 @@
 				if (brought.length > 0) void tick().then(() => restore({ drafts: brought, own: false }));
 				return;
 			}
-			reconcile(now.dinners, ownChanges > 0);
+			reconcile(now.dinners, changes.own);
 		});
 	});
 
@@ -608,6 +531,7 @@
 		<DinnerEditor
 			dinner={slot.dinner}
 			editing={slot.editing}
+			draft={slot.draft}
 			{labeled}
 			suggestions={data.dishes}
 			partyLists={data.partyLists}
@@ -619,10 +543,13 @@
 		/>
 	{/each}
 
+	{#if data.swap?.names}<p role="status">{data.swap.names} moved to {formatDateLabel(data.swap.from, { today: data.today })}.</p>{/if}
 	{#if dinners.length > 0 && dinners.length < MAX_DINNERS}
 		<div class="add">
 			<AddDinner count={dinners.length} {send} onadded={added} />
 		</div>
+	{:else if dinners.length >= MAX_DINNERS}
+		<p class="muted">This day already has {MAX_DINNERS} dinners. Clear one to add another.</p>
 	{/if}
 
 	<DayRequests

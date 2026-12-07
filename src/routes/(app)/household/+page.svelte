@@ -123,6 +123,7 @@
 						<input type="hidden" name="id" value={member.id} />
 						<ConfirmButton
 							label="Remove"
+							ariaLabel={`Remove ${member.displayName}`}
 							message={`Remove ${member.displayName}? They won't be able to sign in until someone invites them again.`}
 							confirmLabel="Remove"
 							danger
@@ -157,7 +158,7 @@
 					<span class="grow">{invite.email}</span>
 					<form method="POST" action="?/cancelInvite" use:enhance={send('invite')}>
 						<input type="hidden" name="id" value={invite.id} />
-						<button class="quiet">Cancel</button>
+						<button class="quiet" aria-label="Cancel invite for {invite.email}">Cancel</button>
 					</form>
 				</li>
 			{/each}
@@ -181,7 +182,7 @@
 			{#each activeStores as store (store.id)}
 				<li class="row">
 					<span class="grow">{store.name}</span>
-					<button class="quiet" onclick={() => editStore(store)}>Edit</button>
+					<button class="quiet" aria-label="Edit {store.name}" onclick={() => editStore(store)}>Edit</button>
 				</li>
 			{/each}
 		</ul>
@@ -194,7 +195,7 @@
 					<span class="grow muted">{store.name}</span>
 					<form method="POST" action="?/restoreStore" use:enhance={send('stores')}>
 						<input type="hidden" name="id" value={store.id} />
-						<button class="quiet">Restore</button>
+						<button class="quiet" aria-label="Restore {store.name}">Restore</button>
 					</form>
 				</li>
 			{/each}

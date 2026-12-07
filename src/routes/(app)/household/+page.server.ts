@@ -12,6 +12,7 @@ import {
 } from '#lib/server/data/households.ts';
 import {
 	createStore,
+	storeNameProblem,
 	listStores,
 	renameStore,
 	setStoreArchived,
@@ -42,9 +43,7 @@ const TOO_MANY_INVITES =
 
 function storeNameFailure(action: string, name: string, result: StoreNameResult) {
 	if (result.kind === 'saved') return null;
-	const error = result.archived
-		? `${name} is archived. Restore it from the archived stores.`
-		: `You already have a store called ${name}.`;
+	const error = storeNameProblem(name, result.archived);
 	return fail(400, { action, error });
 }
 

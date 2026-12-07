@@ -120,12 +120,12 @@ test('orders and receives a store, then suggests that store next time', async ({
 	const walmart = group(page, 'Walmart');
 	await expect(walmart.getByRole('button', { name: /Milk\s*2 gal/ })).toBeVisible();
 
-	await walmart.getByRole('button', { name: 'Mark all ordered' }).click();
+	await walmart.getByRole('button', { name: 'Mark all Walmart items ordered' }).click();
 	await expect(page.getByRole('dialog')).toContainText('Mark 2 Walmart items as ordered?');
 	await confirm(page, 'Mark ordered');
 	await expect(walmart.getByRole('heading', { name: 'Ordered' })).toBeVisible();
 
-	await walmart.getByRole('button', { name: 'Mark all received' }).click();
+	await walmart.getByRole('button', { name: 'Mark all Walmart items received' }).click();
 	await confirm(page, 'Mark received');
 	await expect(walmart.getByRole('heading', { name: 'Received today' })).toBeVisible();
 	await expect(walmart.getByRole('button', { name: 'Undo received: Milk' })).toBeVisible();
@@ -168,7 +168,7 @@ test('marks only the lines the question counted, and says how many changed', asy
 	const eggsStatus = () =>
 		db.prepare('select status from grocery_needs where id = ?').pluck().get(eggs);
 
-	await walmart.getByRole('button', { name: 'Mark all ordered' }).click();
+	await walmart.getByRole('button', { name: 'Mark all Walmart items ordered' }).click();
 	await expect(page.getByRole('dialog')).toContainText('Mark 2 Walmart items as ordered?');
 	await confirm(page, 'Mark ordered');
 	await expect(walmart.getByRole('status')).toHaveText('Marked 2 Walmart items as ordered.');
@@ -180,7 +180,7 @@ test('marks only the lines the question counted, and says how many changed', asy
 		Date.now(),
 		eggs
 	);
-	await walmart.getByRole('button', { name: 'Mark all received' }).click();
+	await walmart.getByRole('button', { name: 'Mark all Walmart items received' }).click();
 	await expect(page.getByRole('dialog')).toContainText('Mark 2 ordered Walmart items as received?');
 	await confirm(page, 'Mark received');
 	await expect(walmart.getByRole('status')).toHaveText('Marked 2 Walmart items as received.');
@@ -1014,7 +1014,7 @@ test("keeps the list, an open sheet and what was typed when an action can't reac
 	await dialog.getByRole('button', { name: 'Close' }).click();
 
 	// Mark all says so in its store's group.
-	await aldi.getByRole('button', { name: 'Mark all ordered' }).click();
+	await aldi.getByRole('button', { name: 'Mark all Aldi items ordered' }).click();
 	await confirm(page, 'Mark ordered');
 	await expect(aldi.getByRole('alert')).toHaveText(UNREACHABLE);
 
@@ -1665,4 +1665,39 @@ test('goes back to Groceries from Grocery History and Items, opened from Groceri
 		await back.click();
 		await expect(page).toHaveURL(/\/groceries$/);
 	}
+});
+
+test('creates a store while receiving or editing a line', async ({ page, db, person }) => {
+	addLines(db, person.householdId, null, ['Milk', 'Coffee']);
+	await open(page, '/groceries');
+	await page.getByRole('button', { name: 'Mark received: Milk' }).click();
+	const picker = page.getByRole('dialog', { name: 'Where did you get it?' });
+	await picker.getByLabel('New store').fill('Local market');
+	await picker.getByRole('button', { name: 'Add store and mark received' }).click();
+	await expect(group(page, 'Local market').getByRole('button', { name: 'Undo received: Milk' })).toBeVisible();
+
+	await lineIn(page, 'No store', 'Coffee').click();
+	const editor = page.getByRole('dialog', { name: 'Coffee' });
+	await editor.getByLabel('Store', { exact: true }).selectOption('new');
+	await editor.getByLabel('New store').fill('Local market');
+	await editor.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(editor.getByRole('alert')).toHaveText('You already have a store called Local market.');
+	await editor.getByLabel('New store').fill('Corner shop');
+	await editor.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(group(page, 'Corner shop').getByRole('button', { name: 'Mark received: Coffee' })).toBeVisible();
+});
+
+test('prints the contents of a collapsed store and keeps it closed afterwards', async ({ page, db, person }) => {
+	const store = addStore(db, person.householdId, 'Corner shop');
+	addLines(db, person.householdId, store, ['Coffee']);
+	await open(page, '/groceries');
+	const section = group(page, 'Corner shop');
+	await section.locator('summary').click();
+	await expect(section).not.toHaveAttribute('open');
+	await page.emulateMedia({ media: 'print' });
+	expect(await section.evaluate((el) => getComputedStyle(el, '::details-content').contentVisibility)).toBe('visible');
+	await expect(addForm(page)).toBeHidden();
+	await expect(section.locator('.group-actions')).toBeHidden();
+	await page.emulateMedia({ media: 'screen' });
+	await expect(section).not.toHaveAttribute('open');
 });

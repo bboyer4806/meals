@@ -239,7 +239,7 @@ export function listHistory(householdId: number, search: string, limit: number):
 			and(
 				eq(groceryNeeds.householdId, householdId),
 				eq(groceryNeeds.status, 'received'),
-				search === '' ? undefined : sql`instr(fold(${items.name}), fold(${search})) > 0`
+				search === '' ? undefined : sql`instr(search_key(${items.name}), search_key(${search})) > 0`
 			)
 		)
 		.orderBy(desc(groceryNeeds.receivedAt), desc(groceryNeeds.id))

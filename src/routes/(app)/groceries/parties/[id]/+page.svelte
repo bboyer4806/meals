@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { failureMessage } from '#lib/submit.ts';
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
@@ -12,7 +13,6 @@
 	let { data, form } = $props();
 
 	type Thing = (typeof data.list.items)[number];
-	type Failure = { error?: string } | undefined;
 
 	const activeStores = $derived(data.stores.filter((store) => store.archivedAt === null));
 	// What Add all would add: everything not yet bought or on Groceries (design 6.15).
@@ -37,9 +37,6 @@
 		return parts.join(' · ');
 	}
 
-	function failureMessage(data: unknown) {
-		return (data as Failure)?.error ?? 'Something went wrong. Please try again.';
-	}
 
 	// The add form. When the name matches an item, the unit used last time is filled in (design
 	// 6.4), but never over one the person changed since.

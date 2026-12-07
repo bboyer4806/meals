@@ -276,7 +276,7 @@ test('manages stores and invites', async ({ page, db, person }) => {
 	const invited = card(page, 'Members').getByRole('status');
 	await expect(invited).toHaveText('');
 	const said = await newTexts(invited);
-	await page.getByRole('button', { name: 'Invite' }).click();
+	await page.getByRole('button', { name: 'Invite', exact: true }).click();
 	await expect(invited).toHaveText(sent);
 	await expect.poll(said).toEqual([sent]);
 	await expect(page.getByLabel('Email')).toHaveValue('');
@@ -325,7 +325,7 @@ test("shows an invite whose email couldn't be sent as saved, and says so (MEA-26
 	await answerAction(page, '/household', 'invite', { action: 'invite', error: notSent });
 	await page.getByLabel('Email').fill(friend);
 	addInvite(db, friend, person.householdId);
-	await page.getByRole('button', { name: 'Invite' }).click();
+	await page.getByRole('button', { name: 'Invite', exact: true }).click();
 	await expect(page.getByRole('alert')).toHaveText(notSent);
 	await expect(card(page, 'Members').getByRole('status')).toHaveText('');
 	await expect(page.getByLabel('Email')).toHaveValue('');
@@ -338,7 +338,7 @@ test('keeps a household to 20 invites waiting (MEA-112)', async ({ page, db, per
 	await open(page, '/household');
 
 	await page.getByLabel('Email').fill('one-more@example.com');
-	await page.getByRole('button', { name: 'Invite' }).click();
+	await page.getByRole('button', { name: 'Invite', exact: true }).click();
 	await expect(page.getByRole('alert')).toHaveText(
 		'Your household can have 20 invites waiting at a time. Cancel one to invite someone else.'
 	);
@@ -389,7 +389,7 @@ test("keeps the Household page and what was typed when an action can't reach Mea
 
 	// The invite says so under it, with the address still typed.
 	await page.getByLabel('Email').fill('friend@example.com');
-	await page.getByRole('button', { name: 'Invite' }).click();
+	await page.getByRole('button', { name: 'Invite', exact: true }).click();
 	await expect(page.getByRole('alert')).toHaveText(UNREACHABLE);
 	await expect(page.getByLabel('Email')).toHaveValue('friend@example.com');
 
@@ -493,7 +493,7 @@ test('lets the admin invite a household', async ({ page, db, context, baseURL })
 	const invited = card(page, 'Invite a household').getByRole('status');
 	await expect(invited).toHaveText('');
 	const said = await newTexts(invited);
-	await page.getByRole('button', { name: 'Invite' }).click();
+	await page.getByRole('button', { name: 'Invite', exact: true }).click();
 	await expect(invited).toHaveText(sent);
 	await expect.poll(said).toEqual([sent]);
 	await expect(page.getByLabel('Email')).toHaveValue('');

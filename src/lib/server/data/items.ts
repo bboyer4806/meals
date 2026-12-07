@@ -119,6 +119,7 @@ export type CatalogItem = {
 	alwaysHave: boolean;
 	archivedAt: number | null;
 	defaultStoreName: string | null;
+	defaultStoreArchivedAt: number | null;
 	lastBoughtAt: number | null;
 	lastBoughtStoreName: string | null;
 };
@@ -146,19 +147,21 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 			photoKey: items.photoKey,
 			alwaysHave: items.alwaysHave,
 			archivedAt: items.archivedAt,
-			defaultStoreName: sql<string | null>`(select ${stores.name} from ${stores} where ${stores.id} = ${items.defaultStoreId})`,
+			defaultStoreName: stores.name,
+			defaultStoreArchivedAt: stores.archivedAt,
 			lastBoughtAt: lastBought.receivedAt,
 			lastBoughtStoreName: sql<string | null>`(select s.name from ${groceryNeeds} n join ${stores} s on s.id = n.store_id
 				where n.item_id = ${items.id} and n.status = 'received'
 				order by n.received_at desc, n.id desc limit 1)`
 		})
 		.from(items)
+		.leftJoin(stores, eq(stores.id, items.defaultStoreId))
 		.leftJoin(lastBought, eq(lastBought.itemId, items.id))
 		.where(
 			and(
 				eq(items.householdId, householdId),
 				archived ? isNotNull(items.archivedAt) : isNull(items.archivedAt),
-				search === '' ? undefined : sql`instr(fold(${items.name}), fold(${search})) > 0`
+				search === '' ? undefined : sql`instr(search_key(${items.name}), search_key(${search})) > 0`
 			)
 		)
 		.all()

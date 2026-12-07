@@ -4,12 +4,16 @@
 	// Asks before submitting the form it's placed in.
 	let {
 		label,
+		ariaLabel,
+		title = label,
 		message,
 		confirmLabel,
 		formaction,
 		danger = false
 	}: {
 		label: string;
+		ariaLabel?: string;
+		title?: string;
 		message: string;
 		confirmLabel: string;
 		formaction?: string;
@@ -19,8 +23,8 @@
 	let open = $state(false);
 </script>
 
-<button type="button" class:danger onclick={() => (open = true)}>{label}</button>
-<Sheet bind:open title={label}>
+<button type="button" aria-label={ariaLabel} class:danger onclick={() => (open = true)}>{label}</button>
+<Sheet bind:open {title}>
 	<p>{message}</p>
 	<div class="row">
 		<button type="submit" class="primary" {formaction} onclick={() => (open = false)}>

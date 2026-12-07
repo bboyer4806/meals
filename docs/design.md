@@ -831,6 +831,8 @@ The rest of this section describes it as built.
 
 ### 6.9 Dinners and reuse
 
+Moving to an occupied date from the dinner page names its dinners and asks for confirmation. After the swap the destination shows where those dinners went.
+
 - A date has one dinner unless someone adds another (MEA-5), such as one for the kids and
   one for the adults, up to 5. Each has its own type, note, servings and dishes. The types are
   Cooking at home, Eating out, Bringing a dish and Leftovers. All have a note. Cooking at home
@@ -1384,7 +1386,7 @@ that tap still goes to the page. Help sits in the header to the left of More.
 | Invite-only      | `/not-invited`                       | Shown to an account without an invite, with the email it used.                                                                      |
 | Household setup  | `/setup`                             | After signing in without a household: the households that invited them, each with Join, and for a new household, name, usual servings and time zone (6.1). |
 | Grocery list     | `/groceries`                         | See below.                                                                                                                           |
-| Grocery History  | `/groceries/history`                 | "‹ Groceries", then received lines by date, newest first, searchable by item. Show older, under the newest 100, adds the next 100 below them, keeping the reader's place and the search, and adds no Back step (MEA-137). |
+| Grocery History  | `/groceries/history`                 | "‹ Groceries", then received lines by date, newest first, with each line’s note, searchable by item. Show older, under the newest 100, adds the next 100 below them, keeping the reader's place and the search, and adds no Back step (MEA-137). |
 | Items            | `/groceries/items`                   | "‹ Groceries", then the catalog: rename, notes, image, archive and restore. Shows each item's image, default store and when and where it was last bought. Saving, archiving or restoring an item keeps the page's address, and with it the list's search and whether it shows archived items (MEA-131). A link to one item, such as from Reports, opens its sheet (see Reports below). |
 | Party lists      | `/groceries/parties`                 | "‹ Groceries", then New list and the household's party lists, each with how many of its things are bought (6.15). |
 | Party list       | `/groceries/parties/[id]`            | "‹ Party lists", the name with Edit, an add form, Add all to Groceries, and the things with their circles, amounts, what's bought and on Groceries, and Add to Groceries (6.15). Tapping a thing opens a sheet with its quantity, Save and Remove. When a thing's circle or Add to Groceries finds that someone else removed it, the list doesn't reload, so the row stays where it was, with its buttons dimmed, and says "This item has been removed by a user" until the list next reloads, as the Grocery list does (MEA-136, MEA-280). Its sheets say the same, and the list reloads behind them. |
@@ -1462,7 +1464,7 @@ next time. So does Done, Skip or Escape that can't reach the server, though the 
 closes and the page stays as it is (6.11). There's no way to replay it, and no other screen has
 a tour.
 
-**Grocery list.** Beside the title, Items, Grocery History and Party lists open those screens; they
+**Grocery list.** Printing includes every store, even collapsed groups, with boxes to tick and no editing controls. The store picker and line editor can create a store when saving the line. Beside the title, Items, Grocery History and Party lists open those screens; they
 go under it together on a screen too narrow for them (MEA-247). An add bar at the top: item (with
 suggestions), quantity, unit, store (filled from the default; tap to change) and Add. The store
 goes under quantity and unit, across the add bar, on a screen too narrow for it to show its
@@ -1541,7 +1543,7 @@ grocery list (40 px), the add bar's suggestions (32 px) and Grocery History (40 
 one shows as it always has, with no placeholder. Renaming, archiving and restoring an item keep its
 image (6.10).
 
-**Search.** Recipes, Grocery History and Items search as people type (MEA-36): the list updates
+**Search.** Name searches and suggestions ignore accents. Recipes, Grocery History and Items search as people type (MEA-36): the list updates
 300 ms after typing stops, and Enter, or a phone keyboard's search key, searches right away. There's
 no Search button. The box keeps focus while the list updates, so a phone's keyboard stays open, and
 what's typed meanwhile stays in the box, spaces included. So does what's typed while another page
@@ -1865,8 +1867,8 @@ isn't this year), and no buttons.
 and dishes. The four types are two by two on a phone, a 320 px one too, and in one row on a wider
 screen (MEA-152). You add a dish by searching existing dishes or typing a new name (MEA-56). Picking
 an existing dish from the suggestions, with a tap, a click or the keyboard, adds it right away
-with the role shown under the field, so a different role is picked first. A new name is added
-with Add; picking "Add ... as a new dish" only fills it in. The suggestions show in the page
+with the role shown under the field, so a different role is picked first. Picking "Add ... as a new dish" also adds it immediately.
+Suggestions leave out dishes already on this dinner. Add submits the typed name. The suggestions show in the page
 under the role and Add, about four at a time with the rest scrolling, so they never cover or
 move Add. When they'd reach the tab bar as they open, or as what's typed changes them, the page
 scrolls just far enough to show them above it, with the field still clear of the header; when

@@ -11,6 +11,10 @@ export const UNREACHABLE = "Couldn't reach Meals. Check your connection and try 
 /** For an action that broke on the server, or a failure that came without a message. */
 export const WENT_WRONG = 'Something went wrong. Please try again.';
 
+export function failureMessage(data: unknown): string {
+	return (data as { error?: string } | undefined)?.error ?? WENT_WRONG;
+}
+
 /**
  * The message for an action that wasn't done: a failure's own, or for an error other than a 404,
  * that Meals couldn't be reached or something went wrong there. Only an answer from the action
@@ -20,7 +24,7 @@ export const WENT_WRONG = 'Something went wrong. Please try again.';
  */
 export function problemIn(result: ActionResult): string | null {
 	if (result.type === 'failure') {
-		return (result.data as { error?: string } | undefined)?.error ?? WENT_WRONG;
+		return failureMessage(result.data);
 	}
 	if (result.type !== 'error' || result.status === 404) return null;
 	return result.status === undefined ? UNREACHABLE : WENT_WRONG;

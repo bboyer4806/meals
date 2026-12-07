@@ -10,10 +10,11 @@
 </script>
 
 <script lang="ts">
+	import { failureMessage } from '#lib/submit.ts';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
-	import { refreshAll } from '$app/navigation';
+	import { reloadDinner } from '../dinner-changes.ts';
 	import { DISH_ROLES, DISH_ROLE_LABELS, NO_DISHES, defaultRole, type DishRole } from '../menu.ts';
 	import type { Dinner } from '../server/data/dinners.ts';
 	import ItemInput from './ItemInput.svelte';
@@ -23,17 +24,21 @@
 	// A dinner's dishes (design 7, Dinner; 6.9). Each links to its recipe at the dinner's servings,
 	// with its recipe photo's thumbnail when it has one (MEA-269), and has its role and Remove. A
 	// dish is added by name with the role shown: Main for the first, Side after. An existing one is
-	// added as soon as it's picked from the suggestions, and a new one with Add (MEA-56). Adding
+	// added as soon as it is picked, as is the suggestion to add a new dish (MEA-197). Adding
 	// one to a date with no dinner plans it as Cooking at home. The forms post to the dinner page's
 	// actions, with the dinner's id.
 	let {
 		dinner,
 		suggestions,
+		name = $bindable(''),
+		labeled,
 		servings,
 		onlost,
 		send
 	}: {
 		dinner: Dinner | null;
+		labeled: boolean;
+		name: string;
 		/** Active dishes, most used first. */
 		suggestions: { id: number; name: string; timesAdded: number }[];
 		/** The servings on screen, saved or not, which each recipe opens at. */
@@ -50,7 +55,6 @@
 		send: (submit: SubmitFunction) => SubmitFunction;
 	} = $props();
 
-	type Failure = { error?: string } | undefined;
 	type Archived = { dishId: number; name: string; role: DishRole };
 
 	const uid = $props.id();
@@ -58,7 +62,7 @@
 
 	function failureIn(result: ActionResult, gone: string): string | null {
 		if (result.type === 'failure') {
-			return (result.data as Failure)?.error ?? 'Something went wrong. Please try again.';
+			return failureMessage(result.data);
 		}
 		// Someone else took the dish off, or cleared or moved the dinner.
 		if (result.type === 'error' && result.status === 404) return gone;
@@ -74,8 +78,7 @@
 	 * the message would go with them, so the page shows it. True while they're still here.
 	 */
 	async function reload(message: string): Promise<boolean> {
-		await refreshAll();
-		await tick();
+		await reloadDinner();
 		if (removed) onlost(message);
 		return !removed;
 	}
@@ -138,6 +141,17 @@
 		target?.focus();
 	}
 
+	const roleTimers = new Map<number, ReturnType<typeof setTimeout>>();
+	onDestroy(() => { for (const timer of roleTimers.values()) clearTimeout(timer); });
+
+	function scheduleRole(id: number, select: HTMLSelectElement) {
+		clearTimeout(roleTimers.get(id));
+		roleTimers.set(id, setTimeout(() => {
+			roleTimers.delete(id);
+			if (select.isConnected) select.form?.requestSubmit();
+		}, 500));
+	}
+
 	function roleSubmit(dishId: number): SubmitFunction {
 		return ({ cancel, formElement }) => {
 			if (busy.has(dishId)) return cancel();
@@ -171,7 +185,6 @@
 
 	// Adding a dish
 
-	let name = $state('');
 	// Main for the first dish and Side after (6.9). The person's pick stays, also when the page
 	// reloads, until a dish is added or the number of dishes changes.
 	const dishCount = $derived(dishes.length);
@@ -192,7 +205,10 @@
 	 * After a dish is added, the next one's role starts over, and the field is cleared if it still
 	 * holds what was added; someone may have started the next one.
 	 */
+	let announcement = $state('');
+
 	function added(sent: string) {
+		announcement = `Added ${normalizeName(sent)}.`;
 		role = defaultRole(dishes.length);
 		if (name === sent) name = '';
 		nameInput()?.focus();
@@ -246,6 +262,7 @@
 	const submitAdd: SubmitFunction = ({ cancel }) => {
 		if (adding) return cancel();
 		adding = true;
+		announcement = '';
 		addError = '';
 		const sent = name;
 		return async ({ result, update }) => {
@@ -308,7 +325,8 @@
 {/snippet}
 
 <section class="card" aria-labelledby="{uid}-heading">
-	<h2 id="{uid}-heading">Dishes</h2>
+	<svelte:element this={labeled ? 'h3' : 'h2'} class="heading" id="{uid}-heading">Dishes</svelte:element>
+	<p class="visually-hidden" aria-live="polite">{announcement}</p>
 	{#if lostError}<p class="error" role="alert">{lostError}</p>{/if}
 
 	{#if dishes.length > 0}
@@ -333,7 +351,8 @@
 								id={roleId(dish.dishId)}
 								name="role"
 								value={dish.role}
-								onchange={(event) => event.currentTarget.form?.requestSubmit()}
+								disabled={busy.has(dish.dishId)}
+								onchange={(event) => scheduleRole(dish.dishId, event.currentTarget)}
 							>
 								{#each DISH_ROLES as option (option)}
 									<option value={option}>{DISH_ROLE_LABELS[option]}</option>
@@ -378,6 +397,7 @@
 				name="name"
 				placeholder="Search or type a new dish"
 				items={suggestions}
+				exclude={dishes.map((dish) => dish.dishId)}
 				bind:value={name}
 				noun="dish"
 				onchoose={() => addForm.requestSubmit()}
@@ -421,7 +441,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	h2 {
+	.heading {
 		margin-bottom: 0.25rem;
 	}
 

@@ -36,6 +36,11 @@ export function foldCase(text: string): string {
 	return text.normalize('NFC').toLowerCase().normalize('NFC');
 }
 
+/** A search key for suggestions and substring searches. Identity still uses foldCase. */
+export function searchKey(text: string): string {
+	return foldCase(text).normalize('NFD').replace(/\p{M}/gu, '');
+}
+
 /** Shows a quantity without trailing zeros: 2, 1.5, 0.33. */
 export function formatQuantity(quantity: number): string {
 	// The smallest amount shown, so an amount above zero never reads as 0 (6.5, MEA-92).

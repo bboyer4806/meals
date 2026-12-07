@@ -1,3 +1,4 @@
+import { error } from '@sveltejs/kit';
 import { z } from 'zod';
 import { COLLAPSED_COOKIE } from '#lib/groceries.ts';
 import { requireHousehold } from '#lib/server/auth/guards.ts';
@@ -17,9 +18,10 @@ import {
 	undoReceived,
 	updateLine,
 	withLineChanges,
+	type LineChanges,
 	type GroceryLine
 } from '#lib/server/data/needs.ts';
-import { listStores } from '#lib/server/data/stores.ts';
+import { listStores, withNewStore } from '#lib/server/data/stores.ts';
 import { needsTour, recordTourSeen } from '#lib/server/data/tour.ts';
 import { attempt, id, idList, nameField, optionalText, parseForm, quantity } from '#lib/server/forms.ts';
 import { assignStandardImages } from '#lib/server/standard-images.ts';
@@ -83,6 +85,7 @@ const statusStore = z
 	.union([z.literal(''), z.literal('none'), id])
 	.optional()
 	.transform((value) => (typeof value === 'number' ? value : undefined));
+const newStore = nameField(40, 'a store name');
 const unit = optionalText(20);
 // The store a line's sheet or a drag gives it.
 const lineStore = z.union([z.literal('none'), id]);
@@ -104,13 +107,22 @@ const updateSchema = z.object({
 	id,
 	quantity,
 	unit,
-	store: lineStore,
+	store: z.union([lineStore, z.literal('new')]),
+	newStore: z.string().optional(),
 	note: optionalText(200)
 });
 
-function sheetChanges(data: z.output<typeof updateSchema>) {
-	const { quantity, unit, store, note } = data;
-	return { quantity, unit, storeId: storeIdOf(store), note };
+function changeLine(
+	householdId: number,
+	data: z.output<typeof updateSchema>,
+	change: (changes: LineChanges) => void
+) {
+	const { quantity, unit, note, store } = data;
+	const save = (storeId: number | null) => change({ quantity, unit, note, storeId });
+	if (store !== 'new') return save(storeIdOf(store));
+	const name = newStore.safeParse(data.newStore);
+	if (!name.success) error(400, name.error.issues[0]?.message ?? 'Enter a store name');
+	return withNewStore(householdId, name.data, save);
 }
 
 // A store's Mark all sends the lines its confirmation counted, and changes only those (6.2).
@@ -135,6 +147,15 @@ export const actions = {
 		return added;
 	},
 
+	receiveAtNewStore: async ({ locals, request }) => {
+		const { householdId } = requireHousehold(locals);
+		const parsed = parseForm(z.object({ id, newStore }), await request.formData(), 'line');
+		if ('failure' in parsed) return parsed.failure;
+		return attempt('line', () => withNewStore(householdId, parsed.data.newStore, (storeId) =>
+			markReceived(householdId, parsed.data.id, storeId, Date.now())
+		));
+	},
+
 	receive: async ({ locals, request }) => {
 		const user = requireHousehold(locals);
 		const parsed = parseForm(z.object({ id, store: statusStore }), await request.formData(), 'line');
@@ -149,8 +170,10 @@ export const actions = {
 		if ('failure' in parsed) return parsed.failure;
 		const { id: needId } = parsed.data;
 		return attempt('line', () =>
-			withLineChanges(user.householdId, needId, sheetChanges(parsed.data), () =>
-				markOrdered(user.householdId, needId, undefined, Date.now())
+			changeLine(user.householdId, parsed.data, (changes) =>
+				withLineChanges(user.householdId, needId, changes, () =>
+					markOrdered(user.householdId, needId, undefined, Date.now())
+				)
 			)
 		);
 	},
@@ -179,8 +202,10 @@ export const actions = {
 		if ('failure' in parsed) return parsed.failure;
 		const { id: needId } = parsed.data;
 		return attempt('line', () =>
-			withLineChanges(user.householdId, needId, sheetChanges(parsed.data), () =>
-				markDidntCome(user.householdId, needId)
+			changeLine(user.householdId, parsed.data, (changes) =>
+				withLineChanges(user.householdId, needId, changes, () =>
+					markDidntCome(user.householdId, needId)
+				)
 			)
 		);
 	},
@@ -192,8 +217,10 @@ export const actions = {
 		if ('failure' in parsed) return parsed.failure;
 		const { id: needId, receivedQuantity } = parsed.data;
 		return attempt('line', () =>
-			withLineChanges(user.householdId, needId, sheetChanges(parsed.data), () =>
-				markGotFewer(user.householdId, needId, receivedQuantity, undefined, Date.now())
+			changeLine(user.householdId, parsed.data, (changes) =>
+				withLineChanges(user.householdId, needId, changes, () =>
+					markGotFewer(user.householdId, needId, receivedQuantity, undefined, Date.now())
+				)
 			)
 		);
 	},
@@ -211,7 +238,7 @@ export const actions = {
 		const parsed = parseForm(updateSchema, await request.formData(), 'line');
 		if ('failure' in parsed) return parsed.failure;
 		return attempt('line', () =>
-			updateLine(user.householdId, parsed.data.id, sheetChanges(parsed.data))
+			changeLine(user.householdId, parsed.data, (changes) => updateLine(user.householdId, parsed.data.id, changes))
 		);
 	},
 
