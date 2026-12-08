@@ -15,7 +15,7 @@ export type Release = {
 export const RELEASES: [Release, ...Release[]] = [
 	{
 		version: '1.23',
-		released: '2026-12-07',
+		released: '2026-12-08',
 		lines: [
 			"On the grocery list, when a line has no store, Where did you get it? now has a New store field, so you can add the store you're in and check the line off at it in one step, even before your household has any stores. The Store choice in a line's sheet can add a new store too.",
 			"Printing the grocery list now gives a clean list to shop from: every store's lines, even stores you've collapsed, each with a box to tick, and no add bar or buttons.",
