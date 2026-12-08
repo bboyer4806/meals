@@ -16,7 +16,7 @@ export const crossCutting = [
 	`<b>Conflicts.</b> MEA-284 removes the strikethrough MEA-278 added (MEA-284's Alternative frame keeps it). MEA-287 and MEA-303 both put buttons beside a dinner's date, and they can't both fit; MEA-287's Alternative frame moves the day links to the Week of line, which leaves room for Move. MEA-300's typed names can create duplicate items, which MEA-293's sheet and the grocery list then show separately.`,
 	`<b>Build order.</b> MEA-305 first: MEA-291, MEA-295, MEA-296 and MEA-299 each work around the round feedback button. MEA-209 with or before MEA-286, since the tag chips are most of the room. MEA-182 with MEA-290 (both rename Mark all). MEA-307 before MEA-305 or inside it (both edit the tour). Close MEA-54 when MEA-302 ships.`,
 	`<b>Shared files.</b> implement-sprint starts one session per ticket, and these groups edit the same files, so built side by side they'd conflict: the dinner page (MEA-287, 288, 292, 293, 303), the Menu (284, 302), the Recipes list (286, 298), the recipe page and editor (285, 299, 300, 301), the grocery list (289, 290, 294), the app layout (291, 305, 306) and the tour (305, 307). Build each group in order, or merge the small ones.`,
-	`<b>Inaccurate backgrounds</b> to correct before building, so the coding session isn't misled: MEA-286 (seven rows of tags here, not four), MEA-287 (its "‹ Fri" and "Sat ›" example can't happen), MEA-290 (the buttons aren't full width), MEA-300 (<code>ingredient-text.ts</code> doesn't read "#" headings) and MEA-303 (Add to party list doesn't take its own row).`,
+	`<b>Ticket text corrected in Jira</b> (Dec 8): MEA-287's "‹ Fri" and "Sat ›" example, MEA-290's "two full-width buttons" and MEA-303's "Add to party list and Clear each take full-width space". On a second check, MEA-286 and MEA-300 were right: tag rows depend on the household (the default dishes have no tags; this seeded one has 20), and MEA-300 only lacks a pointer to the code that reads "#" headings.`,
 	`<b>Screen size in criteria.</b> Several tickets say "412 x 915 phone". That's the screen; the browser shows 412 x 839. Criteria that depend on height should say which.`
 ];
 
@@ -53,9 +53,9 @@ export const tickets = [
 		title: 'UI Review: Trim the controls above the Recipes list',
 		verdict: 'Do it with changes',
 		verdictClass: 'change',
-		summary: `The first recipe moves up 112 px (662 px to 550 px). The tag chips are the bigger cost, so this pays off only with MEA-209, and the ticket misses Help, design 7's Import paragraph and two behavior questions.`,
+		summary: `The first recipe moves up 112 px (662 px to 550 px). The tag chips stay the biggest block above the list, so MEA-209 matters as much, and the ticket misses Help, design 7's Import paragraph and two behavior questions.`,
 		notes: [
-			`Inaccurate background: with this household's 20 tags, the chips take 7 rows (356 px) at 412 px, not four. After this ticket they're still about half the space between the header and the tab bar. Build with or after MEA-209.`,
+			`Tag rows depend on the household: the default dishes have no tags, so the ticket's four rows fit a household with fewer tags than this one. This seeded household's 20 tags take 7 rows (356 px) at 412 px, about half the space between the header and the tab bar. Either way, build with or after MEA-209.`,
 			`Also update Help's Recipes text, which names List and Grouped (<code>src/lib/help.ts:85-86</code>), and design 7's Import paragraph (<code>docs/design.md:1597</code>).`,
 			`Back behavior: a sort replaces the history entry (<code>+page.svelte:146</code>, <code>docs/design.md:1564</code>), while picking a view adds one (<code>docs/design.md:1579</code>). Say which rule Last made follows now that it's a sort.`,
 			`Archived list: it shows Sort (<code>+page.server.ts:43</code>), but the groups cover only active dishes (<code>dishes.ts:834</code>). Say what Last made does there.`,
@@ -69,7 +69,7 @@ export const tickets = [
 		verdictClass: 'change',
 		summary: `Going day to day is a good change. Beside the date, though, the links barely fit, long dates wrap, they're under the 44 px tap size, and MEA-303 wants that spot for Move. The Alternative frame puts them on the Week of line, which fixes all four.`,
 		notes: [
-			`Inaccurate example: "‹ Fri" and "Sat ›" can't be beside the same date. For Friday, Dec 11 they're "‹ Thu" and "Sat ›".`,
+			`Corrected in the ticket: its example paired "‹ Fri" with "Sat ›", which can't be beside the same date. It now reads "‹ Thu" and "Sat ›" on Friday's page.`,
 			`Fit beside the date at 412 px: the date, its calendar button, Today and both links need 379 of 380 px, and only with the gap cut to 8 px. "Wednesday, Dec 16" wraps. At 360 px, 8 of the 11 dates I tried wrap.`,
 			`Tap size: the links are 41 x 36 px; design 8 asks for at least 44 px (<code>docs/design.md:2040</code>).`,
 			`Conflict: MEA-303 puts a Move button beside the date too.`,
@@ -113,7 +113,7 @@ export const tickets = [
 		verdictClass: 'change',
 		summary: `Saves 52 px per store group (156 px with three stores). The button has to sit beside the heading's fold control, not inside it.`,
 		notes: [
-			`Inaccurate background: the ticket says "two full-width buttons". They're content-width, side by side, and each shows only when the group has such lines (<code>groceries/+page.svelte:645-668</code>). The row still costs 52 px per group, so the point stands.`,
+			`Corrected in the ticket: it said "two full-width buttons". They're content-width, side by side, and each shows only when the group has such lines (<code>groceries/+page.svelte:645-668</code>). The row still costs 52 px per group, so the point stands.`,
 			`Add to the criteria: the heading is the group's <code>&lt;summary&gt;</code> (<code>+page.svelte:639-642</code>). A button inside it is nested interactive content: a tap on it also folds the group, and screen readers handle it badly. The button belongs beside the summary.`,
 			`Mockup: a "Mark all" button styled like More, opening a small menu like More's, with the accessible name "Mark all Costco items". The menu lists only the actions the group has, as the row does now.`,
 			`At 320 px, "Trader Joe's" wraps to two lines beside the button. That's acceptable, but worth a criterion.`,
@@ -244,10 +244,10 @@ export const tickets = [
 		title: "UI Review: Type a recipe's ingredients in one text box",
 		verdict: 'Decide first',
 		verdictClass: 'decide',
-		summary: `The Ingredients card shrinks from 1,792 px to 446 px. The ticket names the trade-off for you (no suggestions, so duplicate items), and its background overstates what the shared reader does today.`,
+		summary: `The Ingredients card shrinks from 1,792 px to 446 px. The ticket names the trade-off for you (no suggestions, so duplicate items). It should also point to the code that reads "#" headings and say how plural units are read.`,
 		notes: [
 			`Measured: the editor goes from 3,973 px to 2,626 px.`,
-			`Inaccurate background: <code>src/lib/ingredient-text.ts</code> doesn't read "#" headings; only the server-side import does (<code>src/lib/server/recipe-import.ts:135-137</code>). That reading has to move into the shared code.`,
+			`Missing from Where: "#" headings are read by the CSV import on the server (<code>src/lib/server/recipe-import.ts:135-137</code>), not by <code>src/lib/ingredient-text.ts</code>, so that reading has to move into shared code.`,
 			`Units must be typed as stored: "cloves" isn't read as the unit "clove" (<code>ingredient-text.ts:11-31</code>, <code>units.ts:81</code>), so "2 cloves garlic" makes an item named "cloves garlic". The row editor's unit list prevents that today; the ticket should accept plurals.`,
 			`Round trip: to read back the same, the box needs a bare "#" for an unnamed section (<code>recipe-form.ts:124-127</code>) and amounts written out in full (<code>:110-113</code>).`,
 			`Messages: today's is "Ingredient 4 needs an item" (<code>recipe-form.ts:380</code>); the ticket's "Line 4: '2 cups' needs an item." fits that.`,
@@ -285,9 +285,9 @@ export const tickets = [
 		title: "UI Review: Label Move and group a dinner's less-used actions",
 		verdict: 'Do it with changes',
 		verdictClass: 'change',
-		summary: `A labeled Move is clearer. The background is partly wrong (only Clear has its own row), "More" would clash with the header's More, and the button beside the date conflicts with MEA-287.`,
+		summary: `A labeled Move is clearer. "More" would clash with the header's More, the button beside the date conflicts with MEA-287, and the background was partly wrong (now corrected in the ticket).`,
 		notes: [
-			`Inaccurate background: Add to party list already shares a row with Copy a dinner (<code>DinnerEditor.svelte:381-385</code>). Only Clear has its own row (85 px).`,
+			`Corrected in the ticket: it said Add to party list and Clear each take a full-width row. Add to party list shares a row with Copy a dinner (<code>DinnerEditor.svelte:306-312</code>, <code>:381-385</code>); only Clear has its own row (85 px).`,
 			`Name: the header already has More. The mockup uses "More actions".`,
 			`Eating out and Leftovers dinners don't offer Add to party list (<code>DinnerEditor.svelte:309</code>), so the menu would hold only Clear. Say whether Clear shows as its own button then.`,
 			`Conflict: MEA-287 also wants the date row. With MEA-287's day links on the Week of line, Move fits beside the date.`

@@ -18,3 +18,5 @@ installs it (`pw.mjs`). Use Node 26.
 4. Make one ticket's images: `node tickets/MEA-284.mjs`. `node recompose.mjs MEA-284` rebuilds a
    side-by-side image from its saved frames.
 5. The review text is in `review.mjs`; `node build-report.mjs` writes `ui-review/index.html`.
+6. `node jira-bodies.mjs [MEA-284 ...]` writes each ticket's Jira comment from `review.mjs` to `/tmp/jira-upload/<key>.html`, with
+   the uploaded image ids it reads from `/tmp/jira-upload/ids.json`.
