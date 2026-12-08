@@ -14,6 +14,29 @@ export type Release = {
 /** Newest first. */
 export const RELEASES: [Release, ...Release[]] = [
 	{
+		version: '1.23',
+		released: '2026-12-07',
+		lines: [
+			"On the grocery list, when a line has no store, Where did you get it? now has a New store field, so you can add the store you're in and check the line off at it in one step, even before your household has any stores. The Store choice in a line's sheet can add a new store too.",
+			"Printing the grocery list now gives a clean list to shop from: every store's lines, even stores you've collapsed, each with a box to tick, and no add bar or buttons.",
+			"Grocery History now shows each line's note, such as Got 2% instead of whole, so you can see what you actually got.",
+			'On Items, an archived usual store now shows as archived, such as Aldi (archived), which explains why adding the item fills in no store.',
+			'Suggestions and searches now ignore accents, so typing jalapeno suggests Jalapeño, and searching Recipes for creme brulee finds Crème brûlée.',
+			"On a day's page, Move to another date now asks first when that date already has dinners, naming them, and after the swap says where they went, such as Pizza moved to Mon, Nov 9.",
+			"On a day's page, picking the suggestion to add a new dish now adds it right away with the role shown, as picking an existing dish does, instead of waiting for you to tap Add.",
+			"On a day's page, a dinner's suggestions now leave out the dishes already on it, instead of offering one that would only be refused.",
+			'On a day with 5 dinners, the most a day can have, the page now says so where Add a dinner would be, and that you can clear one to add another.',
+			'On a day with several dinners, Clear now names the dinner it clears, such as Clear Kids?, so you know which one goes.',
+			"On the Menu, a dinner's label, such as Kids or Adults, now sits next to the dinner it names instead of apart from it.",
+			"With a keyboard, changing a dish's role with the arrow keys now saves the role you stop on, instead of the first one you pass, and the dish moves to its new place once.",
+			'With a screen reader, removing a request on the Menu now says it was removed and keeps you in the requests list instead of going back to Request a dish. Each Remove also says whose request it is, such as Remove Lasagna, asked by Sam.',
+			'Screen readers now say when a dish is added to a dinner, such as Added Chicken tacos. In any field with suggestions, Down Arrow now brings them back after Escape closes them.',
+			'Screen readers now say what each Edit, Remove, Cancel, Restore and Mark all button is for, such as Edit Costco or Mark all Aldi items ordered, on Household, Admin and the grocery list.',
+			"On a day with several dinners, screen readers now find each Dishes heading under its dinner's label, such as Kids, so it's clear which dinner each list belongs to.",
+			"Screen readers no longer read out the triangle beside each store on the grocery list or the arrow on each day of the Menu, and each store's count now says what it counts, such as 5 left to get."
+		]
+	},
+	{
 		version: '1.22',
 		released: '2026-12-04',
 		lines: [
