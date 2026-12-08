@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, open, signInAs, test } from './fixtures.ts';
 
-// What's new (design 7). 1.22 was released on 2026-12-04, the same day as 1.21.
+// What's new (design 7). 1.23 was released on 2026-12-08, four days after 1.22.
 
 function setCreatedAt(db: import('better-sqlite3').Database, userId: number, ms: number) {
 	db.prepare('update users set created_at = ? where id = ?').run(ms, userId);
@@ -29,8 +29,8 @@ test('lists the releases from More, newest first', async ({ page, person: _ }) =
 	await link(page).click();
 
 	await expect(page.getByRole('heading', { name: "What's new", level: 1 })).toBeVisible();
-	await expect(page.getByRole('heading', { level: 2 })).toHaveText(['1.22', '1.21', '1.20', '1.19', '1.18', '1.17', '1.16', '1.15', '1.14', '1.13', '1.12', '1.11', '1.10', '1.9', '1.8', '1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1']);
-	const [v122, v121, v120, v119, v118, v117, v116, v115, v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11] = [
+	await expect(page.getByRole('heading', { level: 2 })).toHaveText(['1.23', '1.22', '1.21', '1.20', '1.19', '1.18', '1.17', '1.16', '1.15', '1.14', '1.13', '1.12', '1.11', '1.10', '1.9', '1.8', '1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1']);
+	const [v123, v122, v121, v120, v119, v118, v117, v116, v115, v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11] = [
 		page.locator('section').nth(0),
 		page.locator('section').nth(1),
 		page.locator('section').nth(2),
@@ -52,8 +52,29 @@ test('lists the releases from More, newest first', async ({ page, person: _ }) =
 		page.locator('section').nth(18),
 		page.locator('section').nth(19),
 		page.locator('section').nth(20),
-		page.locator('section').nth(21)
+		page.locator('section').nth(21),
+		page.locator('section').nth(22)
 	];
+	await expect(v123.getByText('Released December 8, 2026')).toBeVisible();
+	await expect(v123.getByRole('listitem')).toHaveText([
+		"On the grocery list, when a line has no store, Where did you get it? now has a New store field, so you can add the store you're in and check the line off at it in one step, even before your household has any stores. The Store choice in a line's sheet can add a new store too.",
+		"Printing the grocery list now gives a clean list to shop from: every store's lines, even stores you've collapsed, each with a box to tick, and no add bar or buttons.",
+		"Grocery History now shows each line's note, such as Got 2% instead of whole, so you can see what you actually got.",
+		'On Items, an archived usual store now shows as archived, such as Aldi (archived), which explains why adding the item fills in no store.',
+		'Suggestions and searches now ignore accents, so typing jalapeno suggests Jalapeño, and searching Recipes for creme brulee finds Crème brûlée.',
+		"On a day's page, Move to another date now asks first when that date already has dinners, naming them, and after the swap says where they went, such as Pizza moved to Mon, Nov 9.",
+		"On a day's page, picking the suggestion to add a new dish now adds it right away with the role shown, as picking an existing dish does, instead of waiting for you to tap Add.",
+		"On a day's page, a dinner's suggestions now leave out the dishes already on it, instead of offering one that would only be refused.",
+		'On a day with 5 dinners, the most a day can have, the page now says so where Add a dinner would be, and that you can clear one to add another.',
+		'On a day with several dinners, Clear now names the dinner it clears, such as Clear Kids?, so you know which one goes.',
+		"On the Menu, a dinner's label, such as Kids or Adults, now sits next to the dinner it names instead of apart from it.",
+		"With a keyboard, changing a dish's role with the arrow keys now saves the role you stop on, instead of the first one you pass, and the dish moves to its new place once.",
+		'With a screen reader, removing a request on the Menu now says it was removed and keeps you in the requests list instead of going back to Request a dish. Each Remove also says whose request it is, such as Remove Lasagna, asked by Sam.',
+		'Screen readers now say when a dish is added to a dinner, such as Added Chicken tacos. In any field with suggestions, Down Arrow now brings them back after Escape closes them.',
+		'Screen readers now say what each Edit, Remove, Cancel, Restore and Mark all button is for, such as Edit Costco or Mark all Aldi items ordered, on Household, Admin and the grocery list.',
+		"On a day with several dinners, screen readers now find each Dishes heading under its dinner's label, such as Kids, so it's clear which dinner each list belongs to.",
+		"Screen readers no longer read out the triangle beside each store on the grocery list or the arrow on each day of the Menu, and each store's count now says what it counts, such as 5 left to get."
+	]);
 	await expect(v122.getByText('Released December 4, 2026')).toBeVisible();
 	await expect(v122.getByRole('listitem')).toHaveText([
 		"On the grocery list, drag a line onto another store to move it there. On a phone, hold the line for a moment first. Moving a line doesn't change the item's usual store.",
@@ -312,14 +333,14 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	browser,
 	baseURL
 }) => {
-	// Two members of the household who joined before 1.22 and have seen 1.21, released the same day.
+	// Two members of the household who joined before 1.23 and have seen 1.22, released four days before.
 	const joined = Date.UTC(2026, 9, 1, 17);
 	setCreatedAt(db, person.userId, joined);
-	db.prepare("update users set whats_new_seen = '1.21' where id = ?").run(person.userId);
+	db.prepare("update users set whats_new_seen = '1.22' where id = ?").run(person.userId);
 	const memberId = Number(
 		db
 			.prepare(
-				"insert into users (household_id, google_sub, email, name, created_at, tour_seen, whats_new_seen) values (?, ?, ?, 'Robin', ?, 0, '1.21')"
+				"insert into users (household_id, google_sub, email, name, created_at, tour_seen, whats_new_seen) values (?, ?, ?, 'Robin', ?, 0, '1.22')"
 			)
 			.run(
 				person.householdId,
@@ -335,7 +356,7 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	await link(page).click();
 	await expect(page.getByRole('heading', { name: "What's new", level: 1 })).toBeVisible();
 	await expect(more(page).locator('.dot')).toHaveCount(0);
-	expect(seen(db, person.userId)).toBe('1.22');
+	expect(seen(db, person.userId)).toBe('1.23');
 
 	// Opening it cleared only their own dot.
 	const other = await browser.newContext();
@@ -343,7 +364,7 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	const phone = await other.newPage();
 	await phone.goto('/groceries');
 	await expect(more(phone).locator('.dot')).toBeVisible();
-	expect(seen(db, memberId)).toBe('1.21');
+	expect(seen(db, memberId)).toBe('1.22');
 	await other.close();
 });
 
@@ -352,7 +373,7 @@ test('shows no dot to someone who joined after the newest release', async ({
 	db,
 	person
 }) => {
-	setCreatedAt(db, person.userId, Date.UTC(2026, 11, 4, 17));
+	setCreatedAt(db, person.userId, Date.UTC(2026, 11, 8, 17));
 	await open(page, '/groceries');
 	await expect(page.getByRole('heading', { name: 'Groceries', level: 1 })).toBeVisible();
 	await expect(more(page).locator('.dot')).toHaveCount(0);
