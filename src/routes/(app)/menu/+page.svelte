@@ -11,15 +11,55 @@
 	import ItemInput from '#lib/components/ItemInput.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
 	import { formatDateLabel } from '#lib/dates.ts';
-	import {
-		DINNER_TYPE_LABELS,
-		DISH_ROLE_LABELS,
-		REQUEST_NAME_MAX,
-		REQUEST_NOTE_MAX,
-		hasDishes
-	} from '#lib/menu.ts';
+	import { DINNER_TYPE_LABELS, REQUEST_NAME_MAX, REQUEST_NOTE_MAX } from '#lib/menu.ts';
 
 	let { data } = $props();
+
+	type Day = (typeof data.days)[number];
+	type Dinner = Day['dinners'][number];
+
+	// The week (design 7, Menu; MEA-284): each day before today is one dimmed line, and today and
+	// each day after are a card, with each dinner's image. Today's card stands out by more than its
+	// color: a thicker border, its date in a filled circle, a larger image and "Tonight".
+
+	const WEEKDAY = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short' });
+
+	/** "Fri", which a day shows with its date's number, such as 4. */
+	function weekdayOf(date: string): string {
+		return WEEKDAY.format(new Date(`${date}T00:00:00Z`));
+	}
+
+	/**
+	 * What leads a dinner, in bold: its Main dishes, or its first dish when it has no Main; else an
+	 * Eating out dinner's restaurant; else its type. Cooking at home isn't named, so with no dishes
+	 * there's nothing to lead with (null), and it says "No dishes yet".
+	 */
+	function leadOf(dinner: Dinner): string | null {
+		if (dinner.lead.length > 0) return dinner.lead.join(', ');
+		if (dinner.restaurantName) return dinner.restaurantName;
+		return dinner.type === 'cook' ? null : DINNER_TYPE_LABELS[dinner.type];
+	}
+
+	/** Eating out or Bringing a dish, said after what leads the dinner when that isn't its type. */
+	function typeAfter(dinner: Dinner): string | null {
+		if (dinner.type === 'eat_out' && dinner.restaurantName) return DINNER_TYPE_LABELS.eat_out;
+		if (dinner.type === 'going' && dinner.lead.length > 0) return DINNER_TYPE_LABELS.going;
+		return null;
+	}
+
+	/**
+	 * What follows what leads a dinner on a day before today's line: its other dishes, the type
+	 * it isn't led by, or what Leftovers are.
+	 */
+	function afterLead(dinner: Dinner): string {
+		const others = [...dinner.sides, ...dinner.desserts, ...dinner.others];
+		const type = typeAfter(dinner);
+		return [
+			others.length > 0 ? `, ${others.join(', ')}` : '',
+			type ? ` · ${type}` : '',
+			dinner.type === 'leftovers' && dinner.note ? ` · ${dinner.note}` : ''
+		].join('');
+	}
 
 	// Saving a dinner's servings and note comes here with ?saved=<its id> (design 7, Dinner),
 	// and that dinner's line says "Saved" for 3 seconds. The week scrolls to that line, so it's on
@@ -45,23 +85,24 @@
 		void tick().then(() => showSaved(dinnerId));
 	});
 
-	/** Scrolls the saved dinner's line onto the screen, clear of the header and tabs. */
+	/** Scrolls the saved dinner's day onto the screen, clear of the header and tabs. */
 	function showSaved(dinnerId: string) {
 		const day = data.days.find(({ dinners }) => dinners.some(({ id }) => String(id) === dinnerId));
 		// Someone cleared or moved it since, so this week has no line to show.
 		if (!day) return;
 		const row = document.querySelector(`a.day[data-date="${day.date}"]`);
-		// With more than one dinner, each has its own line, which goes to the middle of the screen
-		// however tall the day is (MEA-243).
-		if (day.dinners.length > 1) {
+		// On a card with more than one dinner, each has its own lines, which go to the middle of
+		// the screen however tall the card is (MEA-243). A day before today is one line for all.
+		if (day.date >= data.today && day.dinners.length > 1) {
 			row?.querySelector(`[data-dinner-id="${dinnerId}"]`)?.scrollIntoView({ block: 'center' });
 			return;
 		}
-		// A day's only dinner is its whole row, which goes to the middle of the screen (MEA-192). One
-		// taller than the screen, as with a long note, then has its top line, with "Saved", above
-		// the screen or under the header, so that line comes back down to just under the header.
+		// A day's line, or a card that's all one dinner, goes to the middle of the screen
+		// (MEA-192). A card taller than the screen, as with a long note, then has its top, with
+		// "Saved", above the screen or under the header, so its date comes back down to just
+		// under the header.
 		row?.scrollIntoView({ block: 'center' });
-		row?.querySelector('.when')?.scrollIntoView({ block: 'nearest' });
+		row?.querySelector('.date')?.scrollIntoView({ block: 'nearest' });
 	}
 
 	// Requests for a dish or a restaurant (6.12). The fields stop taking characters at their limit,
@@ -452,37 +493,136 @@
 	<title>Menu · Meals</title>
 </svelte:head>
 
-<h1>Menu</h1>
+<!-- This week shows only on another week, and the heading is as tall without it, so the week
+     doesn't move when it comes or goes (MEA-284). -->
+<div class="title">
+	<h1>Menu</h1>
+	{#if !data.isThisWeek}<a class="button" href="/menu">This week</a>{/if}
+</div>
 
 <nav class="weeks" aria-label="Weeks">
-	<p class="week-label" aria-live="polite">{data.label}</p>
-	<div class="week-buttons">
-		<a class="button" href="/menu?week={data.previous}">
-			<span aria-hidden="true">‹</span> Previous
-		</a>
-		<a class="button" href="/menu" aria-current={data.isThisWeek ? 'page' : undefined}>This week</a>
-		<a class="button" href="/menu?week={data.next}">Next <span aria-hidden="true">›</span></a>
-	</div>
+	<a class="button arrow" href="/menu?week={data.previous}" aria-label="Previous week">
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+	</a>
+	<!-- "This week · Nov 29 to Dec 5", or the dates alone for a week further off (MEA-284). -->
+	<p class="week-label" aria-live="polite">
+		{#if data.relative}
+			<strong>{data.relative}</strong>
+			<span class="muted">· <span class="dates">{data.label}</span></span>
+		{:else}
+			<strong>{data.label}</strong>
+		{/if}
+	</p>
+	<a class="button arrow" href="/menu?week={data.next}" aria-label="Next week">
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+	</a>
 </nav>
-
-<!-- A dinner's type, its restaurant or dishes by role, and note. -->
-{#snippet details(dinner: (typeof data.days)[number]['dinners'][number])}
-	<span class="type">{DINNER_TYPE_LABELS[dinner.type]}</span>
-	{#if dinner.restaurantName}<span class="restaurant-name">{dinner.restaurantName}</span>{/if}
-	{#each dinner.roles as group (group.role)}
-		<span class="dishes">
-			<span class="role">{DISH_ROLE_LABELS[group.role]}</span>
-			<span class="names">{group.names.join(', ')}</span>
-		</span>
-	{:else}
-		{#if hasDishes(dinner.type)}<span class="muted">No dishes yet</span>{/if}
-	{/each}
-	{#if dinner.note}<span class="note">{dinner.note}</span>{/if}
-{/snippet}
 
 <!-- Always there, so a screen reader announces "Saved" when it appears. -->
 {#snippet savedStatus(shown: boolean)}
 	<span class="saved" role="status">{shown ? 'Saved' : ''}</span>
+{/snippet}
+
+<!-- A day's weekday and its date's number, which a screen reader reads as the whole date. -->
+{#snippet date(day: Day)}
+	<span class="date">
+		<span class="visually-hidden">{formatDateLabel(day.date)}</span>
+		<span class="weekday" aria-hidden="true">{weekdayOf(day.date)}</span>
+		<span class="number" aria-hidden="true">{Number(day.date.slice(8))}</span>
+	</span>
+{/snippet}
+
+<!-- A dinner on a day before today's line, after a semicolon when it isn't the day's first: what
+     leads it in bold, then the rest. -->
+{#snippet summary(dinner: Dinner, first: boolean)}
+	{@const lead = leadOf(dinner)}
+	{#if !first}{'; '}{/if}{#if lead}<b>{lead}</b>{:else}No dishes yet{/if}{afterLead(dinner)}
+{/snippet}
+
+<!-- A dinner's image: its dish photo, the recipes' empty square when it has none, or a tile for
+     Eating out or Leftovers (MEA-284). It's as large before the photo loads. -->
+{#snippet image(dinner: Dinner)}
+	{#if dinner.type === 'eat_out'}
+		<span class="image tile fork-and-knife" aria-hidden="true">
+			<svg viewBox="0 0 24 24">
+				<path d="M5 3v5a2.5 2.5 0 0 0 5 0V3M7.5 3v18" />
+				<path d="M17 21V3c-1.9 1.4-3 4-3 7v3h3" />
+			</svg>
+		</span>
+	{:else if dinner.type === 'leftovers'}
+		<span class="image tile food-container" aria-hidden="true">
+			<svg viewBox="0 0 24 24">
+				<path d="M4 7h16a1 1 0 0 1 1 1v2H3V8a1 1 0 0 1 1-1zM10 7V5h4v2" />
+				<path d="M4.5 10v8a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-8" />
+			</svg>
+		</span>
+	{:else if dinner.photoKey}
+		<img
+			class="image"
+			src="/photos/{dinner.photoKey}-thumb.jpg"
+			alt=""
+			width="56"
+			height="56"
+			loading="lazy"
+		/>
+	{:else}
+		<span class="image" aria-hidden="true"></span>
+	{/if}
+{/snippet}
+
+<!-- A dinner on a day's card: its image, then its label on a day with more than one, what leads
+     it, its type, its other dishes by role and its whole note, with its line breaks (MEA-59). -->
+{#snippet dinnerDetails(dinner: Dinner, tonight: boolean)}
+	{@const lead = leadOf(dinner)}
+	{@const type = typeAfter(dinner)}
+	<!-- Found by its id after a save (MEA-243). -->
+	<span class="dinner" data-dinner-id={dinner.id}>
+		{@render image(dinner)}
+		<span class="details">
+			{#if tonight}<span class="tonight">Tonight</span>{/if}
+			{#if dinner.label}<span class="dinner-label">{dinner.label}</span>{/if}
+			<span class="head">
+				{#if lead}<span class="lead">{lead}</span>{:else}<span class="muted">No dishes yet</span>{/if}
+				{@render savedStatus(saved === String(dinner.id))}
+			</span>
+			{#if type}<span class="more">{type}</span>{/if}
+			{#if dinner.sides.length > 0}<span class="more">with {dinner.sides.join(', ')}</span>{/if}
+			{#if dinner.desserts.length > 0}
+				<span class="more">Dessert: {dinner.desserts.join(', ')}</span>
+			{/if}
+			{#if dinner.others.length > 0}<span class="more">Also: {dinner.others.join(', ')}</span>{/if}
+			{#if dinner.note}<span class="note">{dinner.note}</span>{/if}
+		</span>
+	</span>
+{/snippet}
+
+<!-- What a day shows: before today, one line with its dinners, cut off with an ellipsis when they
+     don't fit, or "Not planned". Today and after, its dinners one under another, or "Not planned"
+     and "+ Plan", which is no button of its own, since the whole day opens it (MEA-284). -->
+{#snippet dayDetails(day: Day)}
+	{@render date(day)}
+	{#if day.date < data.today}
+		<span class="summary">
+			{#each day.dinners as dinner, index (dinner.id)}
+				{@render summary(dinner, index === 0)}
+			{:else}
+				Not planned
+			{/each}
+		</span>
+		{@render savedStatus(day.dinners.some(({ id }) => saved === String(id)))}
+	{:else if day.dinners.length > 0}
+		<span class="dinners">
+			{#each day.dinners as dinner, index (dinner.id)}
+				{@render dinnerDetails(dinner, day.date === data.today && index === 0)}
+			{/each}
+		</span>
+	{:else}
+		<span class="dinners">
+			{#if day.date === data.today}<span class="tonight">Tonight</span>{/if}
+			<span class="not-planned">Not planned</span>
+		</span>
+		<span class="plan"><span aria-hidden="true">+</span> Plan</span>
+	{/if}
 {/snippet}
 
 <svelte:window
@@ -501,36 +641,8 @@
 	<input type="hidden" name="dinnerId" value={move?.dinnerId} />
 </form>
 
-<!-- A day's date, with Today, and its dinners or "Not planned". -->
-{#snippet dayDetails(day: (typeof data.days)[number])}
-	{@const { dinners } = day}
-	{@const only = dinners.length === 1 ? dinners[0] : undefined}
-	<span class="when">
-		<span class="date">{formatDateLabel(day.date)}</span>
-		{#if day.date === data.today}<span class="today-badge">Today</span>{/if}
-		<!-- A day's only dinner is its row; with more, each dinner has its own line (6.9). -->
-		{@render savedStatus(only !== undefined && saved === String(only.id))}
-	</span>
-	{#if only}
-		{@render details(only)}
-	{:else if dinners.length > 0}
-		{#each dinners as dinner (dinner.id)}
-			<span class="dinner">
-				<!-- Found by its dinner's id after a save (MEA-243). -->
-				<span class="dinner-label" data-dinner-id={dinner.id}>
-					{dinner.label}
-					{@render savedStatus(saved === String(dinner.id))}
-				</span>
-				{@render details(dinner)}
-			</span>
-		{/each}
-	{:else}
-		<span class="muted">Not planned</span>
-	{/if}
-{/snippet}
-
 <!-- The week before or after, beside the days while a swipe moves them (MEA-249). It only shows
-     what that week holds, so it has no links and screen readers skip it. -->
+     what that week holds, as the week shows it, so it has no links and screen readers skip it. -->
 {#snippet besideWeek(days: typeof data.days | null, side: 'previous' | 'next')}
 	<ol
 		class="days beside"
@@ -539,11 +651,14 @@
 		aria-hidden="true"
 	>
 		{#each days ?? [] as day (day.date)}
-			<li>
+			{@const past = day.date < data.today}
+			<li class:past>
 				<div
-					class="day card"
+					class="day"
+					class:past
+					class:card={!past}
 					class:today={day.date === data.today}
-					class:past={day.date < data.today}
+					class:unplanned={!past && day.dinners.length === 0}
 				>
 					{@render dayDetails(day)}
 				</div>
@@ -560,14 +675,17 @@
 		<ol class="days" class:dragging={dragging !== null} aria-busy={move !== null}>
 			{#each data.days as day (day.date)}
 				{@const isToday = day.date === data.today}
-				<li>
-					<!-- draggable="false" keeps the browser's own link drag out of the way. A day before
-					     today, in the household's time zone, is crossed off (MEA-270, MEA-278);
-					     YYYY-MM-DD dates compare as text. -->
+				<!-- A day before today, in the household's time zone, is a line, and today and the
+				     days after are cards (MEA-284); YYYY-MM-DD dates compare as text. -->
+				{@const past = day.date < data.today}
+				<li class:past>
+					<!-- draggable="false" keeps the browser's own link drag out of the way. -->
 					<a
-						class="day card"
+						class="day"
+						class:past
+						class:card={!past}
 						class:today={isToday}
-						class:past={day.date < data.today}
+						class:unplanned={!past && day.dinners.length === 0}
 						class:source={dragging?.from === day.date}
 						class:busy={move?.from === day.date || move?.to === day.date}
 						class:target={dragging !== null &&
@@ -725,30 +843,50 @@
 </Sheet>
 
 <style>
+	.title {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		min-height: var(--tap);
+		margin-bottom: 0.5rem;
+	}
+
+	.title h1 {
+		margin: 0;
+	}
+
+	/* The arrows either side of the week's name, which wraps between them when it doesn't fit. */
 	.weeks {
+		display: grid;
+		grid-template-columns: var(--tap) 1fr var(--tap);
+		align-items: center;
+		gap: 0.5rem;
 		margin-bottom: 0.75rem;
 	}
 
+	.arrow {
+		padding: 0;
+	}
+
+	.arrow svg {
+		width: 1.25rem;
+		height: 1.25rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
 	.week-label {
-		margin: 0 0 0.5rem;
-		font-weight: 700;
+		margin: 0;
+		text-align: center;
 	}
 
-	/* Three even buttons that fit a phone. */
-	.week-buttons {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: 0.5rem;
-	}
-
-	.week-buttons .button {
-		padding-inline: 0.5rem;
-		white-space: nowrap;
-	}
-
-	.week-buttons [aria-current='page'] {
-		background: var(--surface-sunk);
-		border-color: var(--muted);
+	/* On a line of their own when they don't fit beside This week, so they don't break up. */
+	.dates {
+		display: inline-block;
 	}
 
 	/* What a swipe moves shows out to the page's edges, past its 1rem padding, with room for a
@@ -784,28 +922,36 @@
 		left: calc(100% + 2rem);
 	}
 
+	/* As wide as the page, however long a day's line, which its ellipsis shortens. */
 	.days {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
-		gap: 0.5rem;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	/* The days before today's lines sit one under another, with a line between them, and each
+	   card has room above it. */
+	.days > li + li:not(.past) {
+		margin-top: 0.5rem;
+	}
+
+	.days > li.past + li.past > .day {
+		border-top: 1px solid var(--border);
 	}
 
 	.day {
 		position: relative;
 		display: flex;
-		flex-direction: column;
-		gap: 0.15rem;
+		gap: 0.75rem;
 		min-height: var(--tap);
 		margin: 0;
-		/* Room on the right for the arrow. */
-		padding: 0.6rem 2rem 0.7rem 1rem;
 		color: inherit;
 		text-decoration: none;
-		overflow-wrap: anywhere;
 	}
 
+	/* Screen readers skip the arrow (MEA-177). */
 	.day::after {
 		content: '›' / '';
 		position: absolute;
@@ -814,6 +960,223 @@
 		transform: translateY(-50%);
 		font-size: 1.4rem;
 		color: var(--muted);
+	}
+
+	/* A day before today: one dimmed line, with room on the right for the arrow (MEA-284). */
+	.day.past {
+		align-items: center;
+		padding: 0 2rem 0 0;
+		color: var(--muted);
+		white-space: nowrap;
+	}
+
+	.day.past::after {
+		right: 0.35rem;
+	}
+
+	/* Its weekday and date's number side by side, as wide on every line, so the dinners line up. */
+	.past .date {
+		flex: none;
+		display: flex;
+		align-items: baseline;
+		gap: 0.35rem;
+		width: 3.75rem;
+	}
+
+	/* What doesn't fit on the line ends in an ellipsis. */
+	.summary {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	/* Today and each day after: its weekday over its date's number, then its dinners, with room
+	   on the right for the arrow. */
+	.day.card {
+		align-items: flex-start;
+		margin: 0;
+		padding: 0.75rem 2rem 0.75rem 0.75rem;
+		overflow-wrap: anywhere;
+	}
+
+	.card .date {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		width: 2.5rem;
+		/* Scrolled back down after a save, the top of its card shows above it, under the sticky
+		   header (MEA-243, MEA-168). */
+		scroll-margin-top: 0.75rem;
+	}
+
+	.weekday {
+		font-size: 0.8rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+	}
+
+	.number {
+		font-family: var(--font-heading);
+		font-weight: 600;
+	}
+
+	.past .number {
+		font-size: 1.05rem;
+	}
+
+	.card .number {
+		font-size: 1.4rem;
+		line-height: 1.3;
+	}
+
+	/* Today stands out by more than its color: a thicker border, with the padding inside it 1px
+	   less so nothing in it moves, its date's number in a filled circle, a larger image and
+	   "Tonight" (MEA-284). */
+	.day.today {
+		border: 2px solid var(--accent);
+		padding: calc(0.75rem - 1px) calc(2rem - 1px) calc(0.75rem - 1px) calc(0.75rem - 1px);
+	}
+
+	.today .number {
+		display: grid;
+		place-items: center;
+		width: 2.25rem;
+		height: 2.25rem;
+		margin-top: 0.15rem;
+		border-radius: 50%;
+		background: var(--accent);
+		color: var(--on-accent);
+		font-size: 1.2rem;
+	}
+
+	/* A day not planned yet: a dashed outline, and + Plan in place of the arrow. */
+	.day.unplanned {
+		align-items: center;
+		border: 1px dashed var(--field-border);
+		padding-right: 0.75rem;
+	}
+
+	.day.today.unplanned {
+		border: 2px dashed var(--accent);
+		padding-right: calc(0.75rem - 1px);
+	}
+
+	.day.unplanned::after {
+		content: none;
+	}
+
+	.not-planned {
+		color: var(--muted);
+	}
+
+	.plan {
+		flex: none;
+		padding: 0.25rem 0.75rem;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--surface);
+		color: var(--accent);
+		font-weight: 700;
+	}
+
+	.dinners {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.dinner {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.75rem;
+	}
+
+	/* Each of a day's dinners under the one before, with a line between them (6.9). */
+	.dinner + .dinner {
+		margin-top: 0.6rem;
+		padding-top: 0.6rem;
+		border-top: 1px solid var(--border);
+	}
+
+	/* A dish photo, the recipes' empty square, or a tile, the same size before a photo loads. */
+	.image {
+		flex: none;
+		width: 56px;
+		height: 56px;
+		border-radius: 10px;
+		object-fit: cover;
+		background: var(--surface-sunk);
+	}
+
+	.today .image {
+		width: 72px;
+		height: 72px;
+	}
+
+	.tile {
+		display: grid;
+		place-items: center;
+		color: var(--muted);
+	}
+
+	.tile svg {
+		width: 50%;
+		height: 50%;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.75;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.details {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.tonight,
+	.dinner-label {
+		font-size: 0.8rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+	}
+
+	.tonight {
+		color: var(--accent);
+	}
+
+	.dinner-label {
+		color: var(--muted);
+	}
+
+	.head {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+	}
+
+	.lead {
+		min-width: 0;
+		font-weight: 700;
+	}
+
+	.today .lead {
+		font-family: var(--font-heading);
+		font-size: 1.3rem;
+		font-weight: 600;
+		line-height: 1.3;
+	}
+
+	.more {
+		color: var(--muted);
+		font-size: 0.95rem;
 	}
 
 	/* While dragging, text doesn't get selected and the day under the pointer is outlined. */
@@ -837,97 +1200,21 @@
 		outline-offset: 2px;
 	}
 
-	/* A thicker accent border and a label, so today doesn't rely on color alone. */
-	.day.today {
-		border: 2px solid var(--accent);
-		padding: calc(0.6rem - 1px) calc(2rem - 1px) calc(0.7rem - 1px) calc(1rem - 1px);
-	}
-
-	.when {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		/* Scrolled back down after a save, the top of its day shows above it, under the sticky
-		   header (MEA-243, MEA-168). */
-		scroll-margin-top: 0.75rem;
-	}
-
-	.date {
-		font-family: var(--font-heading);
-		font-size: 1.15rem;
-		font-weight: 600;
-	}
-
-	/* The whole day: a line on it runs through everything in it, its date and dinners alike, but
-	   not the arrow, which is out of its flow (design 7, Menu; MEA-278). */
-	.day.past {
-		text-decoration: line-through;
-	}
-
-	.today-badge {
-		font-size: 0.8rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		color: var(--on-accent);
-		background: var(--accent);
-		border-radius: 999px;
-		padding: 0 0.5rem;
-	}
-
 	.saved {
+		flex: none;
 		font-weight: 700;
 		color: var(--received);
 	}
 
-	.type {
-		font-weight: 700;
-	}
-
-	.dinner {
-		display: flex;
-		flex-direction: column;
-		gap: 0.15rem;
-	}
-
-	.dinner + .dinner {
-		margin-top: 0.35rem;
-		padding-top: 0.35rem;
-		border-top: 1px solid var(--border);
-	}
-
-	.dinner-label {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		font-family: var(--font-heading);
-		font-weight: 600;
-	}
-
-	.dishes {
-		display: flex;
-		align-items: baseline;
-		gap: 0.5rem;
-	}
-
-	.role {
-		flex: none;
-		width: 5rem;
-		white-space: nowrap;
-		font-size: 0.8rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		color: var(--muted);
-	}
-
-	.names {
-		min-width: 0;
-	}
-
 	/* The whole note, with its line breaks (design 7, Menu). */
 	.note {
-		color: var(--muted);
+		align-self: flex-start;
+		max-width: 100%;
+		margin-top: 0.25rem;
+		padding: 0 0.4rem;
+		border-radius: 6px;
+		background: var(--surface-sunk);
+		font-size: 0.95rem;
 		white-space: pre-line;
 	}
 

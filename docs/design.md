@@ -1810,25 +1810,53 @@ leaves the editor as it was, as does a failed import. A page with nothing the ed
 says "Nothing to change. The recipe already matches the page." without the sheet. Leaving the
 editor before Save asks first, as it does after any change.
 
-**Menu.** Sunday to Saturday (Q27b), one row per day: the date, type, the restaurant (Eating
-out; MEA-58) or dishes by role, and the whole note, with its line breaks (MEA-59). A day with
-more than one dinner shows each one (label, type, restaurant or dishes by role, note) in the
-order they were added. Today is highlighted, and each day before it, in the household's time
-zone, is crossed off on every week (MEA-270): the line runs through the whole day, its date and
-dinners alike, whatever their type, or its date and "Not planned" when it has none (MEA-278). Its
-dinners still open and change as any day's do. The week works out which days have passed as it
-loads, so one left open past midnight crosses off the day just gone once it loads again, as when
-coming back to it.
-Previous, next and "This week" buttons. On a touch screen, swiping the days sideways changes the
-week as the buttons do, address included (MEA-45): to the left for the next week and to the right
-for the previous one, one week per swipe however far it goes. A swipe takes one finger going at
+**Menu.** "Menu" heads the page, with a "This week" button beside it only on another week, and
+the heading is as tall without it, so the days don't move when it comes or goes. Under it, arrow
+buttons named "Previous week" and "Next week" sit either side of the week's name: "This week ·
+Nov 29 to Dec 5", "Next week · Dec 6 to Dec 12" or "Last week · Nov 22 to Nov 28", or the dates
+alone for any other week. The dates have the year when it isn't this year, or when the week
+crosses into a new one, and keep together on a line of their own when they don't fit beside
+"This week" (MEA-284). The days run Sunday to Saturday (Q27b), so compact that on a 412 × 915
+phone on a Friday, with an ordinary dinner each day, the whole week, tonight's dinner included,
+fits on the first screen. Long notes and several dinners on a day still show in full, so they can
+make it longer.
+
+Each day before today, in the household's time zone, is one dimmed line on every week, with no
+card and nothing crossed off (MEA-284, replacing MEA-270 and MEA-278): its weekday and its date's
+number, such as "SUN 29", then its dinners, cut off with an ellipsis when they don't fit, or "Not
+planned". Each dinner there is what leads it, in bold, then the rest: its other dishes ("Baked
+Chicken, Mashed Potatoes, Green Beans"), its type for Eating out or Bringing a dish ("Thai Garden ·
+Eating out", "Potato Salad · Bringing a dish"), or a Leftovers dinner's note ("Leftovers · Baked
+chicken"). A day's dinners are separated by semicolons. What leads a dinner is its Main dishes, or
+its first dish when it has no Main; else an Eating out dinner's restaurant (MEA-58); else its
+type. Cooking at home is never named, so one with no dishes says "No dishes yet". A day before
+today still opens, and its dinners change, as any day's do. The week works out which days have
+passed as it loads, so one left open past midnight shows the day just gone as a line once it
+loads again, as when coming back to it.
+
+Today and each day after are a card: the weekday over the date's number, then each dinner, in
+the order they were added, under its label on a date with more than one (6.9), with a square
+image: the photo of its first dish with one, Main dishes first; the recipes' empty square when it
+has none; a fork and knife for Eating out; or a food container for Leftovers. A photo loads as it
+nears the screen, into a space its size, so nothing moves when it comes. Beside the image is what
+leads the dinner, in bold, then its type for Eating out or Bringing a dish (never Cooking at
+home), its Sides after "with", Desserts after "Dessert:" and Other dishes after "Also:", and its
+whole note, with its line breaks (MEA-59). A card with nothing planned has a dashed outline, "Not
+planned" and "+ Plan", which is no button of its own: the whole card opens the day, as every day
+does. Today's card stands out by more than its color: a thicker accent border, its date's number
+in a filled accent circle, a larger image, and "Tonight" over its first dinner. It keeps them when
+nothing is planned, with a dashed accent border.
+
+On a touch screen, swiping the days sideways changes the week as the arrows do, address included
+(MEA-45): to the left for the next week and to the right for the previous one, one week per swipe
+however far it goes. A swipe takes one finger going at
 least 60 pixels across and twice as far across as up or down, so a short, slanted or two-finger
 swipe, or scrolling, changes nothing, and a swipe never opens a day. Swiping elsewhere on the page
 doesn't change the week. The days follow a finger that sets off across, at least twice as far
 across as up or down over its first 10 pixels, with the week before or after beside them showing
 its days and dinners, and when it lifts they slide on into that week, or back into place when the
 swipe doesn't change the week, as when it's short or slanted, becomes a pinch or is interrupted
-(MEA-249). Only the days move: the heading, buttons and Requests stay put, and the page never
+(MEA-249). Only the days move: the heading, arrows and Requests stay put, and the page never
 scrolls sideways. The new week shows once its days are in place, with the page still scrolled where
 it was. A swipe made before then, while the days slide or that week loads, still counts (MEA-149):
 the days don't follow it, and once the week shows they slide on from it, a week for each such
@@ -1842,8 +1870,8 @@ open. The day under the pointer is outlined while dragging; "Not planned" days c
 and releasing on the same day or outside the days changes nothing. Touch never drags, so tapping
 still opens a day and swiping up and down scrolls. If someone cleared or moved the dragged day's dinners
 since the week loaded, nothing moves, the week shows the menu as it is now, and it says "Someone
-cleared or moved that day's dinners, so nothing moved." until the next drag, or until Previous,
-Next, This week or a swipe opens a week (MEA-147). Both days dim as soon as one is dropped on the
+cleared or moved that day's dinners, so nothing moved." until the next drag, or until an arrow,
+This week or a swipe opens a week (MEA-147). Both days dim as soon as one is dropped on the
 other and stay dimmed until the week shows them swapped, or says nothing moved; until then no day
 can be dragged, so dragging one again on a slow connection doesn't send the move twice (MEA-148).
 ("Check pantry" is hidden for now; 6.8.) Under the week, on every week,
@@ -1911,10 +1939,12 @@ changes in a row all go through; a switch that would now take a dish off asks fi
 change is refused, what waited isn't sent, and the page says why (MEA-128). Save on the servings
 or restaurant and note goes to the dinner's week, where that dinner's line says "Saved" for 3
 seconds, scrolled so that line is on screen, clear of the header and tabs; on a date with no
-dinner it plans it as the type shown. A day's only dinner is its whole row, which goes to the
-middle of the screen (MEA-192), and a row taller than the screen, as with a long note, shows its
-top line, with "Saved", just under the header. On a day with more than one dinner, the saved
-dinner's own line goes to the middle of the screen, however tall the day is (MEA-243). Leaving
+dinner it plans it as the type shown. A day before today is one line for all its dinners, and a
+card's only dinner is the whole card, either of which goes to the middle of the screen (MEA-192),
+and a card taller than the screen, as with a long note, shows its top, with "Saved", just under
+the header. On a card with more than one dinner, the saved dinner goes to the middle of the
+screen, however tall the card is (MEA-243). "Saved" is beside what leads the dinner on a card,
+and at the end of a day's line (MEA-284). Leaving
 with something typed
 asks first: "Leave without saving? What you typed may be lost." A name in the dish field that
 isn't added counts, since Save doesn't add it, and the question names it: "Leave without adding

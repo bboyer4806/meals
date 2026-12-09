@@ -137,10 +137,10 @@ export const HELP: Record<HelpRouteId, Help> = {
 	'/(app)/menu': {
 		title: 'Menu',
 		points: [
-			"The week's dinners, Sunday to Saturday. Today is highlighted.",
-			'Tap a day to plan or change its dinner.',
+			"The week's dinners, Sunday to Saturday. Days that have passed are one line each, and today says Tonight.",
+			'Tap a day to plan or change its dinner. A day with nothing planned says + Plan.',
 			'On a computer, drag a day onto another day to swap their dinners.',
-			'Previous and Next change the week, or swipe the days left or right. This week comes back to today.',
+			'The arrows beside the dates change the week, or swipe the days left or right. On another week, This week comes back to today.',
 			'Requests lists dishes and restaurants people in your household would like. Request a dish or Request a restaurant to add one.',
 			"Edit changes a request's name or note. When it's done, tap Complete, or add it to a day, and it moves to Completed requests. Remove deletes it."
 		]
