@@ -4684,26 +4684,56 @@ async function tapSize(locator: Locator): Promise<number> {
 	return Math.min(box.width, box.height);
 }
 
+/** + Request, beside the Requests heading (MEA-302). */
+function plusRequest(page: Page) {
+	return requestsSection(page).getByRole('button', { name: 'Request', exact: true });
+}
+
+/** The sheet + Request opens, which asks whether it's for a dish or a restaurant (MEA-302). */
 function requestSheet(page: Page) {
-	return page.getByRole('dialog', { name: 'Request a dish' });
+	return page.getByRole('dialog', { name: 'Request', exact: true });
 }
 
+/** Dish or Restaurant in + Request's sheet. */
+function kindButton(page: Page, kind: 'Dish' | 'Restaurant') {
+	return requestSheet(page).getByRole('button', { name: kind, exact: true });
+}
+
+/** Opens + Request's sheet and picks Dish, which shows a dish request's fields. */
 async function openRequestSheet(page: Page) {
-	await requestsSection(page).getByRole('button', { name: 'Request a dish' }).click();
-	await expect(requestSheet(page)).toBeVisible();
+	await plusRequest(page).click();
+	await kindButton(page, 'Dish').click();
+	await expect(requestSheet(page).getByRole('combobox', { name: 'Dish' })).toBeVisible();
 }
 
-function restaurantSheet(page: Page) {
-	return page.getByRole('dialog', { name: 'Request a restaurant' });
-}
-
+/** Opens + Request's sheet and picks Restaurant, which shows a restaurant request's fields. */
 async function openRestaurantSheet(page: Page) {
-	await requestsSection(page).getByRole('button', { name: 'Request a restaurant' }).click();
-	await expect(restaurantSheet(page)).toBeVisible();
+	await plusRequest(page).click();
+	await kindButton(page, 'Restaurant').click();
+	await expect(restaurantField(page)).toBeVisible();
 }
 
 const restaurantField = (page: Page) =>
-	restaurantSheet(page).getByRole('textbox', { name: 'Restaurant', exact: true });
+	requestSheet(page).getByRole('textbox', { name: 'Restaurant', exact: true });
+
+/** A request's ⋯, named with the request and who asked (MEA-302). */
+function actions(page: Page, name: string) {
+	return requestsSection(page).getByRole('button', { name: `Actions for ${name}, asked by` });
+}
+
+/** The sheet a request's ⋯ opens, titled with its name. */
+function actionsSheet(page: Page, name: string) {
+	return page.getByRole('dialog', { name, exact: true });
+}
+
+/** Taps Edit, Complete or Remove in the request's actions, from its ⋯. */
+async function act(page: Page, name: string, action: 'Edit' | 'Complete' | 'Remove') {
+	await actions(page, name).click();
+	await actionsSheet(page, name).getByRole('button', { name: action, exact: true }).click();
+}
+
+/** The light theme's --danger, the color of Remove in a request's actions. */
+const DANGER = 'rgb(163, 43, 28)';
 
 function dishCount(db: Database.Database, householdId: number): number {
 	return db
@@ -4717,6 +4747,180 @@ test('says when there are no requests, on every week', async ({ page, person: _ 
 	await expect(requestsSection(page).getByText('No requests yet.')).toBeVisible();
 	await page.goto(`/menu?week=${addDays(today(), 21)}`);
 	await expect(requestsSection(page).getByText('No requests yet.')).toBeVisible();
+});
+
+// The Requests section's redesign for phones (design 7, Menu; MEA-302).
+
+test('asks whether a request is for a dish or a restaurant, from one + Request beside the heading, and closing it requests nothing (MEA-302)', async ({
+	page,
+	db,
+	person
+}) => {
+	await open(page, '/menu');
+	const section = requestsSection(page);
+	const sheet = requestSheet(page);
+	const dish = kindButton(page, 'Dish');
+	const restaurant = kindButton(page, 'Restaurant');
+	const dishName = sheet.getByRole('combobox', { name: 'Dish' });
+	const note = sheet.getByLabel('Note (optional)');
+
+	// One + Request, beside the heading, in place of Request a dish and Request a restaurant.
+	await expect(section.getByRole('button')).toHaveText(['+ Request']);
+	const heading = await edges(section.getByRole('heading', { name: 'Requests' }));
+	const button = await edges(plusRequest(page));
+	expect(button.top).toBeLessThan(heading.bottom);
+	expect(button.bottom).toBeGreaterThan(heading.top);
+
+	// It asks first, with neither picked and no fields yet.
+	await plusRequest(page).click();
+	await expect(
+		sheet.getByRole('group', { name: 'Is it a dish or a restaurant?' }).getByRole('button')
+	).toHaveText(['Dish', 'Restaurant']);
+	await expect(dish).toHaveAttribute('aria-pressed', 'false');
+	await expect(restaurant).toHaveAttribute('aria-pressed', 'false');
+	await expect(sheet.getByRole('combobox')).toHaveCount(0);
+	await expect(sheet.getByRole('textbox')).toHaveCount(0);
+	await expect(sheet.getByRole('button', { name: 'Request', exact: true })).toHaveCount(0);
+
+	// The one picked is filled in, so it doesn't rely on color alone, and shows its own fields,
+	// each keeping what's typed in it.
+	await dish.click();
+	await expect(dish).toHaveAttribute('aria-pressed', 'true');
+	await expect(dish).toHaveCSS('background-color', ACCENT);
+	await dishName.fill('Lasagna');
+	await note.fill('For Sunday');
+	await restaurant.click();
+	await expect(restaurant).toHaveAttribute('aria-pressed', 'true');
+	await expect(dish).toHaveAttribute('aria-pressed', 'false');
+	await expect(dishName).toHaveCount(0);
+	await expect(note).toHaveValue('');
+	await restaurantField(page).fill('Olive Garden');
+	await dish.click();
+	await expect(dishName).toHaveValue('Lasagna');
+	await expect(note).toHaveValue('For Sunday');
+
+	// Closing it requests nothing, and focus goes back to + Request, which asks again.
+	await sheet.getByRole('button', { name: 'Close' }).click();
+	await expect(sheet).toHaveCount(0);
+	await expect(plusRequest(page)).toBeFocused();
+	await expect(section.getByText('No requests yet.')).toBeVisible();
+	await plusRequest(page).click();
+	await expect(dish).toHaveAttribute('aria-pressed', 'false');
+	await expect(sheet.getByRole('textbox')).toHaveCount(0);
+	await restaurant.click();
+	await expect(restaurantField(page)).toHaveValue('Olive Garden');
+	await page.keyboard.press('Escape');
+	await expect(sheet).toHaveCount(0);
+	expect(requestIds(db, person.householdId)).toEqual([]);
+});
+
+test('shows each request as one compact row, oldest first: its image, what it asks for, its note and who asked on one line, and ⋯ (MEA-302)', async ({
+	page,
+	db,
+	person
+}) => {
+	const parmPhoto = await addDishPhoto(page, 20);
+	const parm = addRecipe(db, person.householdId, { name: 'Chicken Parmesan', photoKey: parmPhoto });
+	const bread = addRecipe(db, person.householdId, { name: 'Banana Bread' });
+	const long = `Ellie asked for it. ${'Extra cheese, please. '.repeat(8)}`.trim();
+	askFor(db, person, 'Banana Bread', { dishId: bread, at: 3 });
+	askFor(db, person, 'Olive Garden', { note: 'Breadsticks!', at: 1 });
+	askFor(db, person, 'Chicken Parmesan', { dishId: parm, note: long, at: 2 });
+	await open(page, '/menu');
+	const rows = requestsSection(page).getByRole('listitem');
+
+	// Oldest first, dish and restaurant requests together.
+	await expect(rows).toHaveText([/^Eating out\s*Olive Garden/, /^Chicken Parmesan/, /^Banana Bread/]);
+
+	// The image a dinner would have on the week (MEA-284): the recipe's photo, the recipes' empty
+	// square without one, or a fork and knife for a restaurant, each smaller than a dinner's.
+	expect(await images(rows.nth(0))).toEqual(['fork and knife']);
+	expect(await images(rows.nth(1))).toEqual([thumb(parmPhoto)]);
+	expect(await images(rows.nth(2))).toEqual(['empty']);
+	await expect(rows.nth(1).locator('img')).toHaveAttribute('loading', 'lazy');
+	await expect(rows.nth(1).locator('img')).toHaveAttribute('alt', '');
+	for (const row of await rows.all()) {
+		expect(await size(row.locator('.image'))).toEqual({ width: 44, height: 44 });
+	}
+
+	// A dish links to its recipe, a full-size tap target (MEA-170). A restaurant says Eating out
+	// over its name, which is no link.
+	const link = rows.nth(1).getByRole('link', { name: 'Chicken Parmesan' });
+	await expect(link).toHaveAttribute('href', `/recipes/${parm}`);
+	expect(await tapSize(link)).toBeGreaterThanOrEqual(44);
+	await expect(rows.nth(0).getByRole('link')).toHaveCount(0);
+	expect(
+		(await edges(rows.nth(0).getByText('Olive Garden', { exact: true }))).top
+	).toBeGreaterThanOrEqual((await edges(rows.nth(0).getByText('Eating out', { exact: true }))).bottom - 1);
+
+	// The note and who asked on one line, with a middle dot between them, or who asked alone. A
+	// note too long for the line ends in an ellipsis, and who asked still shows whole.
+	const asked = (row: Locator) => row.locator('.asked');
+	await expect(asked(rows.nth(0))).toHaveText('Breadsticks! · Asked by Person');
+	await expect(asked(rows.nth(1))).toHaveText(`${long} · Asked by Person`);
+	await expect(asked(rows.nth(2))).toHaveText('Asked by Person');
+	const notes = rows.locator('.request-note');
+	expect(await cutOff(notes.nth(0))).toBe(false);
+	expect(await cutOff(notes.nth(1))).toBe(true);
+	await expect(notes.nth(1)).toHaveCSS('text-overflow', 'ellipsis');
+	for (const row of await rows.all()) {
+		// One line, as tall as who asked, which never wraps.
+		expect((await size(asked(row))).height).toBe((await size(row.locator('.asker'))).height);
+		expect(await askerShown(row)).toBe(true);
+	}
+
+	// Each has one button, its ⋯, a full-size tap target named with the request and who asked.
+	for (const [index, name] of ['Olive Garden', 'Chicken Parmesan', 'Banana Bread'].entries()) {
+		const button = rows.nth(index).getByRole('button');
+		await expect(button).toHaveAccessibleName(`Actions for ${name}, asked by Person`);
+		expect(await tapSize(button)).toBeGreaterThanOrEqual(44);
+	}
+	expect(await sideways(page)).toBe(0);
+});
+
+test("opens a request's actions from its ⋯, with its whole note, Edit, Complete and Remove, and closing them changes nothing (MEA-302)", async ({
+	page,
+	db,
+	person
+}) => {
+	const lasagna = addRecipe(db, person.householdId, { name: 'Lasagna' });
+	const long = `Ellie asked for it. ${'Extra cheese, please. '.repeat(8)}`.trim();
+	askFor(db, person, 'Lasagna', { dishId: lasagna, note: long, at: 1 });
+	askFor(db, person, 'Olive Garden', { at: 2 });
+	const stored = () =>
+		db
+			.prepare('select * from dish_requests where household_id = ? order by id')
+			.all(person.householdId);
+	const before = stored();
+	await open(page, '/menu');
+	const sheet = actionsSheet(page, 'Lasagna');
+
+	// Titled with its name, then the whole note the row cuts off, and who asked.
+	await actions(page, 'Lasagna').click();
+	await expect(sheet.locator('.asked-in-full')).toHaveText(`${long} · Asked by Person`);
+	await expect(sheet.getByText(long)).toBeVisible();
+	await expect(sheet.getByRole('button')).toHaveText(['✕', 'Edit', 'Complete', 'Remove']);
+	await expect(sheet.getByRole('button', { name: 'Remove', exact: true })).toHaveCSS(
+		'color',
+		DANGER
+	);
+	await expect(sheet.getByRole('button', { name: 'Complete', exact: true })).not.toHaveCSS(
+		'color',
+		DANGER
+	);
+
+	// Closing them, with ✕ or Escape, changes nothing, and focus goes back to the request's ⋯.
+	await sheet.getByRole('button', { name: 'Close' }).click();
+	await expect(sheet).toHaveCount(0);
+	await expect(actions(page, 'Lasagna')).toBeFocused();
+	await actions(page, 'Olive Garden').click();
+	const olive = actionsSheet(page, 'Olive Garden');
+	await expect(olive.locator('.asked-in-full')).toHaveText('Asked by Person');
+	await page.keyboard.press('Escape');
+	await expect(olive).toHaveCount(0);
+	await expect(actions(page, 'Olive Garden')).toBeFocused();
+	await expect(requestsSection(page).getByRole('listitem')).toHaveText([/^Lasagna/, /^Eating out/]);
+	expect(stored()).toEqual(before);
 });
 
 test('requests a dish from Recipes, linked, with who asked and the note', async ({
@@ -5122,11 +5326,15 @@ test('removes a request for everyone, keeping its recipe', async ({ page, db, pe
 	await open(page, '/menu');
 	const section = requestsSection(page);
 	await expect(section.getByRole('listitem')).toHaveText([/^Gumbo/, /^Chili/]);
-	await section.getByRole('button', { name: /^Remove Gumbo, asked by / }).click();
+	// It says so, and focus goes to the next request's ⋯, or to the heading when none are left
+	// (MEA-178, MEA-302).
+	await act(page, 'Gumbo', 'Remove');
+	await expect(actionsSheet(page, 'Gumbo')).toHaveCount(0);
 	await expect(section.getByText('Removed Gumbo.')).toBeAttached();
-	await expect(section.getByRole('button', { name: /^Remove Chili, asked by / })).toBeFocused();
+	await expect(actions(page, 'Chili')).toBeFocused();
 	await expect(section.getByRole('listitem')).toHaveText([/^Chili/]);
-	await section.getByRole('button', { name: 'Remove Chili' }).click();
+	await act(page, 'Chili', 'Remove');
+	await expect(section.getByText('Removed Chili.')).toBeAttached();
 	await expect(section.getByRole('heading', { name: 'Requests' })).toBeFocused();
 	await expect(section.getByText('No requests yet.')).toBeVisible();
 	expect(
@@ -5175,13 +5383,14 @@ test('completes a request for everyone, into Completed requests, folded away unt
 	await expect(completed).not.toHaveAttribute('open');
 	await expect(completed.getByText('Taco Bar')).toBeHidden();
 
-	await section.getByRole('button', { name: 'Complete Gumbo' }).click();
+	await act(page, 'Gumbo', 'Complete');
+	await expect(actionsSheet(page, 'Gumbo')).toHaveCount(0);
 	await expect(section.getByRole('listitem')).toHaveText([/^Eating out/]);
-	await expect(section.getByRole('button', { name: 'Request a dish' })).toBeFocused();
+	await expect(plusRequest(page)).toBeFocused();
 	// The week shown stays open, and so does the section's folding.
 	await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sunday}$`));
 	await expect(completed).not.toHaveAttribute('open');
-	await section.getByRole('button', { name: 'Complete Olive Garden' }).click();
+	await act(page, 'Olive Garden', 'Complete');
 	await expect(section.getByText('No requests yet.')).toBeVisible();
 
 	// Newest first, each as it was asked for, with who asked and when, and nothing to change it.
@@ -5240,7 +5449,7 @@ test("keeps a removed member's completed requests, naming them, and removes thei
 	askFor(db, sam, 'Olive Garden', { at: 2 });
 	await open(page, '/menu');
 	const section = requestsSection(page);
-	await section.getByRole('button', { name: 'Complete Gumbo' }).click();
+	await act(page, 'Gumbo', 'Complete');
 	await expect(section.getByRole('listitem')).toHaveText([/^Eating out/]);
 
 	await open(page, '/household');
@@ -5318,7 +5527,16 @@ test('names who asked by first name, or whole name while another member has it (
 	).toEqual(['Sam Lee']);
 });
 
-test('fits long requests, their buttons and Completed requests on a phone and a computer', async ({
+/** Whether who asked shows whole on a request's row, its note cut off before it if need be. */
+function askerShown(row: Locator) {
+	return row.locator('.asked').evaluate((line) => {
+		const asker = line.querySelector('.asker')!.getBoundingClientRect();
+		const shown = line.getBoundingClientRect();
+		return asker.left >= shown.left && asker.right <= shown.right + 0.5;
+	});
+}
+
+test('fits long requests, their ⋯ and Completed requests on a phone and a computer', async ({
 	page,
 	db,
 	person
@@ -5336,11 +5554,14 @@ test('fits long requests, their buttons and Completed requests on a phone and a 
 	await open(page, '/menu');
 	await openCompleted(page);
 	const section = requestsSection(page);
-	for (const size of [null, { width: 1280, height: 800 }]) {
+	const row = section.getByRole('listitem');
+	for (const size of [null, { width: 320, height: 640 }, { width: 1280, height: 800 }]) {
 		if (size) await page.setViewportSize(size);
-		await expect(section.getByRole('button', { name: `Edit ${long}` })).toBeVisible();
-		await expect(section.getByRole('button', { name: `Complete ${long}` })).toBeVisible();
-		await expect(section.getByRole('button', { name: `Remove ${long}` })).toBeVisible();
+		await expect(section.getByRole('link', { name: long })).toBeVisible();
+		await expect(actions(page, long)).toBeVisible();
+		// The note is cut off on its one line, and who asked shows whole (MEA-302).
+		expect(await cutOff(row.locator('.request-note'))).toBe(true);
+		expect(await askerShown(row)).toBe(true);
 		await expect(completedSection(page).getByText(restaurant, { exact: true })).toBeVisible();
 		expect(await sideways(page)).toBe(0);
 	}
@@ -5358,9 +5579,9 @@ test('requests a restaurant by name, listed after an older dish request, and rem
 	await open(page, '/menu');
 	await openRestaurantSheet(page);
 	await restaurantField(page).fill('Olive Garden');
-	await restaurantSheet(page).getByLabel('Note (optional)').fill('For her birthday');
-	await restaurantSheet(page).getByRole('button', { name: 'Request', exact: true }).click();
-	await expect(restaurantSheet(page)).toHaveCount(0);
+	await requestSheet(page).getByLabel('Note (optional)').fill('For her birthday');
+	await requestSheet(page).getByRole('button', { name: 'Request', exact: true }).click();
+	await expect(requestSheet(page)).toHaveCount(0);
 
 	const section = requestsSection(page);
 	await expect(section.getByRole('listitem')).toHaveText([/^Gumbo/, /^Eating out/]);
@@ -5369,11 +5590,11 @@ test('requests a restaurant by name, listed after an older dish request, and rem
 	await expect(restaurant.getByRole('link')).toHaveCount(0);
 	await expect(restaurant.getByText('For her birthday')).toBeVisible();
 	await expect(restaurant.getByText(/^Asked by Person$/)).toBeVisible();
-	await expect(section.getByRole('button', { name: 'Request a restaurant' })).toBeFocused();
+	await expect(plusRequest(page)).toBeFocused();
 	// It looks up and makes no dish.
 	expect(dishCount(db, person.householdId)).toBe(1);
 
-	await section.getByRole('button', { name: 'Remove Olive Garden' }).click();
+	await act(page, 'Olive Garden', 'Remove');
 	await expect(section.getByRole('listitem')).toHaveText([/^Gumbo/]);
 	expect(
 		db
@@ -5385,7 +5606,7 @@ test('requests a restaurant by name, listed after an older dish request, and rem
 	// Menu help tells people about it.
 	await page.getByRole('banner').getByRole('button', { name: 'Help', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'Help: Menu' })).toContainText(
-		'Request a dish or Request a restaurant to add one'
+		'Tap + Request, then Dish or Restaurant, to add one'
 	);
 });
 
@@ -5395,7 +5616,7 @@ test('stops the restaurant at 80 characters and the note at 200, and needs a nam
 }) => {
 	await open(page, '/menu');
 	await openRestaurantSheet(page);
-	const sheet = restaurantSheet(page);
+	const sheet = requestSheet(page);
 	const name = restaurantField(page);
 	const note = sheet.getByLabel('Note (optional)');
 	const nameFull = sheet.getByText("You've reached the 80-character limit.");
@@ -5439,8 +5660,8 @@ test('stays on the week shown after requesting a restaurant', async ({ page, per
 	await open(page, `/menu?week=${sunday}`);
 	await openRestaurantSheet(page);
 	await restaurantField(page).fill('Olive Garden');
-	await restaurantSheet(page).getByRole('button', { name: 'Request', exact: true }).click();
-	await expect(restaurantSheet(page)).toHaveCount(0);
+	await requestSheet(page).getByRole('button', { name: 'Request', exact: true }).click();
+	await expect(requestSheet(page)).toHaveCount(0);
 	await expect(requestsSection(page).getByText('Olive Garden', { exact: true })).toBeVisible();
 	await expectWeekShown(page, sunday);
 });
@@ -5484,7 +5705,7 @@ test('stays on the week shown after removing a request (MEA-141)', async ({ page
 	const sunday = sundayOf(addDays(today(), 21));
 	await open(page, `/menu?week=${sunday}`);
 	const section = requestsSection(page);
-	await section.getByRole('button', { name: 'Remove Gumbo' }).click();
+	await act(page, 'Gumbo', 'Remove');
 	await expect(section.getByText('No requests yet.')).toBeVisible();
 	await expectWeekShown(page, sunday);
 });
@@ -5500,11 +5721,14 @@ test('drops the message under Requests when another week opens (MEA-147)', async
 	await open(page, `/menu?week=${sunday}`);
 	const section = requestsSection(page);
 
-	// Meals refuses a request id it can't read, and Requests says so.
-	await section
+	// Meals refuses a request id it can't read, and Requests says so once its actions close.
+	await actions(page, 'Gumbo').click();
+	const sheet = actionsSheet(page, 'Gumbo');
+	await sheet
 		.locator('form[action="?/completeRequest"] input[name="id"]')
 		.evaluate((input: HTMLInputElement) => (input.value = 'gumbo'));
-	await section.getByRole('button', { name: 'Complete Gumbo' }).click();
+	await sheet.getByRole('button', { name: 'Complete', exact: true }).click();
+	await expect(sheet).toHaveCount(0);
 	await expect(section.getByRole('alert')).toBeVisible();
 
 	await arrow(page, 'Previous week').click();
@@ -6297,14 +6521,14 @@ test('edits a dish request on the Menu, its note alone or its name too, and Canc
 	const note = sheet.getByLabel('Note (optional)');
 	const save = sheet.getByRole('button', { name: 'Save', exact: true });
 
-	// The sheet shows the request as it is. Cancel changes nothing, and the next Edit starts
-	// again from the request.
-	await expect(section.getByRole('listitem').first().getByRole('button')).toHaveText([
-		'Edit',
-		'Complete',
-		'Remove'
-	]);
-	await section.getByRole('button', { name: 'Edit Lasagna' }).click();
+	// Edit is in the actions of the request's ⋯, its only button, and opens in their place
+	// (MEA-302). The sheet shows the request as it is. Cancel changes nothing, focus goes back to
+	// ⋯, and the next Edit starts again from the request.
+	await expect(section.getByRole('listitem').first().getByRole('button')).toHaveAccessibleName(
+		'Actions for Lasagna, asked by Person'
+	);
+	await act(page, 'Lasagna', 'Edit');
+	await expect(actionsSheet(page, 'Lasagna')).toHaveCount(0);
 	await expect(dish).toHaveValue('Lasagna');
 	await expect(note).toHaveValue('Extra cheese');
 	await dish.fill('');
@@ -6314,9 +6538,10 @@ test('edits a dish request on the Menu, its note alone or its name too, and Canc
 	await note.fill('Extra sauce');
 	await sheet.getByRole('button', { name: 'Cancel' }).click();
 	await expect(sheet).toHaveCount(0);
+	await expect(actions(page, 'Lasagna')).toBeFocused();
 	await expect(section.getByText('Extra cheese')).toBeVisible();
 	expect(requestRow(db, request)).toEqual(before);
-	await section.getByRole('button', { name: 'Edit Lasagna' }).click();
+	await act(page, 'Lasagna', 'Edit');
 	await expect(dish).toHaveValue('Lasagna');
 	await expect(note).toHaveValue('Extra cheese');
 
@@ -6329,12 +6554,12 @@ test('edits a dish request on the Menu, its note alone or its name too, and Canc
 		'href',
 		`/recipes/${lasagna}`
 	);
-	await expect(section.getByRole('button', { name: 'Edit Lasagna' })).toBeFocused();
+	await expect(actions(page, 'Lasagna')).toBeFocused();
 	await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sunday}$`));
 	expect(requestRow(db, request)).toEqual({ ...before, note: 'Extra sauce' });
 
 	// A recipe's name links to it, and the recipe it linked to stays as it is.
-	await section.getByRole('button', { name: 'Edit Lasagna' }).click();
+	await act(page, 'Lasagna', 'Edit');
 	await dish.fill('gum');
 	await sheet.getByRole('option', { name: 'Gumbo' }).click();
 	await save.click();
@@ -6353,7 +6578,7 @@ test('edits a dish request on the Menu, its note alone or its name too, and Canc
 	});
 
 	// A new name with a new note adds the name to Recipes and links to it.
-	await section.getByRole('button', { name: 'Edit Gumbo' }).click();
+	await act(page, 'Gumbo', 'Edit');
 	await dish.fill('Shrimp boil');
 	await note.fill('With corn');
 	await save.click();
@@ -6399,7 +6624,7 @@ test('offers to restore an archived recipe a request is renamed to, and Cancel l
 	const sheet = editSheet(page);
 	const dish = sheet.getByRole('combobox', { name: 'Dish' });
 	const save = sheet.getByRole('button', { name: 'Save', exact: true });
-	await section.getByRole('button', { name: 'Edit Gumbo' }).click();
+	await act(page, 'Gumbo', 'Edit');
 	await dish.fill('chili');
 	await sheet.getByLabel('Note (optional)').fill('Extra beans');
 	await save.click();
@@ -6422,7 +6647,7 @@ test('offers to restore an archived recipe a request is renamed to, and Cancel l
 		`/recipes/${chili}`
 	);
 	await expect(section.getByText('Extra beans')).toBeVisible();
-	await expect(section.getByRole('button', { name: 'Edit chili' })).toBeFocused();
+	await expect(actions(page, 'chili')).toBeFocused();
 	expect(requestRow(db, request)).toEqual({
 		...before,
 		name: 'chili',
@@ -6449,7 +6674,7 @@ test('edits a restaurant request, stops its fields at their limits, and changes 
 	const note = sheet.getByLabel('Note (optional)');
 	const nameFull = sheet.getByText("You've reached the 80-character limit.");
 	const noteFull = sheet.getByText("You've reached the 200-character limit.");
-	await section.getByRole('button', { name: 'Edit Olive Garden' }).click();
+	await act(page, 'Olive Garden', 'Edit');
 	await expect(name).toHaveValue('Olive Garden');
 	await expect(note).toHaveValue('For her birthday');
 	await expect(sheet.getByRole('combobox')).toHaveCount(0);
@@ -6587,7 +6812,7 @@ test('says when someone completed or removed the request being edited, and shows
 
 	// Removed, on the Menu.
 	await open(page, '/menu');
-	await section.getByRole('button', { name: 'Edit Gumbo' }).click();
+	await act(page, 'Gumbo', 'Edit');
 	await sheet.getByLabel('Note (optional)').fill('Extra okra');
 	db.prepare('delete from dish_requests where id = ?').run(removed);
 	await sheet.getByRole('button', { name: 'Save', exact: true }).click();

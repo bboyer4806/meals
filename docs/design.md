@@ -1017,9 +1017,10 @@ when someone else checked it off first, the row says "This line was already rece
   closes, and the page says "Removed the Lasagna request." Removing a request that someone
   completed or removed meanwhile changes nothing, and the page shows the requests as they are now
   (6.11). No other refusal offers it.
-- **Edit** (MEA-251), on each active request on the Menu and on a date's page, opens a sheet
-  titled "Edit request" with the request's name and note as they are now: Dish, with suggestions
-  as when asking for one, or Restaurant, then Note, with the same limits, and **Save** and
+- **Edit** (MEA-251), on each active request on the Menu, under its ⋯ (MEA-302), and on a date's
+  page, opens a sheet titled "Edit request" with the request's name and note as they are now:
+  Dish, with suggestions as when asking for one, or Restaurant, then Note, with the same limits,
+  and **Save** and
   **Cancel**. Save saves the name and note together, and the request keeps who asked, when, and
   its place in the list. A dish request saved with another name links to its recipe as a new
   request with that name would: the active dish with the name, ignoring case, or a new one added
@@ -1036,8 +1037,9 @@ when someone else checked it off first, the row says "This line was already rece
   (6.11). What's saved shows wherever the request does, and Add on a date's page uses it. Edit
   doesn't change a dish request into a restaurant request or back, or who asked, and a completed
   request has no Edit.
-- **Complete** (MEA-245), beside Remove on the Menu, completes an active request without asking
-  first, as adding it to a date does. A completed request leaves the active requests for
+- **Complete** (MEA-245), with Remove under a request's ⋯ on the Menu (MEA-302), completes an
+  active request without asking first, as adding it to a date does. A completed request leaves
+  the active requests for
   **Completed requests**, under them on the Menu, and stays there as it was: nothing edits,
   restores, completes again or removes it. It keeps its name as asked for, whether it's a dish
   (with its recipe's link) or a restaurant, its note, and who asked, named as they were when it
@@ -1898,20 +1900,37 @@ This week or a swipe opens a week (MEA-147). Both days dim as soon as one is dro
 other and stay dimmed until the week shows them swapped, or says nothing moved; until then no day
 can be dragged, so dragging one again on a slow connection doesn't send the move twice (MEA-148).
 ("Check pantry" is hidden for now; 6.8.) Under the week, on every week,
-**Requests** lists the active dish and restaurant requests together (6.12), or "No requests
-yet.", each with Edit, Complete and Remove side by side, beside it or under it when they don't
-fit. Each keeps the week shown. Edit opens a sheet to change the request's name and note (6.12),
-and focus goes back to it once they're saved. "Request a dish" opens a sheet with Dish (with suggestions, or a new dish), an
-optional Note and Request, and the week shown stays open, including through Restore it and
-request (6.12, MEA-141). The suggestions show in the sheet under Dish, about four at a time
-with the rest scrolling, so they never cover Note or Request, and a tap or click elsewhere closes
-them once it's done, so it lands where it was aimed (MEA-151). "Request a restaurant", beside it,
-opens a sheet with Restaurant, an optional Note and Request, and the week shown stays open. Each
-dish request links to its recipe; a restaurant request shows "Eating out" and the restaurant's
-name, not a link. Under Requests, **Completed requests** (MEA-245) is folded away each time the
-page opens, like a store's group on the grocery list, and tapping its heading opens it. It lists
-the completed requests newest first (6.12), or "No completed requests yet.", each as Requests
-shows it, then "Completed" and the date, such as "Completed Sat, Nov 7" (with the year when it
+**Requests** lists the active dish and restaurant requests together, oldest first (6.12), or "No
+requests yet.", with **+ Request** beside its heading (MEA-302, replacing "Request a dish" and
+"Request a restaurant" under the list). Each request is a compact row: a square image, as a
+dinner's on the week (MEA-284) but smaller: its recipe's photo, the recipes' empty square when it
+has none, or a fork and knife for a restaurant; beside it what it asks for, a dish linked to its
+recipe, or "Eating out" over the restaurant's name, not a link; and under that its note and "Asked
+by" with the asker's name, on one line with a middle dot between them, such as "Ellie asked for it
+· Asked by Alex", or "Asked by" alone when there's no note. A note too long for the line ends in an
+ellipsis, so who asked still shows. Each request has one ⋯ button, named for screen readers with
+the request and who asked, such as "Actions for Lasagna, asked by Sam". It opens a sheet titled
+with the request's name, with its whole note and who asked, then Edit, Complete and Remove, Remove
+in the danger color. Closing it changes nothing. Complete and Remove close it and don't ask first,
+and each keeps the week shown. Edit opens a sheet in its place to change the request's name and
+note (6.12), and when that closes, saved or not, focus goes back to the request's ⋯. Removing a
+request says "Removed Lasagna." to screen readers, and focus goes to the next request's ⋯, or to
+the Requests heading when none are left (MEA-178). After a request is completed, or added, focus
+goes to + Request.
+
++ Request opens a sheet titled "Request" that asks "Is it a dish or a restaurant?", with Dish and
+Restaurant side by side. The one picked is filled in and shows its fields under them: Dish (with
+suggestions, or a new dish), an optional Note and Request; or Restaurant, an optional Note and
+Request. Each keeps what's typed in it until it's requested, through switching between them too.
+The sheet asks again each time it opens, and closing it requests nothing. The week shown stays
+open, including through Restore it and request (6.12, MEA-141). The suggestions show in the sheet
+under Dish, about four at a time with the rest scrolling, so they never cover Note or Request, and
+a tap or click elsewhere closes them once it's done, so it lands where it was aimed (MEA-151).
+Under Requests, **Completed requests** (MEA-245) is folded away each time the page opens, like a
+store's group on the grocery list, and tapping its heading opens it. It lists the completed
+requests newest first (6.12), or "No completed requests yet.", each with its dish, linked to its
+recipe, or "Eating out" and the restaurant's name, then its note and "Asked by", each on a line of
+its own, then "Completed" and the date, such as "Completed Sat, Nov 7" (with the year when it
 isn't this year), and no buttons.
 
 **Dinner.** "‹ Week of" goes to the dinner's week. Type (four buttons), note, servings,
@@ -2109,9 +2128,10 @@ Warmer and food-themed (Q39), following the phone's light or dark setting:
   the part between them. The header stays on screen, so tapping, clicking or tabbing to
   something in it leaves the page where it is.
 - Contrast themes: a Windows contrast theme puts its own colors in place of the page's, and
-  what's selected still shows. A dinner's type, the tags Recipes is filtered by and the
-  highlighted suggestion are filled in with the theme's colors for something selected, and the
-  current tab keeps its bar along the top (MEA-229).
+  what's selected still shows. A dinner's type, Dish or Restaurant in the Menu's + Request
+  (MEA-302), the tags Recipes is filtered by and the highlighted suggestion are filled in with the
+  theme's colors for something selected, and the current tab keeps its bar along the top
+  (MEA-229).
 - Home screen: added to a phone's home screen, Meals shows the tomato from `static/favicon.svg`
   and opens as an app, without the browser's address bar or Back button (MEA-223). iPhone shows
   `static/apple-touch-icon.png`, 180 px on the light theme's cream, since iOS shows a home-screen

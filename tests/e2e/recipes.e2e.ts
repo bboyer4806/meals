@@ -1408,7 +1408,7 @@ function requestRows(db: Database.Database, householdId: number) {
 		.all(householdId);
 }
 
-/** A request as the Menu's Request a dish adds one, typed as "lasagna" with a note. */
+/** A request as the Menu's + Request adds one for a dish, typed as "lasagna" with a note. */
 function addTypedRequest(
 	db: Database.Database,
 	householdId: number,
@@ -1459,8 +1459,12 @@ test('requests a recipe at the servings shown, and a "No recipe" dish, for the M
 		`/recipes/${plainId}`
 	);
 
-	// Removing its request on the Menu brings the button back.
-	await requests.getByRole('button', { name: 'Remove Scaling test' }).click();
+	// Removing its request on the Menu, from its ⋯, brings the button back.
+	await requests.getByRole('button', { name: 'Actions for Scaling test, asked by' }).click();
+	await page
+		.getByRole('dialog', { name: 'Scaling test' })
+		.getByRole('button', { name: 'Remove', exact: true })
+		.click();
 	await expect(requests.getByRole('listitem')).toHaveText([/^Shrimp boil/]);
 	await open(page, `/recipes/${recipeId}`);
 	await expect(requestButton(page)).toBeVisible();
