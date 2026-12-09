@@ -2053,6 +2053,10 @@ Warmer and food-themed (Q39), following the phone's light or dark setting:
   the middle of the screen, such as a saved dinner's line on the Menu, goes to the middle of
   the part between them. The header stays on screen, so tapping, clicking or tabbing to
   something in it leaves the page where it is.
+- Contrast themes: a Windows contrast theme puts its own colors in place of the page's, and
+  what's selected still shows. A dinner's type, the tags Recipes is filtered by and the
+  highlighted suggestion are filled in with the theme's colors for something selected, and the
+  current tab keeps its bar along the top (MEA-229).
 
 Colors and fonts are defined once as variables, so changes after you see the first
 deploy are quick.

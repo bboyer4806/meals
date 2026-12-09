@@ -322,6 +322,19 @@ button:disabled {
 	color: var(--on-accent);
 }
 
+/* A Windows contrast theme puts its own colors in place of the page's and its background behind
+   text, which would leave every tag looking the same. So a selected one keeps these, the theme's
+   own colors for something selected and for a focus ring (design 8; MEA-229). */
+@media (forced-colors: active) {
+	.chip[aria-current='true'] {
+		forced-color-adjust: none;
+		background: SelectedItem;
+		border-color: SelectedItem;
+		color: SelectedItemText;
+		outline-color: Highlight;
+	}
+}
+
 /* A line in the cooking view that's checked off with a tap: a round checkbox, then the text. */
 .check-off {
 	display: flex;

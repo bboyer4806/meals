@@ -336,4 +336,17 @@
 	li:hover {
 		background: var(--surface-sunk);
 	}
+
+	/* A Windows contrast theme puts its own colors in place of the page's and its background behind
+	   text, which would leave every suggestion looking the same. So the highlighted one keeps
+	   these, the theme's own colors for something selected and for the line above it (design 8;
+	   MEA-229). */
+	@media (forced-colors: active) {
+		li[aria-selected='true'] {
+			forced-color-adjust: none;
+			background: SelectedItem;
+			border-color: CanvasText;
+			color: SelectedItemText;
+		}
+	}
 </style>

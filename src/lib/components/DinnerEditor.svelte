@@ -375,6 +375,19 @@
 		color: var(--on-accent);
 	}
 
+	/* A Windows contrast theme puts its own colors in place of the page's and its background behind
+	   text, which would leave every type looking the same. So the current type keeps these, the
+	   theme's own colors for something selected and for a focus ring (design 8; MEA-229). */
+	@media (forced-colors: active) {
+		.types button[aria-pressed='true'] {
+			forced-color-adjust: none;
+			background: SelectedItem;
+			border-color: SelectedItem;
+			color: SelectedItemText;
+			outline-color: Highlight;
+		}
+	}
+
 	.actions {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));

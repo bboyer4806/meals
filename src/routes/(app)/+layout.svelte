@@ -250,10 +250,14 @@
 		text-decoration: none;
 	}
 
-	/* Color plus a bar along the top, so the current tab doesn't rely on color alone. */
+	/* Color plus a bar along the top, so the current tab doesn't rely on color alone. The bar is a
+	   border, which a Windows contrast theme draws in its own colors, where it would drop a box
+	   shadow (design 8; MEA-229). As much room under the label keeps it in line with the other
+	   tabs'. */
 	.tabs a[aria-current='page'] {
 		color: var(--accent);
-		box-shadow: inset 0 3px 0 var(--accent);
+		border-top: 3px solid var(--accent);
+		padding-bottom: 3px;
 	}
 
 	.tabs svg {
