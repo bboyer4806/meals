@@ -1378,7 +1378,10 @@ apart at a glance when browsing Recipes and planning dinners (MEA-259).
 On a phone, tabs at the bottom switch between **Groceries**, **Menu** and **Recipes**. A
 header menu, More, holds Items, Grocery History, Reports, Household, What's new, Admin (admin only)
 and Sign out. It closes when one of its links is followed, with Escape or with a tap outside it, and
-that tap still goes to the page. Help sits in the header to the left of More.
+that tap still goes to the page. Help sits in the header to the left of More. Every screen can be
+left with the app's own links and buttons, such as the tab bar, a ‹ link back, or Back to Meals on
+Privacy and the error page, since Meals opened from a phone's home screen has no browser Back
+button (8, MEA-223).
 
 | Screen           | Path                                 | What it does                                                                                                                         |
 | ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -2083,6 +2086,13 @@ Warmer and food-themed (Q39), following the phone's light or dark setting:
   the middle of the screen, such as a saved dinner's line on the Menu, goes to the middle of
   the part between them. The header stays on screen, so tapping, clicking or tabbing to
   something in it leaves the page where it is.
+- Home screen: added to a phone's home screen, Meals shows the tomato from `static/favicon.svg`
+  and opens as an app, without the browser's address bar or Back button (MEA-223). iPhone shows
+  `static/apple-touch-icon.png`, 180 px on the light theme's cream, since iOS shows a home-screen
+  icon's transparent pixels as black. Android Chrome's Install app, or Add to Home screen, reads
+  `static/manifest.webmanifest`: Meals, opening `/` standalone, with 192 and 512 px icons. Its
+  colors are the light theme's cream, since a manifest has one set rather than one for each
+  theme. There's no service worker, so Meals still needs a connection (Q10).
 
 Colors and fonts are defined once as variables, so changes after you see the first
 deploy are quick.
