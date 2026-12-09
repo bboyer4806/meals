@@ -58,6 +58,24 @@ test("shows a dinner's type and the current tab", async ({ page, db, person }) =
 	}
 });
 
+test("shows whether + Request's sheet is for a dish or a restaurant (MEA-302)", async ({
+	page,
+	person: _
+}) => {
+	await open(page, '/menu');
+	await page
+		.getByRole('region', { name: 'Requests' })
+		.getByRole('button', { name: 'Request', exact: true })
+		.click();
+
+	const kinds = page.getByRole('group', { name: 'Is it a dish or a restaurant?' });
+	const kind = (name: string) => kinds.getByRole('button', { name, exact: true });
+	await kind('Restaurant').click();
+	await expect(kind('Restaurant')).toHaveAttribute('aria-pressed', 'true');
+	await expectFilledIn(page, kind('Restaurant'), [kind('Dish')]);
+	await expect(kind('Restaurant')).toHaveCSS('outline-color', await systemColor(page, 'Highlight'));
+});
+
 test('shows the tags Recipes is filtered by', async ({ page, db, person }) => {
 	addRecipe(db, person.householdId, { name: 'Tacos', tags: ['Mexican', 'Quick'] });
 	addRecipe(db, person.householdId, { name: 'Soup', tags: ['Quick', 'Vegetarian'] });

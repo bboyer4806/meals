@@ -1409,6 +1409,20 @@
 		color: var(--on-accent);
 	}
 
+	/* A Windows contrast theme puts its own colors in place of the page's and its background behind
+	   text, which would leave Dish and Restaurant looking the same. So the one picked keeps these,
+	   the theme's own colors for something selected and for a focus ring, as a dinner's type does
+	   (design 8; MEA-229). */
+	@media (forced-colors: active) {
+		.kinds button[aria-pressed='true'] {
+			forced-color-adjust: none;
+			background: SelectedItem;
+			border-color: SelectedItem;
+			color: SelectedItemText;
+			outline-color: Highlight;
+		}
+	}
+
 	/* Edit, Complete and Remove, one under another, each the sheet's width. */
 	.actions {
 		display: grid;
