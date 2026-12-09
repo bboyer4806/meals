@@ -688,7 +688,7 @@ and proposals at it, so revoking it deletes them too.
 | Ordered             | Check off, or "Mark all received" for a store              | Received.                                                                                              |
 | Ordered             | Didn't come                                                | Back to To Order, keeping its store (Q20).                                                             |
 | To Order or Ordered | Got fewer (enter the amount you got)                       | A Received line for that amount, and the original is To Order with the rest (Q20). The amount must be less than the line's ("Enter an amount less than 0.2"), and when the rest rounds to nothing (6.5), the whole line is received instead (MEA-92). A store is required. If the line was To Order, the store becomes the item's default store (6.3). |
-| Received today      | Tap again                                                  | Back to Ordered if it had been ordered, otherwise To Order, with the store it had, so a store picked under "Where did you get it?" comes off again (addition 2.2.3, MEA-115). If checking it off made its store the item's default store, the default goes back to what it was, if it's still that store (6.3). |
+| Received today      | Tap again                                                  | Back to Ordered if it had been ordered, otherwise To Order, with the store it had, so a store picked under "Where did you get it?" comes off again (addition 2.2.3, MEA-115). If checking it off made its store the item's default store, the default goes back to what it was, if it's still that store (6.3). Back To Order, it joins the item's oldest To Order line in the same unit (6.5), at the same store and with the same note, which keeps its unit, so undoing what Got fewer received leaves one line, as before: 3 cups, not lines of 1 and 2 (MEA-225). |
 
 Lines that are To Order or Ordered can be edited (quantity, unit, store, note), dragged to
 another store (section 7, Grocery list; MEA-281) or deleted. Received lines leave the list, apart
@@ -725,21 +725,27 @@ for any line leaving To Order.
   a long name that wraps ends (MEA-139). Escape closes only the suggestions: a sheet they're in
   stays open, with what was typed, and the next Escape closes it (MEA-141).
 - Quantity starts at 1. The unit is pre-filled with the one used last time for that item.
-- If the item already has a To Order line, a warning shows it ("Milk is already on the
-  list: 2 gal at Walmart") and offers to change that line's quantity and unit. When the unit
-  typed is the line's, ignoring case and spelling ("lbs" is "lb", 6.5), the quantity is
-  pre-filled with the sum and the unit with the line's: adding 1 lbs of butter to a line of
-  2 lb suggests 3 lb (MEA-93). Otherwise both are pre-filled with what was typed. If the item
-  only has an Ordered line, the warning offers to add a new To Order line instead (Q22).
+- If the item already has To Order lines, a warning shows what they come to ("Milk is already on
+  the list: 2 gal at Walmart") and offers to change the quantity and unit. It adds up the lines in
+  each unit, ignoring case and spelling ("lbs" is "lb", 6.5), in the unit of the oldest line in it,
+  and names the store only when all the lines are at it: lines of 1 and 2 cups at Walmart, as
+  Didn't come can leave (6.2), are "3 cups at Walmart", and lines in two units "2 cans and 1 lb"
+  (MEA-225). When the unit typed is the lines' only unit, the quantity is pre-filled with the sum
+  and the unit with the lines': adding 1 lbs of butter to a line of 2 lb suggests 3 lb (MEA-93).
+  Otherwise both are pre-filled with what was typed. Update leaves the item one To Order line, its
+  oldest, with that quantity and unit, and deletes the others, whose party quantities move to it
+  (6.15), so the list asks for what was typed and no more (MEA-225). If the item only has an
+  Ordered line, the warning offers to add a new To Order line instead (Q22).
 
 ### 6.5 Amounts and units
 
 - Amounts can be typed as `2`, `1.5`, `1 1/2`, `1/2` or `½`, and are stored as numbers.
-- The sum a duplicate warning suggests (6.4) and the rest Got fewer leaves (6.2) are rounded to
-  9 decimal places. That drops the noise binary arithmetic leaves, so 1.1 + 2.2 is 3.3 rather
-  than 3.3000000000000003, and keeps a line in step with party quantities in another unit
-  (6.15). Rounded to 3 places, a rest of 5 oz on a line in lb (0.3125 lb) would become 0.313 lb
-  and leave 0.0005 lb behind when the party's part is checked off (MEA-92).
+- The sums a duplicate warning shows and suggests (6.4), the rest Got fewer leaves and a line
+  undone into another (6.2) are rounded to 9 decimal places. That drops the noise binary
+  arithmetic leaves, so 1.1 + 2.2 is 3.3 rather than 3.3000000000000003, and keeps a line in step
+  with party quantities in another unit (6.15). Rounded to 3 places, a rest of 5 oz on a line in
+  lb (0.3125 lb) would become 0.313 lb and leave 0.0005 lb behind when the party's part is checked
+  off (MEA-92).
 - The grocery list, party lists, Grocery History and a recipe's nutrition show numbers to 2 decimal
   places, without trailing zeros (1.5, 0.33), and one above zero as at least 0.01, never 0
   (MEA-92).
@@ -1150,7 +1156,8 @@ shows on both.
   Groceries, then to the household's own, and splits a part only partly covered. So when 4 bags
   arrive of a line's 6 (1 of the household's own, 2 added for a picnic, then 3 for a birthday),
   the picnic gets its 2 and the birthday 2 of its 3. Undoing a received line (2.2.3) puts back the
-  party parts it received and nothing else.
+  party parts it received and nothing else, on the line it goes back into when it joins another
+  (6.2, MEA-225).
 - **On its list**, a thing's circle checks it off. What's on Groceries for it is received there,
   and only that: its line turns Received when it's all the thing's, and otherwise a Received line
   is split off for its part, leaving the rest of the line as it was, status and store included. A
@@ -1178,7 +1185,9 @@ shows on both.
   it. Making it smaller takes from the household's own part first, then from the newest party
   parts. A unit that a party part's unit doesn't convert to takes that part off the line, and
   deleting the line takes them all off. Their things then show what's no longer on Groceries, with
-  Add to Groceries.
+  Add to Groceries. Update on the warning about an item already on the list (6.4) moves the party
+  parts of the lines it deletes to the line it keeps, where they keep within it the same way
+  (MEA-225).
 
 ### 6.16 Grocery list email
 
@@ -1504,7 +1513,8 @@ down the list, or to the line's own circle when it was the last. The line after 
 showing when the circle was pressed, in an open group, and can be one already received. Picking a
 store under "Where did you get it?" goes on the same way. While the line is still to get, as when
 Meals can't be reached, focus stays on its circle, and undoing a check-off leaves focus on the
-line's circle, wherever the line now is.
+line's circle, wherever the line now is, or on the circle of the line it went back into (6.2,
+MEA-225).
 Tapping a row opens an edit sheet: quantity, unit, store, note, Mark ordered, Didn't come, Got
 fewer, and Delete. When a change closes the sheet and the row can still be tapped, focus goes back
 to the row, also when the change moved it, as Mark ordered does (MEA-167). An item's notes (brand,

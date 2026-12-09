@@ -230,7 +230,11 @@ export const actions = {
 		const parsed = parseForm(z.object({ id }), await request.formData(), 'line');
 		if ('failure' in parsed) return parsed.failure;
 		const { timeZone } = getHousehold(user.householdId);
-		return attempt('line', () => undoReceived(user.householdId, parsed.data.id, timeZone, Date.now()));
+		// The line it's part of now, which may be the one it went back into, for the page to keep
+		// focus on that line's circle (design 6.2 and 7, Grocery list; MEA-225).
+		return attempt('line', () => ({
+			lineId: undoReceived(user.householdId, parsed.data.id, timeZone, Date.now())
+		}));
 	},
 
 	update: async ({ locals, request }) => {

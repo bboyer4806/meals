@@ -20,7 +20,8 @@ import {
 	undoReceived,
 	updateLine,
 	withLineChanges,
-	type AddInput
+	type AddInput,
+	type LineChanges
 } from './needs.ts';
 import { createStore, listStores, withNewStore } from './stores.ts';
 
@@ -163,8 +164,7 @@ describe('adding', () => {
 			kind: 'duplicate',
 			status: 'to_order',
 			itemName: 'Milk',
-			quantity: 2,
-			unit: 'gal',
+			amounts: [{ quantity: 2, unit: 'gal' }],
 			storeName: 'Walmart',
 			suggestedQuantity: 3,
 			suggestedUnit: 'gal'
@@ -182,7 +182,7 @@ describe('adding', () => {
 	it("suggests the sum in the line's unit when the units are the same however spelled (MEA-93)", () => {
 		add(householdId, { itemName: 'Butter', quantity: 2, unit: 'lb' });
 		expect(add(householdId, { itemName: 'Butter', quantity: 1, unit: 'lbs' })).toMatchObject({
-			unit: 'lb',
+			amounts: [{ quantity: 2, unit: 'lb' }],
 			suggestedQuantity: 3,
 			suggestedUnit: 'lb'
 		});
@@ -209,6 +209,50 @@ describe('adding', () => {
 		});
 		expect(add(householdId, { itemName: 'Milk', resolution: 'add' })).toEqual({ kind: 'added' });
 		expect(lines(householdId).map((l) => l.status).sort()).toEqual(['ordered', 'to_order']);
+	});
+
+	it('asks about all the To Order lines, and Update leaves the oldest with the new amount (MEA-225)', () => {
+		add(householdId, { itemName: 'Yogurt', quantity: 1, unit: 'cups', store: walmart });
+		const first = onlyLine(householdId).id;
+		markOrdered(householdId, first, undefined, NOON);
+		add(householdId, { itemName: 'Yogurt', quantity: 2, unit: 'cup', resolution: 'add' });
+		// The order didn't come, so the item has two To Order lines, both still needed.
+		markDidntCome(householdId, first);
+
+		expect(add(householdId, { itemName: 'Yogurt', quantity: 1, unit: 'cups' })).toEqual({
+			kind: 'duplicate',
+			status: 'to_order',
+			itemName: 'Yogurt',
+			amounts: [{ quantity: 3, unit: 'cups' }],
+			storeName: 'Walmart',
+			suggestedQuantity: 4,
+			suggestedUnit: 'cups'
+		});
+		expect(add(householdId, { itemName: 'Yogurt', quantity: 5, unit: 'cups', resolution: 'update' })).toEqual({
+			kind: 'updated'
+		});
+		expect(onlyLine(householdId)).toMatchObject({ id: first, quantity: 5, unit: 'cups', storeId: walmart });
+	});
+
+	it('adds up each unit apart, and names a store only when all the lines are at it (MEA-225)', () => {
+		add(householdId, { itemName: 'Beans', quantity: 2, unit: 'cans', store: walmart });
+		const first = onlyLine(householdId).id;
+		markOrdered(householdId, first, undefined, NOON);
+		add(householdId, { itemName: 'Beans', quantity: 1, unit: 'lb', store: aldi, resolution: 'add' });
+		markDidntCome(householdId, first);
+
+		// With more than one unit, there's no one sum to suggest, so it's what was typed.
+		expect(add(householdId, { itemName: 'Beans', quantity: 1, unit: 'cans' })).toMatchObject({
+			amounts: [
+				{ quantity: 2, unit: 'cans' },
+				{ quantity: 1, unit: 'lb' }
+			],
+			storeName: null,
+			suggestedQuantity: 1,
+			suggestedUnit: 'cans'
+		});
+		add(householdId, { itemName: 'Beans', quantity: 3, unit: 'cans', resolution: 'update' });
+		expect(onlyLine(householdId)).toMatchObject({ id: first, quantity: 3, unit: 'cans', storeId: walmart });
 	});
 
 	it('asks before reusing an archived item, then restores it', () => {
@@ -521,12 +565,66 @@ describe('status changes', () => {
 		expect(defaultStoreOf(received.itemId)).toBe(aldi);
 
 		undoReceived(householdId, received.id, TZ, NOON);
-		const oldestFirst = lines(householdId).sort((a, b) => a.id - b.id);
-		expect(oldestFirst.map((l) => [l.status, l.quantity, l.storeId])).toEqual([
-			['to_order', 1, aldi],
-			['to_order', 2, aldi]
-		]);
+		expect(onlyLine(householdId)).toMatchObject({ id, status: 'to_order', quantity: 3, storeId: aldi });
 		expect(defaultStoreOf(received.itemId)).toBeNull();
+	});
+
+	it('puts what Got fewer received back into the line it was split from, as before (MEA-225)', () => {
+		add(householdId, { itemName: 'Yogurt', quantity: 3, unit: 'cups', store: walmart });
+		const id = onlyLine(householdId).id;
+		markGotFewer(householdId, id, 2, undefined, NOON);
+		const received = lines(householdId).find((l) => l.status === 'received')!;
+
+		// It says which line has it now, for the list to keep focus there.
+		expect(undoReceived(householdId, received.id, TZ, NOON)).toBe(id);
+		expect(onlyLine(householdId)).toMatchObject({
+			id,
+			status: 'to_order',
+			quantity: 3,
+			unit: 'cups',
+			storeId: walmart
+		});
+	});
+
+	it('joins an undone line only to a To Order line in its unit, at its store, with its note (MEA-225)', () => {
+		/** Got fewer 2 of 3 cups at Walmart, then a change to the rest: the rest's id and what arrived. */
+		function splitAndChange(itemName: string, changes: Partial<LineChanges>) {
+			add(householdId, { itemName, quantity: 3, unit: 'cups', store: walmart });
+			const rest = lineFor(householdId, itemName).id;
+			markGotFewer(householdId, rest, 2, undefined, NOON);
+			updateLine(householdId, rest, { quantity: 1, unit: 'cups', storeId: walmart, note: null, ...changes });
+			const received = lines(householdId).find((l) => l.itemName === itemName && l.status === 'received');
+			return { rest, received: received!.id };
+		}
+
+		// The same unit however it's spelled (6.5), in the spelling of the line it joins.
+		const spelled = splitAndChange('Yogurt', { unit: 'Cup' });
+		expect(undoReceived(householdId, spelled.received, TZ, NOON)).toBe(spelled.rest);
+		expect(lineFor(householdId, 'Yogurt')).toMatchObject({ id: spelled.rest, quantity: 3, unit: 'Cup' });
+
+		const apart: [string, Partial<LineChanges>][] = [
+			['Milk', { unit: 'tbsp' }],
+			['Cream', { storeId: aldi }],
+			['Kefir', { note: 'plain' }]
+		];
+		for (const [itemName, changes] of apart) {
+			const { received } = splitAndChange(itemName, changes);
+			expect(undoReceived(householdId, received, TZ, NOON)).toBe(received);
+			expect(lines(householdId).filter((l) => l.itemName === itemName), itemName).toHaveLength(2);
+		}
+
+		// What arrived of an order goes back to Ordered, and only a line To Order joins one.
+		add(householdId, { itemName: 'Butter', quantity: 3, unit: 'lb', store: walmart });
+		const butter = lineFor(householdId, 'Butter').id;
+		markOrdered(householdId, butter, undefined, NOON);
+		markGotFewer(householdId, butter, 2, undefined, NOON);
+		const arrived = lines(householdId).find((l) => l.itemName === 'Butter' && l.status === 'received')!;
+		undoReceived(householdId, arrived.id, TZ, NOON);
+		const oldestFirst = lines(householdId).filter((l) => l.itemName === 'Butter').sort((a, b) => a.id - b.id);
+		expect(oldestFirst.map((l) => [l.status, l.quantity])).toEqual([
+			['to_order', 1],
+			['ordered', 2]
+		]);
 	});
 
 	it('only lets an ordered line keep a store', () => {
