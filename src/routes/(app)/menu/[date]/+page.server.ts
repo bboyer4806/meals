@@ -17,6 +17,7 @@ import { requireHousehold } from '#lib/server/auth/guards.ts';
 import {
 	addDinner,
 	addDinnerDish,
+	alreadyOnDinner,
 	clearDinner,
 	copyDinner,
 	dishSuggestions,
@@ -41,7 +42,8 @@ import {
 import {
 	listRequests,
 	promoteDishRequest,
-	promoteRestaurantRequest
+	promoteRestaurantRequest,
+	removeRequest
 } from '#lib/server/data/requests.ts';
 import { attempt, id, idList, parseForm, partyListName, sentName } from '#lib/server/forms.ts';
 import { restoreAndSaveRequest, saveRequest } from '#lib/server/request-form.ts';
@@ -401,7 +403,8 @@ export const actions = {
 	},
 
 	// Puts a requested dish on one of the date's dinners and completes the request. The page uses the
-	// dinner it went on to say so (6.12).
+	// dinner it went on to say so (6.12). A dish already on that dinner changes nothing, and the
+	// failure marks it, so the page offers Remove request with the message (MEA-198).
 	promoteDishRequest: async ({ locals, params, request }) => {
 		const user = requireHousehold(locals);
 		const date = dinnerDate(params);
@@ -413,8 +416,12 @@ export const actions = {
 		const promoted = attempt('request', () =>
 			promoteDishRequest(user.householdId, date, requestId, to, Date.now())
 		);
-		if (typeof promoted !== 'number') return promoted;
-		return { action: 'request', dinnerId: promoted };
+		if (!('kind' in promoted)) return promoted;
+		if (promoted.kind === 'onDinner') {
+			const error = alreadyOnDinner(promoted.name);
+			return fail(400, { action: 'request', error, onDinner: true });
+		}
+		return { action: 'request', dinnerId: promoted.dinnerId };
 	},
 
 	// Adds a requested restaurant to the date as a new Eating out dinner and completes the request.
@@ -445,5 +452,15 @@ export const actions = {
 		const user = requireHousehold(locals);
 		dinnerDate(params);
 		return restoreAndSaveRequest(user.householdId, await request.formData(), Date.now());
+	},
+
+	// Remove request, which Add's message offers when the dish is already on that dinner, deletes
+	// the request for good, as Remove on the Menu does. The date's dinners stay as they are (6.12).
+	removeRequest: async ({ locals, params, request }) => {
+		const user = requireHousehold(locals);
+		dinnerDate(params);
+		const parsed = parseForm(z.object({ id }), await request.formData(), 'request');
+		if ('failure' in parsed) return parsed.failure;
+		return attempt('request', () => removeRequest(user.householdId, parsed.data.id));
 	}
 };

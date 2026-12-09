@@ -688,7 +688,7 @@ and proposals at it, so revoking it deletes them too.
 | Ordered             | Check off, or "Mark all received" for a store              | Received.                                                                                              |
 | Ordered             | Didn't come                                                | Back to To Order, keeping its store (Q20).                                                             |
 | To Order or Ordered | Got fewer (enter the amount you got)                       | A Received line for that amount, and the original is To Order with the rest (Q20). The amount must be less than the line's ("Enter an amount less than 0.2"), and when the rest rounds to nothing (6.5), the whole line is received instead (MEA-92). A store is required. If the line was To Order, the store becomes the item's default store (6.3). |
-| Received today      | Tap again                                                  | Back to Ordered if it had been ordered, otherwise To Order, with the store it had, so a store picked under "Where did you get it?" comes off again (addition 2.2.3, MEA-115). If checking it off made its store the item's default store, the default goes back to what it was, if it's still that store (6.3). |
+| Received today      | Tap again                                                  | Back to Ordered if it had been ordered, otherwise To Order, with the store it had, so a store picked under "Where did you get it?" comes off again (addition 2.2.3, MEA-115). If checking it off made its store the item's default store, the default goes back to what it was, if it's still that store (6.3). Back To Order, it joins the item's oldest To Order line in the same unit (6.5), at the same store and with the same note, which keeps its unit, so undoing what Got fewer received leaves one line, as before: 3 cups, not lines of 1 and 2 (MEA-225). |
 
 Lines that are To Order or Ordered can be edited (quantity, unit, store, note), dragged to
 another store (section 7, Grocery list; MEA-281) or deleted. Received lines leave the list, apart
@@ -725,21 +725,27 @@ for any line leaving To Order.
   a long name that wraps ends (MEA-139). Escape closes only the suggestions: a sheet they're in
   stays open, with what was typed, and the next Escape closes it (MEA-141).
 - Quantity starts at 1. The unit is pre-filled with the one used last time for that item.
-- If the item already has a To Order line, a warning shows it ("Milk is already on the
-  list: 2 gal at Walmart") and offers to change that line's quantity and unit. When the unit
-  typed is the line's, ignoring case and spelling ("lbs" is "lb", 6.5), the quantity is
-  pre-filled with the sum and the unit with the line's: adding 1 lbs of butter to a line of
-  2 lb suggests 3 lb (MEA-93). Otherwise both are pre-filled with what was typed. If the item
-  only has an Ordered line, the warning offers to add a new To Order line instead (Q22).
+- If the item already has To Order lines, a warning shows what they come to ("Milk is already on
+  the list: 2 gal at Walmart") and offers to change the quantity and unit. It adds up the lines in
+  each unit, ignoring case and spelling ("lbs" is "lb", 6.5), in the unit of the oldest line in it,
+  and names the store only when all the lines are at it: lines of 1 and 2 cups at Walmart, as
+  Didn't come can leave (6.2), are "3 cups at Walmart", and lines in two units "2 cans and 1 lb"
+  (MEA-225). When the unit typed is the lines' only unit, the quantity is pre-filled with the sum
+  and the unit with the lines': adding 1 lbs of butter to a line of 2 lb suggests 3 lb (MEA-93).
+  Otherwise both are pre-filled with what was typed. Update leaves the item one To Order line, its
+  oldest, with that quantity and unit, and deletes the others, whose party quantities move to it
+  (6.15), so the list asks for what was typed and no more (MEA-225). If the item only has an
+  Ordered line, the warning offers to add a new To Order line instead (Q22).
 
 ### 6.5 Amounts and units
 
 - Amounts can be typed as `2`, `1.5`, `1 1/2`, `1/2` or `½`, and are stored as numbers.
-- The sum a duplicate warning suggests (6.4) and the rest Got fewer leaves (6.2) are rounded to
-  9 decimal places. That drops the noise binary arithmetic leaves, so 1.1 + 2.2 is 3.3 rather
-  than 3.3000000000000003, and keeps a line in step with party quantities in another unit
-  (6.15). Rounded to 3 places, a rest of 5 oz on a line in lb (0.3125 lb) would become 0.313 lb
-  and leave 0.0005 lb behind when the party's part is checked off (MEA-92).
+- The sums a duplicate warning shows and suggests (6.4), the rest Got fewer leaves and a line
+  undone into another (6.2) are rounded to 9 decimal places. That drops the noise binary
+  arithmetic leaves, so 1.1 + 2.2 is 3.3 rather than 3.3000000000000003, and keeps a line in step
+  with party quantities in another unit (6.15). Rounded to 3 places, a rest of 5 oz on a line in
+  lb (0.3125 lb) would become 0.313 lb and leave 0.0005 lb behind when the party's part is checked
+  off (MEA-92).
 - The grocery list, party lists, Grocery History and a recipe's nutrition show numbers to 2 decimal
   places, without trailing zeros (1.5, 0.33), and one above zero as at least 0.01, never 0
   (MEA-92).
@@ -971,7 +977,7 @@ when someone else checked it off first, the row says "This line was already rece
   nothing, and nobody can turn the emails off.
 - A date's page (MEA-57; section 7, Dinner) lists the same requests under its dinners, with the
   same dish link or "Eating out" and restaurant, note and "Asked by", Edit (below), and no
-  Complete or Remove. A dish
+  Complete or Remove beside them. A dish
   request there has **Add**, which puts its recipe on one of the date's dinners: the only one that
   can have dishes (Cooking at home or Bringing a dish), or, when several can, the one picked from
   their labels. When none can, it goes on a new Cooking at home dinner at the usual servings: on
@@ -1004,6 +1010,13 @@ when someone else checked it off first, the row says "This line was already rece
   labels and try again." When Add would now ask nothing, as for a dish once just one of the
   date's dinners can have it, or on a date that now has 5 dinners, the sheet closes, its message
   shows under Requests, and Add then does what it does without asking.
+- When Add is refused because the dish is already on that dinner, such as "Lasagna is already on
+  this dinner", **Remove request** shows beside the message, under Requests or in Add's sheet
+  (MEA-198), so a request someone already planned doesn't stay on every week. It removes the
+  request as Remove does (below), and the date's dinners stay as they are. Add's sheet, if open,
+  closes, and the page says "Removed the Lasagna request." Removing a request that someone
+  completed or removed meanwhile changes nothing, and the page shows the requests as they are now
+  (6.11). No other refusal offers it.
 - **Edit** (MEA-251), on each active request on the Menu, under its ⋯ (MEA-302), and on a date's
   page, opens a sheet titled "Edit request" with the request's name and note as they are now:
   Dish, with suggestions as when asking for one, or Restaurant, then Note, with the same limits,
@@ -1152,7 +1165,8 @@ shows on both.
   Groceries, then to the household's own, and splits a part only partly covered. So when 4 bags
   arrive of a line's 6 (1 of the household's own, 2 added for a picnic, then 3 for a birthday),
   the picnic gets its 2 and the birthday 2 of its 3. Undoing a received line (2.2.3) puts back the
-  party parts it received and nothing else.
+  party parts it received and nothing else, on the line it goes back into when it joins another
+  (6.2, MEA-225).
 - **On its list**, a thing's circle checks it off. What's on Groceries for it is received there,
   and only that: its line turns Received when it's all the thing's, and otherwise a Received line
   is split off for its part, leaving the rest of the line as it was, status and store included. A
@@ -1180,7 +1194,9 @@ shows on both.
   it. Making it smaller takes from the household's own part first, then from the newest party
   parts. A unit that a party part's unit doesn't convert to takes that part off the line, and
   deleting the line takes them all off. Their things then show what's no longer on Groceries, with
-  Add to Groceries.
+  Add to Groceries. Update on the warning about an item already on the list (6.4) moves the party
+  parts of the lines it deletes to the line it keeps, where they keep within it the same way
+  (MEA-225).
 
 ### 6.16 Grocery list email
 
@@ -1380,7 +1396,10 @@ apart at a glance when browsing Recipes and planning dinners (MEA-259).
 On a phone, tabs at the bottom switch between **Groceries**, **Menu** and **Recipes**. A
 header menu, More, holds Items, Grocery History, Reports, Household, What's new, Admin (admin only)
 and Sign out. It closes when one of its links is followed, with Escape or with a tap outside it, and
-that tap still goes to the page. Help sits in the header to the left of More.
+that tap still goes to the page. Help sits in the header to the left of More. Every screen can be
+left with the app's own links and buttons, such as the tab bar, a ‹ link back, or Back to Meals on
+Privacy and the error page, since Meals opened from a phone's home screen has no browser Back
+button (8, MEA-223).
 
 | Screen           | Path                                 | What it does                                                                                                                         |
 | ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1418,12 +1437,15 @@ and Remove (MEA-44). A larger file says "That screenshot is over 3 MB. Choose a 
 and any other file, whatever its name says, "The screenshot must be a PNG or JPEG."; the
 screenshot already chosen stays. While sending, Send reads "Sending…" and can't be tapped again.
 Sending creates a Task in the MEA backlog, labeled `user-feedback`, titled "Feedback: " and the
-first 80 characters of the message's first line. Its description has the message, the page's
-path and query, the sender's name and email, the household's name, the browser's user agent and
-the window size. The sender and household come from the session. The app's server creates it
-with Jira's API and the `JIRA_*` settings (4.3), so the token never reaches the browser and the
-ticket's reporter is that token's account. The server checks the screenshot the same way before
-it creates the ticket, then attaches it to the ticket as `screenshot.png` or `screenshot.jpg`,
+first 80 characters of the message's first line. Its description has the message, then a line
+each for the sender's name and email, the household's name, the page's path and query, the
+browser's user agent and the window size. The sender and household come from the session, ahead
+of the lines the request sends. A page with whitespace or control characters, which a browser's
+path and query never has, is refused, so a hand-crafted post can't add From or Household lines of
+its own (MEA-224). The app's server creates it with Jira's API and the `JIRA_*` settings (4.3),
+so the token never reaches the browser and the ticket's reporter is that token's account. The
+server checks the screenshot the same way before it creates the ticket, then attaches it to the
+ticket as `screenshot.png` or `screenshot.jpg`,
 by the type its content shows. The ticket's title, labels and description are the same with or
 without one. The sheet then says "Thanks, your feedback was sent." The page behind isn't
 reloaded, so anything typed there and not saved stays. If Jira can't be reached, or refuses the
@@ -1500,7 +1522,8 @@ down the list, or to the line's own circle when it was the last. The line after 
 showing when the circle was pressed, in an open group, and can be one already received. Picking a
 store under "Where did you get it?" goes on the same way. While the line is still to get, as when
 Meals can't be reached, focus stays on its circle, and undoing a check-off leaves focus on the
-line's circle, wherever the line now is.
+line's circle, wherever the line now is, or on the circle of the line it went back into (6.2,
+MEA-225).
 Tapping a row opens an edit sheet: quantity, unit, store, note, Mark ordered, Didn't come, Got
 fewer, and Delete. When a change closes the sheet and the row can still be tapped, focus goes back
 to the row, also when the change moved it, as Mark ordered does (MEA-167). An item's notes (brand,
@@ -1947,7 +1970,9 @@ at home selected, with its servings and note ready to fill in, unsaved (6.9). Un
 **Requests** lists the Menu's active requests: a dish request's Add puts its dish on one of the
 date's dinners, and a restaurant request's Add makes a new Eating out dinner there, and each
 completes its request (6.12). Edit, beside Add, changes a request's name and note as on the
-Menu, and leaves the dinners, and anything typed in them, as they are. The type,
+Menu, and leaves the dinners, and anything typed in them, as they are. When Add is refused because
+the dish is already on that dinner, Remove request beside the message, or under it when they don't
+fit, removes the request and leaves them as they are too (6.12, MEA-198). The type,
 dishes, copying, moving, clearing and adding a request save as soon as they're made, and keep
 anything typed in the servings, restaurant and note for Save. A type picked fills in at once, and
 the other types are dimmed and can't be tapped until it's saved. When it can't be, the page says
@@ -2102,6 +2127,17 @@ Warmer and food-themed (Q39), following the phone's light or dark setting:
   the middle of the screen, such as a saved dinner's line on the Menu, goes to the middle of
   the part between them. The header stays on screen, so tapping, clicking or tabbing to
   something in it leaves the page where it is.
+- Contrast themes: a Windows contrast theme puts its own colors in place of the page's, and
+  what's selected still shows. A dinner's type, the tags Recipes is filtered by and the
+  highlighted suggestion are filled in with the theme's colors for something selected, and the
+  current tab keeps its bar along the top (MEA-229).
+- Home screen: added to a phone's home screen, Meals shows the tomato from `static/favicon.svg`
+  and opens as an app, without the browser's address bar or Back button (MEA-223). iPhone shows
+  `static/apple-touch-icon.png`, 180 px on the light theme's cream, since iOS shows a home-screen
+  icon's transparent pixels as black. Android Chrome's Install app, or Add to Home screen, reads
+  `static/manifest.webmanifest`: Meals, opening `/` standalone, with 192 and 512 px icons. Its
+  colors are the light theme's cream, since a manifest has one set rather than one for each
+  theme. There's no service worker, so Meals still needs a connection (Q10).
 
 Colors and fonts are defined once as variables, so changes after you see the first
 deploy are quick.

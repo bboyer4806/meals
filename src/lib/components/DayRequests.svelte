@@ -22,8 +22,9 @@
 	// When none can, it goes on a new Cooking at home dinner. A requested restaurant always becomes
 	// a new Eating out dinner. A new dinner on a date that has dinners needs labels, as Add a dinner
 	// asks for (6.9). The request is then completed, which moves it to the Menu's completed history.
-	// Edit changes a request's name and note, as on the Menu, and changes none of the dinners, so
-	// it isn't one of the page's own changes (send).
+	// When Add is refused because the dish is already on that dinner, Remove request beside the
+	// message removes the request, as Remove on the Menu does (MEA-198). Edit and Remove request
+	// change a request and none of the dinners, so they aren't the page's own changes (send).
 	let {
 		requests,
 		dinners,
@@ -88,6 +89,9 @@
 	let statusElement = $state<HTMLElement>();
 	let busy = $state(false);
 	let editor = $state<ReturnType<typeof EditRequest>>();
+	// The request whose Add was refused because its dish is already on that dinner, which the
+	// message offers to remove, under Requests or in the sheet (MEA-198).
+	let removable = $state<DishRequest | null>(null);
 
 	// What the sheet asks about, as the page showed the date when it opened, so a reload meanwhile
 	// doesn't change the question. A refusal asks again from the date as it is now (MEA-146).
@@ -158,6 +162,7 @@
 			problem = '';
 			sheetProblem = '';
 			status = '';
+			removable = null;
 			const fromSheet = open;
 			const request = current();
 			return async ({ result, update }) => {
@@ -166,6 +171,7 @@
 					if (message !== null) {
 						if (fromSheet) sheetProblem = message === DINNER_CHANGED ? DAY_CHANGED : message;
 						else problem = message;
+						if (result.type === 'failure' && result.data?.onDinner === true) removable = request;
 						// Shows the date's dinners and the requests as they are now.
 						await reloadDinner();
 						if (fromSheet) askAgain(request);
@@ -199,20 +205,71 @@
 		const { request } = asked;
 		return submitFor(() => request)(input);
 	};
+
+	/**
+	 * Sends Remove request, which closes the sheet, since the request it asks about is gone, and says
+	 * what happened as Add does. When someone completed or removed the request meanwhile, the page
+	 * shows the requests as they are now (6.11).
+	 */
+	const submitRemove: SubmitFunction = ({ cancel }) => {
+		const request = removable;
+		if (busy || !request) return cancel();
+		busy = true;
+		problem = '';
+		sheetProblem = '';
+		status = '';
+		return async ({ result, update }) => {
+			try {
+				open = false;
+				if (result.type === 'failure') {
+					problem = failureMessage(result.data);
+					return;
+				}
+				if (result.type === 'error' && result.status === 404) {
+					await reloadDinner();
+					return;
+				}
+				await update({ reset: false });
+				if (result.type !== 'success') return;
+				status = `Removed the ${request.name} request.`;
+				// Remove request went with the message, so focus goes to what happened, which reads it
+				// out.
+				await tick();
+				statusElement?.focus();
+			} finally {
+				busy = false;
+			}
+		};
+	};
 </script>
 
-<!-- Any form sent, as the person goes on, takes the last message away. -->
+<!-- An Add's message. When the dish is already on that dinner, Remove request beside it sends the
+     form under Requests, since the sheet's message is in Add's form, which can't hold another. -->
+{#snippet refused(message: string)}
+	<div class="refused">
+		<p class="error" role="alert">{message}</p>
+		{#if removable}<button form="{uid}-remove">Remove request</button>{/if}
+	</div>
+{/snippet}
+
+<!-- Any form sent, as the person goes on, takes the last message away, with its Remove request. -->
 <svelte:document
 	onsubmit={() => {
 		problem = '';
 		status = '';
+		removable = null;
 	}}
 />
 
 <section class="card requests" aria-labelledby="{uid}-heading">
 	<h2 id="{uid}-heading">Requests</h2>
 	{#if status}<p class="status" tabindex="-1" bind:this={statusElement}>{status}</p>{/if}
-	{#if problem}<p class="error" role="alert">{problem}</p>{/if}
+	{#if problem}{@render refused(problem)}{/if}
+	{#if removable}
+		<form id="{uid}-remove" method="POST" action="?/removeRequest" use:enhance={submitRemove}>
+			<input type="hidden" name="id" value={removable.id} />
+		</form>
+	{/if}
 	<RequestList requests={requests}>
 		{#snippet controls(request)}
 			<button
@@ -258,7 +315,7 @@
 				<p>{newDinnerText(asked.request, asked.count)}</p>
 				<DinnerLabels showFirst={asked.count === 1} bind:first bind:label />
 			{/if}
-			{#if sheetProblem}<p class="error" role="alert">{sheetProblem}</p>{/if}
+			{#if sheetProblem}{@render refused(sheetProblem)}{/if}
 			<div class="row">
 				{#if asked.choices.length <= 1}<button class="primary">Add</button>{/if}
 				<button type="button" onclick={() => (open = false)}>Cancel</button>
@@ -284,6 +341,21 @@
 		margin: 0 0 0.25rem;
 		font-weight: 700;
 		color: var(--received);
+	}
+
+	/* Remove request beside the message, or under it when they don't fit. */
+	.refused {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+		margin-bottom: 0.75rem;
+	}
+
+	.refused .error {
+		flex: 1 1 10rem;
+		min-width: 0;
+		margin: 0;
 	}
 
 	/* One button per dinner, its label, two by two on a phone. */

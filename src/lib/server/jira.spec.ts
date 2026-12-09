@@ -90,7 +90,7 @@ describe('createFeedbackIssue', () => {
 		);
 	});
 
-	it('describes the message, page, sender, household, browser and window', async () => {
+	it('describes the message, then the sender, household, page, browser and window', async () => {
 		const fetch = stubJira(async () => Response.json(CREATED, { status: 201 }));
 		await createFeedbackIssue(feedback);
 		const { fields } = sent(fetch);
@@ -98,9 +98,9 @@ describe('createFeedbackIssue', () => {
 			[
 				'The note box is small\n\nIt cuts off long notes.',
 				[
-					'Page: /menu/2026-10-21?from=week',
 					'From: Pat <pat@example.com>',
 					'Household: Our house',
+					'Page: /menu/2026-10-21?from=week',
 					'Browser: Mozilla/5.0 Test',
 					'Window: 412 × 839'
 				].join('\n')

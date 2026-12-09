@@ -258,6 +258,9 @@ export type AddInput = {
 	resolution: 'none' | 'restore' | 'update' | 'add';
 };
 
+/** A quantity and its unit, or with no unit, a count (6.5). */
+export type Amount = { quantity: number; unit: string | null };
+
 export type AddResult =
 	| { kind: 'added' }
 	| { kind: 'updated' }
@@ -266,12 +269,47 @@ export type AddResult =
 			kind: 'duplicate';
 			status: 'to_order' | 'ordered';
 			itemName: string;
-			quantity: number;
-			unit: string | null;
+			/** What the lines asked about come to, with storeName (onList). */
+			amounts: Amount[];
 			storeName: string | null;
 			suggestedQuantity: number;
 			suggestedUnit: string | null;
 	  };
+
+/**
+ * What lines of an item, oldest first, come to, as the question about an item already on the list
+ * says it (6.4, MEA-225): their quantities added up for each unit, however it's spelled (6.5), in
+ * the unit as the oldest line in it has it, and the store they're all at, or null for no store or
+ * more than one.
+ */
+function onList(lines: GroceryLine[]): { amounts: Amount[]; storeName: string | null } {
+	const amounts: Amount[] = [];
+	for (const line of lines) {
+		const same = amounts.find((amount) => sameUnit(amount.unit, line.unit));
+		if (same) same.quantity = roundQuantity(same.quantity + line.quantity);
+		else amounts.push({ quantity: line.quantity, unit: line.unit });
+	}
+	const oneStore = lines.every((line) => line.storeId === lines[0]?.storeId);
+	return { amounts, storeName: oneStore ? (lines[0]?.storeName ?? null) : null };
+}
+
+/**
+ * Deletes lines whose quantities another line of the same item takes over, moving their party
+ * allocations to it first, so the parties' quantities stay on Groceries (6.15). The caller sets
+ * what that line holds now.
+ */
+function foldInto(householdId: number, intoId: number, lines: GroceryLine[]): void {
+	const ids = lines.map((line) => line.id);
+	db()
+		.update(partyAllocations)
+		.set({ needId: intoId })
+		.where(and(eq(partyAllocations.householdId, householdId), inArray(partyAllocations.needId, ids)))
+		.run();
+	db()
+		.delete(groceryNeeds)
+		.where(and(eq(groceryNeeds.householdId, householdId), inArray(groceryNeeds.id, ids)))
+		.run();
+}
 
 export function storeForNewLine(householdId: number, item: Item, store: StoreChoice): number | null {
 	if (store === 'none') return null;
@@ -303,31 +341,37 @@ export function addNeed(householdId: number, input: AddInput, now: number): AddR
 					inArray(groceryNeeds.status, ['to_order', 'ordered'])
 				)
 			)
+			.orderBy(asc(groceryNeeds.id))
 			.all();
-		const toOrder = open.find((line) => line.status === 'to_order');
+		// The question and its Update cover all of the item's To Order lines, and Update leaves the
+		// item only the oldest, so the list never asks for more than people meant (6.4, MEA-225).
+		const toOrder = open.filter((line) => line.status === 'to_order');
+		const [oldest, ...others] = toOrder;
 		const ordered = open.find((line) => line.status === 'ordered');
 
-		if (toOrder) {
+		if (oldest) {
 			if (input.resolution === 'update') {
+				foldInto(householdId, oldest.id, others);
 				db()
 					.update(groceryNeeds)
 					.set({ quantity: input.quantity, unit: input.unit })
-					.where(and(eq(groceryNeeds.id, toOrder.id), eq(groceryNeeds.householdId, householdId)))
+					.where(and(eq(groceryNeeds.id, oldest.id), eq(groceryNeeds.householdId, householdId)))
 					.run();
-				fitAllocations(householdId, toOrder.id, input.quantity, input.unit);
+				fitAllocations(householdId, oldest.id, input.quantity, input.unit);
 				return { kind: 'updated' };
 			}
+			const { amounts, storeName } = onList(toOrder);
 			// The same unit, however it's spelled, suggests the sum in the line's unit (6.4, MEA-93).
-			const same = sameUnit(toOrder.unit, input.unit);
+			const total = amounts.length === 1 ? amounts[0] : undefined;
+			const same = total !== undefined && sameUnit(total.unit, input.unit);
 			return {
 				kind: 'duplicate',
 				status: 'to_order',
 				itemName: item.name,
-				quantity: toOrder.quantity,
-				unit: toOrder.unit,
-				storeName: toOrder.storeName,
-				suggestedQuantity: same ? roundQuantity(toOrder.quantity + input.quantity) : input.quantity,
-				suggestedUnit: same ? toOrder.unit : input.unit
+				amounts,
+				storeName,
+				suggestedQuantity: same ? roundQuantity(total.quantity + input.quantity) : input.quantity,
+				suggestedUnit: same ? total.unit : input.unit
 			};
 		}
 		if (ordered && input.resolution !== 'add') {
@@ -335,9 +379,7 @@ export function addNeed(householdId: number, input: AddInput, now: number): AddR
 				kind: 'duplicate',
 				status: 'ordered',
 				itemName: item.name,
-				quantity: ordered.quantity,
-				unit: ordered.unit,
-				storeName: ordered.storeName,
+				...onList([ordered]),
 				suggestedQuantity: input.quantity,
 				suggestedUnit: input.unit
 			};
@@ -602,19 +644,59 @@ export function unreceiveLine(householdId: number, line: GroceryLine): void {
 	}
 }
 
-/** Undoes a mis-tap: a line received today goes back as it was (unreceiveLine; addition 2.2.3). */
+/**
+ * Puts a line that's back To Order into the item's oldest other To Order line with the same unit,
+ * however it's spelled (6.5), store and note, so undoing what Got fewer received leaves the line it
+ * was split from as it was (6.2, MEA-225). That line keeps its unit and takes the line's party
+ * allocations (6.15). Returns the id of the line that has the quantity now.
+ */
+function rejoinToOrder(householdId: number, line: GroceryLine): number {
+	const into = selectLines()
+		.where(
+			and(
+				eq(groceryNeeds.householdId, householdId),
+				eq(groceryNeeds.itemId, line.itemId),
+				eq(groceryNeeds.status, 'to_order')
+			)
+		)
+		.orderBy(asc(groceryNeeds.id))
+		.all()
+		.find(
+			(other) =>
+				other.id !== line.id &&
+				other.storeId === line.storeId &&
+				other.note === line.note &&
+				sameUnit(other.unit, line.unit)
+		);
+	if (!into) return line.id;
+	db()
+		.update(groceryNeeds)
+		.set({ quantity: roundQuantity(into.quantity + line.quantity) })
+		.where(and(eq(groceryNeeds.id, into.id), eq(groceryNeeds.householdId, householdId)))
+		.run();
+	foldInto(householdId, into.id, [line]);
+	return into.id;
+}
+
+/**
+ * Undoes a mis-tap: a line received today goes back as it was (unreceiveLine; addition 2.2.3), and
+ * one back To Order joins the line it was split from (rejoinToOrder). Returns the id of the line
+ * that has it now, its own or the one it joined.
+ */
 export function undoReceived(
 	householdId: number,
 	needId: number,
 	timeZone: string,
 	now: number
-): void {
-	transaction(() => {
+): number {
+	return transaction(() => {
 		const line = getLine(householdId, needId);
 		if (line.status !== 'received' || !receivedToday(line, timeZone, now)) {
 			error(400, 'Only lines received today can be undone');
 		}
 		unreceiveLine(householdId, line);
+		const back = getLine(householdId, needId);
+		return back.status === 'to_order' ? rejoinToOrder(householdId, back) : back.id;
 	});
 }
 

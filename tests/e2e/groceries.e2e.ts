@@ -257,6 +257,36 @@ test('offers to update a line already on the list', async ({ page, person: _ }) 
 	await expect(noStore.getByRole('button', { name: /Butter/ })).toHaveCount(2); // check + line
 });
 
+// The question used to show only the first of an item's lines, and Update changed only that one, so
+// 5 cups meant in all left 7 on the list (design 6.4; MEA-225).
+test('asks about all of an item’s lines, and Update leaves one with the new amount', async ({
+	page,
+	db,
+	person
+}) => {
+	const storeId = addStore(db, person.householdId, 'Walmart');
+	// Two lines for one item, as Didn't come can leave.
+	const yogurt = addCatalogItem(db, person.householdId, 'Yogurt');
+	const addLine = db.prepare(
+		"insert into grocery_needs (household_id, item_id, quantity, unit, store_id, status, created_at) values (?, ?, ?, 'cups', ?, 'to_order', 0)"
+	);
+	addLine.run(person.householdId, yogurt, 1, storeId);
+	addLine.run(person.householdId, yogurt, 2, storeId);
+	await open(page, '/groceries');
+
+	await addItem(page, { name: 'Yogurt', quantity: '1', unit: 'cups' });
+	const dialog = page.getByRole('dialog');
+	await expect(dialog).toContainText('Already on the list: 3 cups at Walmart.');
+	await expect(dialog.getByLabel('Quantity')).toHaveValue('4');
+	await dialog.getByLabel('Quantity').fill('5');
+	await dialog.getByRole('button', { name: 'Update' }).click();
+	await expect(dialog).toHaveCount(0);
+
+	const walmart = group(page, 'Walmart');
+	await expect(walmart.getByRole('button', { name: /^Yogurt\s*5 cups/ })).toBeVisible();
+	await expect(walmart.getByRole('button', { name: /Yogurt/ })).toHaveCount(2); // check + line
+});
+
 test('keeps the next item typed while the previous one is still saving', async ({
 	page,
 	person: _
@@ -404,6 +434,31 @@ test('splits off what arrived when an order comes up short', async ({ page, db, 
 	await expect(walmart.getByRole('button', { name: /^Yogurt\s*1 cups/ })).toBeVisible();
 	await expect(walmart.getByText('Received today')).toBeVisible();
 	await expect(walmart.locator('.done')).toContainText('2 cups');
+});
+
+// Undoing what Got fewer received used to leave the line in two, 1 and 2 cups (design 6.2; MEA-225).
+test('puts what Got fewer received back into its line when undone, keeping focus there', async ({
+	page,
+	db,
+	person
+}) => {
+	addStore(db, person.householdId, 'Walmart');
+	await open(page, '/groceries');
+	await addAndWait(page, { name: 'Yogurt', quantity: '3', unit: 'cups', store: 'Walmart' });
+	const walmart = group(page, 'Walmart');
+	await walmart.getByRole('button', { name: /^Yogurt/ }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('button', { name: 'Got fewer' }).click();
+	await dialog.getByLabel('How many did you get?').fill('2');
+	await dialog.getByRole('button', { name: 'Save received' }).click();
+	await expect(dialog).toHaveCount(0);
+
+	await walmart.getByRole('button', { name: 'Undo received: Yogurt' }).press('Enter');
+	await expect(walmart.getByRole('button', { name: /^Yogurt\s*3 cups/ })).toBeVisible();
+	await expect(walmart.getByRole('button', { name: /Yogurt/ })).toHaveCount(2); // check + line
+	await expect(walmart.getByText('Received today')).toHaveCount(0);
+	// The undone line's circle is gone, so focus goes to the circle of the line it went back into.
+	await expect(walmart.getByRole('button', { name: 'Mark received: Yogurt' })).toBeFocused();
 });
 
 test("can't change another household's lines", async ({ page, db, person, baseURL }) => {

@@ -5976,6 +5976,7 @@ test("asks again where a requested dish goes when someone else changed the day's
 	labelDinner(db, guests, 'Guests');
 	await pick.getByRole('button', { name: 'Teens' }).click();
 	await expect(pick.getByRole('alert')).toHaveText(DAY_CHANGED);
+	await expect(pick.getByRole('button', { name: 'Remove request' })).toHaveCount(0);
 	// It asks again from the dinners as they are now.
 	await expect(pick.getByRole('button', { name: 'Teens' })).toHaveCount(0);
 	await expect(pick.getByRole('button', { name: 'Adults' })).toBeVisible();
@@ -6007,6 +6008,8 @@ test("plans a day with no dinner, and changes nothing when a request can't go on
 		'This day already has 5 dinners, and none can have dishes. Switch one to Cooking at home or Bringing a dish to add dishes.'
 	);
 	await expect(page.getByRole('dialog')).toHaveCount(0);
+	// Only a dish already on the dinner offers to remove the request (MEA-198).
+	await expect(section.getByRole('button', { name: 'Remove request' })).toHaveCount(0);
 
 	// The dish is already on the day's dinner.
 	const twice = addDays(today(), 2);
@@ -6032,6 +6035,87 @@ test("plans a day with no dinner, and changes nothing when a request can't go on
 		servings: 4
 	});
 	await expect(section.getByText('No requests yet.')).toBeVisible();
+});
+
+test('offers to remove a request whose dish is already on the dinner, beside the message or in the sheet (MEA-198)', async ({
+	page,
+	db,
+	person
+}) => {
+	const lasagna = addRecipe(db, person.householdId, { name: 'Lasagna' });
+	const gumbo = addRecipe(db, person.householdId, { name: 'Gumbo' });
+	const first = askFor(db, person, 'Lasagna', { dishId: lasagna, at: 1 });
+	const other = askFor(db, person, 'Gumbo', { dishId: gumbo, at: 2 });
+	const section = requestsSection(page);
+	const remove = section.getByRole('button', { name: 'Remove request' });
+	const removed = section.getByText('Removed the Lasagna request.', { exact: true });
+	const countRequests = db.prepare('select count(*) from dish_requests where id = ?').pluck();
+
+	// The day's only dinner has it: Remove request shows beside the message, and only there.
+	const date = addDays(today(), 1);
+	const dinnerId = addDinner(db, person.householdId, date, { dishes: [[lasagna, 'main']] });
+	await open(page, `/menu/${date}`);
+	await section.getByRole('button', { name: 'Add Lasagna' }).click();
+	const message = section.getByRole('alert');
+	await expect(message).toHaveText('Lasagna is already on this dinner');
+	await expect(remove).toBeVisible();
+	const said = (await message.boundingBox())!;
+	const button = (await remove.boundingBox())!;
+	expect(button.x).toBeGreaterThanOrEqual(said.x + said.width);
+	expect(button.y).toBeLessThan(said.y + said.height);
+	expect(button.y + button.height).toBeGreaterThan(said.y);
+	const gumboRow = section.getByRole('listitem').filter({ hasText: 'Gumbo' });
+	await expect(gumboRow.getByRole('button')).toHaveText(['Edit', 'Add']);
+	await remove.click();
+	await expect(removed).toBeFocused();
+	await expect(section.getByRole('alert')).toHaveCount(0);
+	await expect(section.getByRole('listitem')).toHaveText([/^Gumbo/]);
+	// Gone for good, not completed, and the dinner stays as it was.
+	expect(countRequests.get(first)).toBe(0);
+	expect(dinnerDishes(db, dinnerId)).toEqual([{ name: 'Lasagna', role: 'main' }]);
+	await expect(dishLinks(page)).toHaveText(['Lasagna']);
+	await open(page, '/menu');
+	await expect(section.getByRole('listitem')).toHaveText([/^Gumbo/]);
+	await openCompleted(page);
+	await expect(completedSection(page).getByText('No completed requests yet.')).toBeVisible();
+
+	// Picked in the sheet: it shows there, and the other dinner can still have it.
+	const two = addDays(today(), 2);
+	const adults = addDinner(db, person.householdId, two, { dishes: [[lasagna, 'main']] });
+	const kids = addDinner(db, person.householdId, two);
+	labelDinner(db, adults, 'Adults');
+	labelDinner(db, kids, 'Kids');
+	const second = askFor(db, person, 'Lasagna', { dishId: lasagna, at: 3 });
+	await open(page, `/menu/${two}`);
+	await section.getByRole('button', { name: 'Add Lasagna' }).click();
+	const pick = page.getByRole('dialog', { name: 'Add Lasagna' });
+	await pick.getByRole('button', { name: 'Adults' }).click();
+	await expect(pick.getByRole('alert')).toHaveText('Lasagna is already on this dinner');
+	await expect(pick.getByRole('button', { name: 'Kids' })).toBeVisible();
+	await pick.getByRole('button', { name: 'Remove request' }).click();
+	await expect(pick).toBeHidden();
+	await expect(removed).toBeFocused();
+	await expect(section.getByRole('listitem')).toHaveText([/^Gumbo/]);
+	expect(countRequests.get(second)).toBe(0);
+	expect(dinnerDishes(db, adults)).toEqual([{ name: 'Lasagna', role: 'main' }]);
+	expect(dinnerDishes(db, kids)).toEqual([]);
+
+	// Someone completed it meanwhile: it stays completed, and the page shows the requests as they
+	// are now (6.11).
+	const third = askFor(db, person, 'Lasagna', { dishId: lasagna, at: 4 });
+	await open(page, `/menu/${date}`);
+	await section.getByRole('button', { name: 'Add Lasagna' }).click();
+	await expect(message).toHaveText('Lasagna is already on this dinner');
+	db.prepare("update dish_requests set completed_at = ?, asked_by = 'Sam' where id = ?").run(
+		Date.now(),
+		third
+	);
+	await remove.click();
+	await expect(section.getByRole('listitem')).toHaveText([/^Gumbo/]);
+	await expect(section.getByRole('alert')).toHaveCount(0);
+	await expect(removed).toHaveCount(0);
+	expect(requestIds(db, person.householdId)).toEqual([other]);
+	expect(countRequests.get(third)).toBe(1);
 });
 
 test('adds a request tapped while the type planning the day is on its way to the dinner it planned', async ({

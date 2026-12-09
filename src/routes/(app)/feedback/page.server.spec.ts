@@ -126,6 +126,24 @@ describe('the feedback action', () => {
 		expect(text).not.toMatch(/Mallory|Not mine|Forged/);
 	});
 
+	it('refuses a page with whitespace or control characters and sends nothing (MEA-224)', async () => {
+		const forged = '/groceries\nFrom: Mallory <mallory@example.com>\nHousehold: Not mine';
+		const refused = [forged, '/a\r\n', '/a b', '/a\tb', '/a\u2028b', '/a\u0085b', '/a\u0000b'];
+		for (const page of refused) {
+			expect(await send({ message: 'Hello', page }), JSON.stringify(page)).toMatchObject({
+				status: 400,
+				data: { action: 'feedback' }
+			});
+		}
+		expect(fetch).not.toHaveBeenCalled();
+		// A path and query as the browser sends it, with anything else percent-encoded.
+		expect(await send({ message: 'Hello', page: '/recipes?q=sloppy%20joes' })).toEqual({
+			action: 'feedback',
+			sent: true
+		});
+		expect(description()).toContain('Page: /recipes?q=sloppy%20joes');
+	});
+
 	it("says it couldn't send when Jira fails", async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		fetch.mockResolvedValueOnce(new Response('down', { status: 503 }));

@@ -1124,13 +1124,28 @@ describe('adding a requested dish (6.12)', () => {
 		]);
 	});
 
+	it('marks a dish already on that dinner, so the page offers Remove request, and changes nothing (MEA-198)', async () => {
+		const dinnerId = shown(makeDinner(householdId, TOMORROW, { dishes: [[tacos, 'main']] }));
+		const requestId = requestFor('Tacos');
+		const before = october();
+		expect(await post('promoteDishRequest', { requestId, dinnerId })).toMatchObject({
+			status: 400,
+			data: { action: 'request', error: 'Tacos is already on this dinner', onDinner: true }
+		});
+		expect(october()).toEqual(before);
+		expect(listRequests(householdId)).toHaveLength(1);
+	});
+
 	it('says what is wrong, and changes nothing', async () => {
 		const dinnerId = shown(makeDinner(householdId, TOMORROW, { dishes: [[tacos, 'main']] }));
 		makeDinner(householdId, TODAY, { type: 'eat_out' });
-		const requestId = requestFor('Tacos');
+		const requestId = requestFor('Rice');
+		// The request keeps its recipe after it's archived (6.12).
+		const archived = requestFor('Pound cake');
+		setDishArchived(householdId, cake, true, NOW);
 		const before = october();
 		const tries: [Record<string, string>, string, string?][] = [
-			[{ requestId, dinnerId }, 'Tacos is already on this dinner'],
+			[{ requestId: archived, dinnerId }, 'Restore Pound cake before adding it'],
 			[{ requestId, label: 'Kids' }, 'Someone changed this dinner since you opened it.'],
 			[
 				{ requestId, firstLabel: 'Adults', label: 'adults' },
@@ -1140,10 +1155,13 @@ describe('adding a requested dish (6.12)', () => {
 			[{ requestId, firstLabel: 'Adults', label: ' ' }, 'Enter a label for each dinner', TODAY]
 		];
 		for (const [fields, error, date] of tries) {
-			expectFailure(await post('promoteDishRequest', fields, { date }), 'request', error);
+			const refused = await post('promoteDishRequest', fields, { date });
+			expectFailure(refused, 'request', error);
+			// Only a dish already on that dinner offers Remove request (MEA-198).
+			expect(refused).not.toMatchObject({ data: { onDinner: true } });
 		}
 		expect(october()).toEqual(before);
-		expect(listRequests(householdId)).toHaveLength(1);
+		expect(listRequests(householdId)).toHaveLength(2);
 
 		const invalid: Record<string, string>[] = [
 			{},
@@ -1340,6 +1358,50 @@ describe('editing a request (6.12, MEA-251)', () => {
 	});
 });
 
+describe('removing a request (6.12, MEA-198)', () => {
+	/** The id of the household's active request for the name, as the page sends it. */
+	function requestId(name: string): string {
+		return String(listRequests(householdId).find((request) => request.name === name)?.id);
+	}
+
+	it('removes it for good, and leaves the dinners as they are', async () => {
+		makeDinner(householdId, TOMORROW, { dishes: [[tacos, 'main']] });
+		addRequest(householdId, userId, { name: 'Tacos', note: null }, NOW);
+		addRequest(householdId, userId, { name: 'Rice', note: null }, NOW);
+		const before = october();
+		expect(await post('removeRequest', { id: requestId('Tacos') })).toBeUndefined();
+		expect(listRequests(householdId).map((request) => request.name)).toEqual(['Rice']);
+		expect(listCompletedRequests(householdId)).toEqual([]);
+		expect(october()).toEqual(before);
+	});
+
+	it("is not found for a request someone completed or removed, or another household's", async () => {
+		addRequest(householdId, userId, { name: 'Tacos', note: null }, NOW);
+		addRequest(householdId, userId, { name: 'Rice', note: null }, NOW);
+		const completed = requestId('Tacos');
+		const removed = requestId('Rice');
+		completeRequest(householdId, Number(completed), NOW);
+		removeRequest(householdId, Number(removed));
+		addRequest(otherId, otherUserId, { name: 'Curry', note: null }, NOW);
+		const theirs = String(listRequests(otherId)[0]?.id);
+		for (const id of [completed, removed, theirs]) {
+			expectNotFound(await post('removeRequest', { id }));
+		}
+		expect(listCompletedRequests(householdId)).toMatchObject([{ name: 'Tacos' }]);
+		expect(listRequests(otherId)).toMatchObject([{ name: 'Curry' }]);
+	});
+
+	it('refuses a request it cannot read', async () => {
+		const invalid: Record<string, string>[] = [{}, { id: 'soup' }, { id: '0' }];
+		for (const fields of invalid) {
+			expect(await post('removeRequest', fields)).toMatchObject({
+				status: 400,
+				data: { action: 'request' }
+			});
+		}
+	});
+});
+
 describe('adding a dinner to a party list (6.15)', () => {
 	let dinnerId: string;
 
@@ -1450,7 +1512,8 @@ describe('every action', () => {
 		promoteDishRequest: { requestId: '1' },
 		promoteRestaurantRequest: { requestId: '1' },
 		editRequest: { id: '1', name: 'Rice', note: '' },
-		restoreAndEditRequest: { id: '1', dishId: '1', name: 'Rice', note: '' }
+		restoreAndEditRequest: { id: '1', dishId: '1', name: 'Rice', note: '' },
+		removeRequest: { id: '1' }
 	};
 
 	it('needs a signed-in member of a household', async () => {
