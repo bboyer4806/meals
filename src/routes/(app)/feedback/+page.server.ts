@@ -26,7 +26,9 @@ const feedbackForm = z.object({
 				.min(1, 'Enter your feedback')
 				.max(MAX_FEEDBACK, `Keep your feedback to ${MAX_FEEDBACK.toLocaleString('en-US')} characters`)
 		),
-	page: z.string().startsWith('/').max(2000),
+	// A path and query from the browser has no whitespace or control characters, so refusing them
+	// keeps the page from adding lines to the ticket's description (design 7, "Feedback"; MEA-224).
+	page: z.string().regex(/^\/[^\s\p{Cc}]*$/u).max(2000),
 	width: z.coerce.number().int().nonnegative(),
 	height: z.coerce.number().int().nonnegative(),
 	// Sent again after the ticket was created but its screenshot wasn't attached.

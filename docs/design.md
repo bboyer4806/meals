@@ -1419,12 +1419,15 @@ and Remove (MEA-44). A larger file says "That screenshot is over 3 MB. Choose a 
 and any other file, whatever its name says, "The screenshot must be a PNG or JPEG."; the
 screenshot already chosen stays. While sending, Send reads "Sending…" and can't be tapped again.
 Sending creates a Task in the MEA backlog, labeled `user-feedback`, titled "Feedback: " and the
-first 80 characters of the message's first line. Its description has the message, the page's
-path and query, the sender's name and email, the household's name, the browser's user agent and
-the window size. The sender and household come from the session. The app's server creates it
-with Jira's API and the `JIRA_*` settings (4.3), so the token never reaches the browser and the
-ticket's reporter is that token's account. The server checks the screenshot the same way before
-it creates the ticket, then attaches it to the ticket as `screenshot.png` or `screenshot.jpg`,
+first 80 characters of the message's first line. Its description has the message, then a line
+each for the sender's name and email, the household's name, the page's path and query, the
+browser's user agent and the window size. The sender and household come from the session, ahead
+of the lines the request sends. A page with whitespace or control characters, which a browser's
+path and query never has, is refused, so a hand-crafted post can't add From or Household lines of
+its own (MEA-224). The app's server creates it with Jira's API and the `JIRA_*` settings (4.3),
+so the token never reaches the browser and the ticket's reporter is that token's account. The
+server checks the screenshot the same way before it creates the ticket, then attaches it to the
+ticket as `screenshot.png` or `screenshot.jpg`,
 by the type its content shows. The ticket's title, labels and description are the same with or
 without one. The sheet then says "Thanks, your feedback was sent." The page behind isn't
 reloaded, so anything typed there and not saved stays. If Jira can't be reached, or refuses the
