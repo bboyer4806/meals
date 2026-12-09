@@ -291,26 +291,83 @@ function weekNotes(page: Page) {
 }
 
 /**
- * What's crossed off on each of the days: "whole day" when the line is on the day itself, which
- * runs it through everything in the day, date and dinners alike, or else the text of anything in
- * the day crossed off on its own.
+ * How each of the days shows (design 7, Menu; MEA-284): "line", one line with no card around it,
+ * as each day before today shows, or "card", as today and each day after show. Nothing in a day is
+ * crossed off anymore (MEA-270 and MEA-278 did), or it shows as "crossed off".
  */
-function crossedOff(days: Locator) {
+function looks(days: Locator) {
 	return days.evaluateAll((rows) =>
 		rows.map((row) => {
-			const lined = (element: Element) =>
-				getComputedStyle(element).textDecorationLine.includes('line-through');
-			if (lined(row)) return 'whole day';
-			return [...row.querySelectorAll('*')].filter(lined).map((element) => element.textContent);
+			const crossed = [row, ...row.querySelectorAll('*')].some((element) =>
+				getComputedStyle(element).textDecorationLine.includes('line-through')
+			);
+			if (crossed) return 'crossed off';
+			// A card has a border all round, and a line at most one between it and the line above.
+			return getComputedStyle(row).borderLeftStyle === 'none' ? 'line' : 'card';
 		})
 	);
 }
 
-/** What `crossedOff` gives for the week from `sunday` when today is `now`: each day before it. */
-function pastDays(sunday: string, now = today()) {
-	return Array.from({ length: 7 }, (_, index) => addDays(sunday, index)).map((date) =>
-		date < now ? 'whole day' : []
-	);
+/** What `looks` gives for the week from `sunday` when today is `now`: a line before today. */
+function pastLines(sunday: string, now = today()) {
+	return Array.from({ length: 7 }, (_, index) => (addDays(sunday, index) < now ? 'line' : 'card'));
+}
+
+/**
+ * What the week's name says (MEA-284): "This week · Oct 4 to Oct 10", "Next week · …" or "Last
+ * week · …" for the weeks around today's, or the dates alone for any other.
+ */
+function weekName(start: string): string {
+	const weeks = Math.round((Date.parse(start) - Date.parse(sundayOf(today()))) / (7 * 86_400_000));
+	const relative = RELATIVE_WEEKS[weeks];
+	return relative ? `${relative} · ${weekRange(start)}` : weekRange(start);
+}
+
+const RELATIVE_WEEKS: Record<number, string> = { [-1]: 'Last week', 0: 'This week', 1: 'Next week' };
+
+/** The week's name, between its arrows. */
+function weekLabel(page: Page) {
+	return page.getByRole('navigation', { name: 'Weeks' }).locator('.week-label');
+}
+
+/** An arrow beside the week's name, which opens the week before or after (MEA-284). */
+function arrow(page: Page, name: 'Previous week' | 'Next week') {
+	return page.getByRole('navigation', { name: 'Weeks' }).getByRole('link', { name, exact: true });
+}
+
+/** This week, beside the heading only on another week (MEA-284). */
+function thisWeek(page: Page) {
+	return page.getByRole('link', { name: 'This week', exact: true });
+}
+
+/** The week shows these dates' days in order: each one's weekday and date's number, and link. */
+async function expectDays(page: Page, dates: string[]) {
+	await expect(page.locator('a.day .weekday')).toHaveText(dates.map(weekday));
+	await expect(page.locator('a.day .number')).toHaveText(dates.map((date) => `${+date.slice(8)}`));
+	await expect
+		.poll(() =>
+			page.locator('a.day').evaluateAll((days) => days.map((day) => day.getAttribute('href')))
+		)
+		.toEqual(dates.map((date) => `/menu/${date}`));
+}
+
+/**
+ * Has the week's data say today is `date` whenever the app opens a week without reloading the
+ * page, as the server's would on that day, so a test can show a week as it looks on any day, such
+ * as a Friday. The page's first load comes from the server as it is.
+ */
+async function asIfToday(page: Page, date: string) {
+	await page.route('**/menu/__data.json*', async (route) => {
+		const response = await route.fetch();
+		const body = await response.json();
+		// Each node's data is flattened by devalue: its first value is what the load returned,
+		// with the index of each field's value.
+		for (const node of body.nodes) {
+			const values = node?.data;
+			if (Array.isArray(values) && 'today' in values[0]) values[0].today = values.push(date) - 1;
+		}
+		await route.fulfill({ response, json: body });
+	});
 }
 
 /** Makes requests that match take a while, as on a slow phone connection. */
@@ -380,7 +437,10 @@ test('plans a week with all four dinner types, with dishes and roles', async ({
 	});
 	addRecipe(db, person.householdId, { name: 'Rice' });
 	const now = today();
-	const sunday = sundayOf(now);
+	const thisSunday = sundayOf(now);
+	const thisWeekDates = Array.from({ length: 7 }, (_, index) => addDays(thisSunday, index));
+	// Next week's days are all still to come, so each shows as a card whatever day today is.
+	const sunday = addDays(thisSunday, 7);
 	const week = Array.from({ length: 7 }, (_, index) => addDays(sunday, index));
 	const [sun, mon, tue, wed] = week as [string, string, string, string];
 
@@ -389,19 +449,19 @@ test('plans a week with all four dinner types, with dishes and roles', async ({
 	await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Menu' }).click();
 	await expect(page).toHaveURL(/\/menu$/);
 	await expect(page.getByRole('heading', { name: 'Menu', level: 1 })).toBeVisible();
-	const weeks = page.getByRole('navigation', { name: 'Weeks' });
-	await expect(weeks.locator('.week-label')).toHaveText(weekRange(sunday));
-	await expect(weeks.getByRole('link', { name: 'This week' })).toHaveAttribute(
-		'aria-current',
-		'page'
-	);
-	await expect(page.locator('a.day .date')).toHaveText(week.map(dayLabel));
-	for (const date of week) await expect(day(page, date)).toContainText('Not planned');
+	await expect(weekLabel(page)).toHaveText(weekName(thisSunday));
+	await expect(thisWeek(page)).toHaveCount(0);
+	await expectDays(page, thisWeekDates);
+	for (const date of thisWeekDates) await expect(day(page, date)).toContainText('Not planned');
 	await expect(page.locator('a.day[aria-current="date"]')).toHaveAttribute('href', `/menu/${now}`);
-	await expect(day(page, now).locator('.today-badge')).toHaveText('Today');
-	await expect(page.getByText('Today', { exact: true })).toHaveCount(1);
+	await expect(day(page, now).locator('.tonight')).toHaveText('Tonight');
+	await expect(page.getByText('Tonight', { exact: true })).toHaveCount(1);
 
-	// Sunday: Cooking at home, with dishes found by searching and typed as new names.
+	// Next week, where Sunday is Cooking at home, with dishes found by searching and typed as new
+	// names.
+	await arrow(page, 'Next week').click();
+	await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sunday}$`));
+	await expect(weekLabel(page)).toHaveText(weekName(sunday));
 	await day(page, sun).click();
 	await expect(page).toHaveURL(new RegExp(`/menu/${sun}$`));
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(
@@ -496,6 +556,7 @@ test('plans a week with all four dinner types, with dishes and roles', async ({
 	await page.getByLabel('Note', { exact: true }).fill('Birthday dinner');
 	await saveToWeek(page, sun);
 	await expect(day(page, sun).locator('.note')).toHaveText('Birthday dinner');
+	await expect(weekLabel(page)).toHaveText(weekName(sunday));
 	const sunDinner = dinnerRow(db, person.householdId, sun);
 	expect(sunDinner).toMatchObject({ type: 'cook', note: 'Birthday dinner', servings: 6 });
 	expect(dinnerDishes(db, sunDinner?.id ?? 0)).toEqual([
@@ -546,50 +607,51 @@ test('plans a week with all four dinner types, with dishes and roles', async ({
 	await page.getByLabel('Note', { exact: true }).fill('Tacos from Sunday');
 	await saveToWeek(page, wed);
 
-	// The week shows each day's type, its dishes by role and its note.
-	await expect(day(page, sun).locator('.type')).toHaveText('Cooking at home');
-	await expect(day(page, sun).locator('.role')).toHaveText(['Main', 'Side', 'Dessert']);
-	await expect(day(page, sun).locator('.names')).toHaveText([
-		'Chicken tacos',
-		'Garlic bread, Rice',
-		'Apple pie'
+	// The week shows what leads each day's dinner, its type when it isn't Cooking at home, its
+	// other dishes by role and its note (MEA-284).
+	await expect(day(page, sun).locator('.lead')).toHaveText('Chicken tacos');
+	await expect(day(page, sun).locator('.more')).toHaveText([
+		'with Garlic bread, Rice',
+		'Dessert: Apple pie'
 	]);
+	await expect(day(page, sun)).not.toContainText('Cooking at home');
 	await expect(day(page, sun).locator('.note')).toHaveText('Birthday dinner');
-	await expect(day(page, mon).locator('.type')).toHaveText('Eating out');
-	await expect(day(page, mon).locator('.dishes')).toHaveCount(0);
+	await expect(day(page, mon).locator('.lead')).toHaveText('Eating out');
+	await expect(day(page, mon).locator('.more')).toHaveCount(0);
 	await expect(day(page, mon).locator('.note')).toHaveText('Pizza at Mario’s');
-	await expect(day(page, tue).locator('.type')).toHaveText('Bringing a dish');
-	await expect(day(page, tue).locator('.role')).toHaveText(['Main']);
-	await expect(day(page, tue).locator('.names')).toHaveText(['Potato salad']);
+	await expect(day(page, tue).locator('.lead')).toHaveText('Potato salad');
+	await expect(day(page, tue).locator('.more')).toHaveText(['Bringing a dish']);
 	await expect(day(page, tue).locator('.note')).toHaveText('Picnic at the lake');
-	await expect(day(page, wed).locator('.type')).toHaveText('Leftovers');
+	await expect(day(page, wed).locator('.lead')).toHaveText('Leftovers');
+	await expect(day(page, wed).locator('.more')).toHaveCount(0);
 	await expect(day(page, wed).locator('.note')).toHaveText('Tacos from Sunday');
 	for (const date of week.slice(4)) {
 		await expect(day(page, date)).toContainText('Not planned');
-		await expect(day(page, date).locator('.type')).toHaveCount(0);
+		await expect(day(page, date).locator('.dinner')).toHaveCount(0);
 	}
-	await expect(day(page, now).locator('.today-badge')).toHaveText('Today');
+	await expect(page.getByText('Tonight', { exact: true })).toHaveCount(0);
 
-	// Next, Previous and This week.
+	// The arrows, and This week beside the heading.
 	const nextSunday = addDays(sunday, 7);
-	await weeks.getByRole('link', { name: 'Next' }).click();
+	await arrow(page, 'Next week').click();
 	await expect(page).toHaveURL(new RegExp(`/menu\\?week=${nextSunday}$`));
-	await expect(weeks.locator('.week-label')).toHaveText(weekRange(nextSunday));
-	await expect(page.locator('a.day .date')).toHaveText(
-		Array.from({ length: 7 }, (_, index) => dayLabel(addDays(nextSunday, index)))
-	);
+	await expect(weekLabel(page)).toHaveText(weekName(nextSunday));
+	await expectDays(page, Array.from({ length: 7 }, (_, index) => addDays(nextSunday, index)));
 	await expect(page.locator('a.day', { hasText: 'Not planned' })).toHaveCount(7);
-	await expect(page.getByText('Today', { exact: true })).toHaveCount(0);
-	await expect(weeks.getByRole('link', { name: 'This week' })).not.toHaveAttribute('aria-current');
-	await weeks.getByRole('link', { name: 'This week' }).click();
+	await thisWeek(page).click();
 	await expect(page).toHaveURL(/\/menu$/);
-	await expect(weeks.locator('.week-label')).toHaveText(weekRange(sunday));
+	await expect(weekLabel(page)).toHaveText(weekName(thisSunday));
+	await expect(thisWeek(page)).toHaveCount(0);
+	await expect(day(page, now).locator('.tonight')).toHaveText('Tonight');
+	await arrow(page, 'Next week').click();
 	await expect(day(page, sun).locator('.note')).toHaveText('Birthday dinner');
-	const lastSunday = addDays(sunday, -7);
-	await weeks.getByRole('link', { name: 'Previous' }).click();
+	const lastSunday = addDays(thisSunday, -7);
+	await arrow(page, 'Previous week').click();
+	await expect(weekLabel(page)).toHaveText(weekName(thisSunday));
+	await arrow(page, 'Previous week').click();
 	await expect(page).toHaveURL(new RegExp(`/menu\\?week=${lastSunday}$`));
-	await expect(weeks.locator('.week-label')).toHaveText(weekRange(lastSunday));
-	await expect(page.locator('a.day .date').first()).toHaveText(dayLabel(lastSunday));
+	await expect(weekLabel(page)).toHaveText(weekName(lastSunday));
+	await expectDays(page, Array.from({ length: 7 }, (_, index) => addDays(lastSunday, index)));
 	await expect(page.locator('a.day', { hasText: 'Not planned' })).toHaveCount(7);
 });
 
@@ -598,14 +660,14 @@ test('shows the week of any date, and turns away dates that do not exist', async
 	person: _
 }) => {
 	const sunday = sundayOf(today());
+	const week = (start: string) => Array.from({ length: 7 }, (_, index) => addDays(start, index));
 	// Any day of a week shows that week, starting on its Sunday.
 	await page.goto(`/menu?week=${addDays(sunday, 10)}`);
-	await expect(page.locator('a.day .date').first()).toHaveText(dayLabel(addDays(sunday, 7)));
-	await expect(page.locator('a.day .date').last()).toHaveText(dayLabel(addDays(sunday, 13)));
+	await expectDays(page, week(addDays(sunday, 7)));
 
 	await page.goto('/menu?week=someday');
 	await expect(page).toHaveURL(/\/menu$/);
-	await expect(page.locator('a.day .date').first()).toHaveText(dayLabel(sunday));
+	await expectDays(page, week(sunday));
 
 	for (const path of ['/menu/2026-02-30', '/menu/someday']) {
 		const response = await page.goto(path);
@@ -613,68 +675,153 @@ test('shows the week of any date, and turns away dates that do not exist', async
 	}
 });
 
-// Each day before today, in the household's time zone, is crossed off whole, its date and dinners
-// alike, whatever their type, as are its date and "Not planned" when it has none (design 7, Menu;
-// MEA-270, MEA-278).
-test('crosses off each day before today, dinners and all, on every week', async ({
+/** A day's line, as each day before today shows (MEA-284). */
+function line(page: Page, date: string) {
+	return day(page, date).locator('.summary');
+}
+
+/** Whether what's in the element runs past it, so its end is cut off. */
+function cutOff(locator: Locator) {
+	return locator.evaluate((element) => element.scrollWidth > element.clientWidth);
+}
+
+/** The light theme's --muted, the color of each day before today's line. */
+const MUTED = 'rgb(107, 88, 71)';
+
+// Each day before today, in the household's time zone, is one dimmed line on every week, with
+// what leads each of its dinners in bold and the rest after it, cut off with an ellipsis when it
+// doesn't fit, and nothing crossed off (design 7, Menu; MEA-284, replacing MEA-270 and MEA-278).
+test("shows each day before today as one dimmed line, each dinner's lead in bold, never crossed off, on every week", async ({
 	page,
 	db,
 	person
 }) => {
-	const tacos = addRecipe(db, person.householdId, { name: 'Chicken tacos' });
+	const dish = (name: string) => addRecipe(db, person.householdId, { name });
+	const [tacos, rice, pie, chips, salad, pasta] = [
+		'Chicken tacos',
+		'Rice',
+		'Apple pie',
+		'Chips',
+		'Potato salad',
+		'Pasta'
+	].map(dish) as [number, number, number, number, number, number];
 	const now = today();
 	const sunday = sundayOf(now);
 	const lastWeek = addDays(sunday, -7);
-	const yesterday = addDays(now, -1);
-	addDinner(db, person.householdId, yesterday, { note: 'Taco night', dishes: [[tacos, 'main']] });
-	// Last week has a dinner of each other type, and a day with two, between days with none.
-	addDinner(db, person.householdId, addDays(lastWeek, 1), {
-		type: 'eat_out',
-		restaurantName: 'Noodle Bar'
+	const [lastSun, lastMon, lastTue, lastWed, lastThu, lastFri, lastSat] = Array.from(
+		{ length: 7 },
+		(_, index) => addDays(lastWeek, index)
+	) as [string, string, string, string, string, string, string];
+	// Last week has a dinner of each type, a day with two, one with no dishes and a day with none.
+	addDinner(db, person.householdId, lastSun, {
+		note: 'Grandma visits',
+		dishes: [
+			[pie, 'dessert'],
+			[rice, 'side'],
+			[tacos, 'main'],
+			[chips, 'other']
+		]
 	});
-	addDinner(db, person.householdId, addDays(lastWeek, 2), { type: 'leftovers', note: 'Soup' });
-	addDinner(db, person.householdId, addDays(lastWeek, 3), { type: 'going', note: 'Potluck' });
-	const lastThursday = addDays(lastWeek, 4);
-	labelDinner(db, addDinner(db, person.householdId, lastThursday, { note: 'Pasta' }), 'Kids');
-	labelDinner(db, addDinner(db, person.householdId, lastThursday, { note: 'Curry' }), 'Adults');
+	addDinner(db, person.householdId, lastMon, {
+		type: 'eat_out',
+		restaurantName: 'Noodle Bar',
+		note: 'Table for 4'
+	});
+	addDinner(db, person.householdId, lastTue, { type: 'leftovers', note: 'Soup\nand bread' });
+	addDinner(db, person.householdId, lastWed, {
+		type: 'going',
+		note: 'Potluck',
+		dishes: [
+			[salad, 'main'],
+			[chips, 'side']
+		]
+	});
+	labelDinner(
+		db,
+		addDinner(db, person.householdId, lastThu, { dishes: [[pasta, 'main']] }),
+		'Kids'
+	);
+	labelDinner(db, addDinner(db, person.householdId, lastThu, { type: 'eat_out' }), 'Adults');
+	addDinner(db, person.householdId, lastFri, { note: 'Something easy' });
 	addDinner(db, person.householdId, now, { type: 'leftovers', note: 'Tacos again' });
 	addDinner(db, person.householdId, addDays(now, 1), {
 		type: 'eat_out',
 		restaurantName: 'Pizza Palace'
 	});
-	const weeks = page.getByRole('navigation', { name: 'Weeks' });
 	const days = page.locator('a.day');
 
-	// This week, the days before today are crossed off, but not today, which still says Today,
-	// or the days after it.
+	// This week, the days before today are lines, and today, which says Tonight, and the days
+	// after it are cards.
 	await page.goto('/menu');
-	await expect.poll(() => crossedOff(days)).toEqual(pastDays(sunday));
-	await expect(day(page, now).locator('.today-badge')).toHaveText('Today');
+	await expect.poll(() => looks(days)).toEqual(pastLines(sunday));
+	await expect(day(page, now).locator('.tonight')).toHaveText('Tonight');
 
-	// Every day the week before is crossed off, and none the week after.
-	await weeks.getByRole('link', { name: 'Previous' }).click();
-	await expect.poll(() => crossedOff(days)).toEqual(pastDays(lastWeek));
-	await weeks.getByRole('link', { name: 'This week' }).click();
-	await expect.poll(() => crossedOff(days)).toEqual(pastDays(sunday));
-	await weeks.getByRole('link', { name: 'Next' }).click();
-	await expect.poll(() => crossedOff(days)).toEqual(pastDays(addDays(sunday, 7)));
+	// Every day the week before is a line, and none the week after.
+	await arrow(page, 'Previous week').click();
+	await expect(weekLabel(page)).toHaveText(weekName(lastWeek));
+	await expect.poll(() => looks(days)).toEqual(pastLines(lastWeek));
+	// What leads each dinner, then its other dishes, its type for Eating out or Bringing a dish,
+	// or a Leftovers dinner's note, with a semicolon between a day's dinners. Other notes and
+	// Cooking at home don't show.
+	await expect(days.locator('.summary')).toHaveText([
+		'Chicken tacos, Rice, Apple pie, Chips',
+		'Noodle Bar · Eating out',
+		'Leftovers · Soup and bread',
+		'Potato salad, Chips · Bringing a dish',
+		'Pasta; Eating out',
+		'No dishes yet',
+		'Not planned'
+	]);
+	await expect(days.locator('.summary b')).toHaveText([
+		'Chicken tacos',
+		'Noodle Bar',
+		'Leftovers',
+		'Potato salad',
+		'Pasta',
+		'Eating out'
+	]);
+	for (const date of [lastSun, lastMon, lastSat]) {
+		// Dimmed, its weekday and date's number beside the dinners, on one line.
+		await expect(day(page, date)).toHaveCSS('color', MUTED);
+		await expect(day(page, date).locator('.weekday')).toHaveText(weekday(date));
+		expect((await day(page, date).boundingBox())?.height).toBeLessThan(50);
+	}
+	// The longest is cut off with an ellipsis on a phone, and the page doesn't scroll sideways.
+	expect(await cutOff(line(page, lastSun))).toBe(true);
+	await expect(line(page, lastSun)).toHaveCSS('text-overflow', 'ellipsis');
+	expect(await cutOff(line(page, lastMon))).toBe(false);
+	expect(await sideways(page)).toBe(0);
+	// Each still opens its day.
+	await day(page, lastThu).click();
+	await expect(page).toHaveURL(new RegExp(`/menu/${lastThu}$`));
+	await page.goBack();
+	await expect.poll(() => looks(days)).toEqual(pastLines(lastWeek));
 
-	// Yesterday's dinner reads as it did, and opens to be changed as before.
+	await thisWeek(page).click();
+	await expect.poll(() => looks(days)).toEqual(pastLines(sunday));
+	await arrow(page, 'Next week').click();
+	await expect(weekLabel(page)).toHaveText(weekName(addDays(sunday, 7)));
+	await expect.poll(() => looks(days)).toEqual(pastLines(addDays(sunday, 7)));
+
+	// Yesterday's dinner is a line, and opens to be changed as before, with Saved on its line.
+	const yesterday = addDays(now, -1);
+	addDinner(db, person.householdId, yesterday, { note: 'Taco night', dishes: [[tacos, 'main']] });
 	await page.goto(`/menu?week=${yesterday}`);
-	await expect(day(page, yesterday).locator('.names')).toHaveText('Chicken tacos');
-	await expect(day(page, yesterday).locator('.note')).toHaveText('Taco night');
+	await expect(line(page, yesterday)).toHaveText('Chicken tacos');
+	await expect(day(page, yesterday)).not.toContainText('Taco night');
 	await day(page, yesterday).click();
 	await expect(page).toHaveURL(new RegExp(`/menu/${yesterday}$`));
 	await page.getByLabel('Note', { exact: true }).fill('Taco night with friends');
 	await saveToWeek(page, yesterday);
-	await expect(day(page, yesterday).locator('.note')).toHaveText('Taco night with friends');
-	await expect.poll(() => crossedOff(days)).toEqual(pastDays(sundayOf(yesterday)));
+	expect(dinnerRow(db, person.householdId, yesterday)?.note).toBe('Taco night with friends');
+	await expect.poll(() => looks(days)).toEqual(pastLines(sundayOf(yesterday)));
 
-	// The same days are crossed off on a computer as on a phone, and neither scrolls sideways.
-	expect(await sideways(page)).toBe(0);
+	// The same days are lines on a computer as on a phone, and neither scrolls sideways.
 	await page.setViewportSize({ width: 1280, height: 800 });
-	await expect.poll(() => crossedOff(days)).toEqual(pastDays(sundayOf(yesterday)));
+	await expect.poll(() => looks(days)).toEqual(pastLines(sundayOf(yesterday)));
 	expect(await sideways(page)).toBe(0);
+	await page.goto(`/menu?week=${lastWeek}`);
+	expect(await cutOff(line(page, lastSun))).toBe(false);
 });
 
 test.describe('on a phone a day behind the household', () => {
@@ -682,7 +829,7 @@ test.describe('on a phone a day behind the household', () => {
 	// there, whatever the time.
 	test.use({ timezoneId: 'Pacific/Pago_Pago' });
 
-	test("crosses off the days before today in the household's time zone, not the phone's", async ({
+	test("shows the days before today in the household's time zone as lines, not the phone's", async ({
 		page,
 		db,
 		person
@@ -692,27 +839,496 @@ test.describe('on a phone a day behind the household', () => {
 		);
 		const now = today('Pacific/Kiritimati');
 		const phoneDate = today('Pacific/Pago_Pago');
-		addDinner(db, person.householdId, phoneDate, { note: 'Taco night' });
-		const weeks = page.getByRole('navigation', { name: 'Weeks' });
+		addDinner(db, person.householdId, phoneDate, { type: 'leftovers', note: 'Taco night' });
 		const days = page.locator('a.day');
 
-		// The phone's date has passed where the household is, so its day is crossed off, dinner
-		// and all, as the server shows its week and as the phone shows it after going there within
-		// the app.
+		// The phone's date has passed where the household is, so its day is a line, as the server
+		// shows its week and as the phone shows it after going there within the app.
 		await page.goto(`/menu?week=${phoneDate}`);
-		await expect(day(page, phoneDate)).toHaveCSS('text-decoration-line', 'line-through');
-		await expect.poll(() => crossedOff(days)).toEqual(pastDays(sundayOf(phoneDate), now));
-		await weeks.getByRole('link', { name: 'Previous' }).click();
+		await expect(line(page, phoneDate)).toHaveText('Leftovers · Taco night');
+		await expect.poll(() => looks(days)).toEqual(pastLines(sundayOf(phoneDate), now));
+		await arrow(page, 'Previous week').click();
 		await expect
-			.poll(() => crossedOff(days))
-			.toEqual(pastDays(addDays(sundayOf(phoneDate), -7), now));
-		await weeks.getByRole('link', { name: 'Next' }).click();
-		await expect.poll(() => crossedOff(days)).toEqual(pastDays(sundayOf(phoneDate), now));
+			.poll(() => looks(days))
+			.toEqual(pastLines(addDays(sundayOf(phoneDate), -7), now));
+		await arrow(page, 'Next week').click();
+		await expect.poll(() => looks(days)).toEqual(pastLines(sundayOf(phoneDate), now));
 
-		// Today where the household is isn't crossed off, and says Today.
-		await weeks.getByRole('link', { name: 'This week' }).click();
-		await expect(day(page, now).locator('.today-badge')).toHaveText('Today');
-		await expect.poll(() => crossedOff(days)).toEqual(pastDays(sundayOf(now), now));
+		// Today where the household is is a card, and says Tonight.
+		await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Menu' }).click();
+		await expect(page).toHaveURL(/\/menu$/);
+		await expect(day(page, now).locator('.tonight')).toHaveText('Tonight');
+		await expect.poll(() => looks(days)).toEqual(pastLines(sundayOf(now), now));
+	});
+});
+
+/** The light theme's --accent, the color of today's border and its date's circle. */
+const ACCENT = 'rgb(178, 58, 34)';
+
+/** How large the element is on the screen, in whole pixels. */
+async function size(locator: Locator) {
+	const box = await locator.boundingBox();
+	if (!box) throw new Error('Nothing there');
+	return { width: Math.round(box.width), height: Math.round(box.height) };
+}
+
+/**
+ * The image each of a day's dinners shows (MEA-284): its photo's address, "fork and knife" for
+ * Eating out, "container" for Leftovers, or "empty" for the recipes' empty square.
+ */
+function images(row: Locator) {
+	return row.locator('.image').evaluateAll((shown) =>
+		shown.map((image) => {
+			if (image instanceof HTMLImageElement) return image.getAttribute('src');
+			if (image.classList.contains('fork-and-knife')) return 'fork and knife';
+			if (image.classList.contains('food-container')) return 'container';
+			return image.childElementCount === 0 ? 'empty' : 'unknown';
+		})
+	);
+}
+
+// The week's heading and arrows (design 7, Menu; MEA-284): "Menu", with This week beside it only on
+// another week, and the arrows either side of the week's name.
+test("names the weeks around today's This week, Next week and Last week between its arrows, with This week beside Menu on another week", async ({
+	page,
+	person: _
+}) => {
+	const sunday = sundayOf(today());
+	const weeks = page.getByRole('navigation', { name: 'Weeks' });
+	const heading = page.getByRole('heading', { name: 'Menu', level: 1 });
+	await open(page, '/menu');
+	await expect(weekLabel(page)).toHaveText(`This week · ${weekRange(sunday)}`);
+	await expect(thisWeek(page)).toHaveCount(0);
+	// The arrows, either side of the name, are named for screen readers and open the weeks
+	// before and after.
+	await expect(weeks.getByRole('link')).toHaveCount(2);
+	await expect(arrow(page, 'Previous week')).toHaveAttribute(
+		'href',
+		`/menu?week=${addDays(sunday, -7)}`
+	);
+	await expect(arrow(page, 'Next week')).toHaveAttribute('href', `/menu?week=${addDays(sunday, 7)}`);
+	const label = (await weekLabel(page).boundingBox())!;
+	const previous = (await arrow(page, 'Previous week').boundingBox())!;
+	const next = (await arrow(page, 'Next week').boundingBox())!;
+	expect(previous.x + previous.width).toBeLessThanOrEqual(label.x);
+	expect(next.x).toBeGreaterThanOrEqual(label.x + label.width);
+	for (const box of [previous, next]) {
+		expect(box.y + box.height / 2).toBeGreaterThan(label.y);
+		expect(box.y + box.height / 2).toBeLessThan(label.y + label.height);
+	}
+	const days = (await edges(page.locator('ol.days'))).top;
+
+	// Next week has This week beside the heading, and the days don't move for it.
+	await arrow(page, 'Next week').click();
+	await expect(weekLabel(page)).toHaveText(`Next week · ${weekRange(addDays(sunday, 7))}`);
+	await expect(thisWeek(page)).toBeVisible();
+	const button = await edges(thisWeek(page));
+	const title = await edges(heading);
+	expect(button.top).toBeLessThan(title.bottom);
+	expect(button.bottom).toBeGreaterThan(title.top);
+	expect((await edges(page.locator('ol.days'))).top).toBe(days);
+
+	// A week further off has its dates alone.
+	await arrow(page, 'Next week').click();
+	await expect(weekLabel(page)).toHaveText(weekRange(addDays(sunday, 14)));
+	await thisWeek(page).click();
+	await expect(page).toHaveURL(/\/menu$/);
+	await expect(thisWeek(page)).toHaveCount(0);
+	await arrow(page, 'Previous week').click();
+	await expect(weekLabel(page)).toHaveText(`Last week · ${weekRange(addDays(sunday, -7))}`);
+	await expect(thisWeek(page)).toBeVisible();
+	// A week in another year names it, as before.
+	const farOff = addDays(sunday, 104 * 7);
+	await page.goto(`/menu?week=${farOff}`);
+	await expect(weekLabel(page)).toHaveText(weekRange(farOff));
+	await expect(weekLabel(page)).toContainText(`, ${addDays(farOff, 6).slice(0, 4)}`);
+
+	// On a 320 px phone, the dates go on a line of their own rather than break up.
+	await page.goto('/menu');
+	await page.setViewportSize({ width: 320, height: 640 });
+	const dates = await size(weekLabel(page).locator('.dates'));
+	expect(dates.height).toBeLessThan(35);
+	expect(await sideways(page)).toBe(0);
+});
+
+// Today and each day after are cards (design 7, Menu; MEA-284): each dinner with its image, what
+// leads it, its type, its other dishes by role and its whole note.
+test("shows each day from today on as a card, each dinner with its image, what leads it, its type, its other dishes by role and its note", async ({
+	page,
+	db,
+	person
+}) => {
+	const [roastPhoto, saladPhoto, breadPhoto, macPhoto] = [
+		await addDishPhoto(page, 20),
+		await addDishPhoto(page, 100),
+		await addDishPhoto(page, 40),
+		await addDishPhoto(page, 60)
+	];
+	const dish = (name: string, photoKey: string | null = null) =>
+		addRecipe(db, person.householdId, { name, photoKey });
+	const roast = dish('Roast chicken', roastPhoto);
+	const salad = dish('Green salad', saladPhoto);
+	const rolls = dish('Dinner rolls');
+	const cake = dish('Lemon cake');
+	const chips = dish('Chips');
+	const stew = dish('Beef stew');
+	const bread = dish('Garlic bread', breadPhoto);
+	const corn = dish('Sweet corn');
+	const beans = dish('Green beans');
+	const pie = dish('Apple pie');
+	const potatoSalad = dish('Potato salad');
+	const mac = dish('Macaroni and cheese', macPhoto);
+	// Next week's days are all still to come, so each is a card.
+	const sunday = addDays(sundayOf(today()), 7);
+	const [sun, mon, tue, wed, thu, fri, sat] = Array.from({ length: 7 }, (_, index) =>
+		addDays(sunday, index)
+	) as [string, string, string, string, string, string, string];
+	addDinner(db, person.householdId, sun, {
+		note: 'Grandma visits',
+		dishes: [
+			[cake, 'dessert'],
+			[salad, 'side'],
+			[roast, 'main'],
+			[chips, 'other'],
+			[rolls, 'side']
+		]
+	});
+	// The Main has no photo, so the first dish with one, a Side, shows.
+	addDinner(db, person.householdId, mon, {
+		dishes: [
+			[stew, 'main'],
+			[bread, 'side']
+		]
+	});
+	// No Main, so the first Side leads, and no photo.
+	addDinner(db, person.householdId, tue, {
+		dishes: [
+			[pie, 'dessert'],
+			[corn, 'side'],
+			[beans, 'side']
+		]
+	});
+	addDinner(db, person.householdId, wed, {
+		type: 'eat_out',
+		restaurantName: 'Thai Garden',
+		note: 'Table for 4 at 7'
+	});
+	addDinner(db, person.householdId, thu, { type: 'leftovers', note: 'Roast from Sunday' });
+	addDinner(db, person.householdId, fri, { type: 'going', dishes: [[potatoSalad, 'main']] });
+	labelDinner(
+		db,
+		addDinner(db, person.householdId, sat, { dishes: [[mac, 'main']] }),
+		'Kids'
+	);
+	labelDinner(db, addDinner(db, person.householdId, sat, { type: 'eat_out' }), 'Adults');
+	labelDinner(db, addDinner(db, person.householdId, sat, { note: 'Bring a dish?' }), 'Guests');
+
+	await open(page, `/menu?week=${sunday}`);
+	const days = page.locator('a.day');
+	expect(await looks(days)).toEqual(Array(7).fill('card'));
+	// Each card's weekday is over its date's number.
+	const sunWeekday = await edges(day(page, sun).locator('.weekday'));
+	expect((await edges(day(page, sun).locator('.number'))).top).toBeGreaterThanOrEqual(
+		sunWeekday.bottom - 1
+	);
+	await expect(day(page, sun).locator('.weekday')).toHaveText(weekday(sun));
+
+	// Main dishes lead, then Sides after "with", Desserts after "Dessert:" and Others after
+	// "Also:", and the note. Cooking at home isn't named.
+	await expect(day(page, sun).locator('.lead')).toHaveText('Roast chicken');
+	await expect(day(page, sun).locator('.more')).toHaveText([
+		'with Green salad, Dinner rolls',
+		'Dessert: Lemon cake',
+		'Also: Chips'
+	]);
+	await expect(day(page, sun).locator('.note')).toHaveText('Grandma visits');
+	await expect(page.locator('ol.days')).not.toContainText('Cooking at home');
+	await expect(day(page, mon).locator('.lead')).toHaveText('Beef stew');
+	await expect(day(page, mon).locator('.more')).toHaveText(['with Garlic bread']);
+	await expect(day(page, tue).locator('.lead')).toHaveText('Sweet corn');
+	await expect(day(page, tue).locator('.more')).toHaveText(['with Green beans', 'Dessert: Apple pie']);
+	// Eating out and Bringing a dish say so after what leads them.
+	await expect(day(page, wed).locator('.lead')).toHaveText('Thai Garden');
+	await expect(day(page, wed).locator('.more')).toHaveText(['Eating out']);
+	await expect(day(page, wed).locator('.note')).toHaveText('Table for 4 at 7');
+	await expect(day(page, thu).locator('.lead')).toHaveText('Leftovers');
+	await expect(day(page, thu).locator('.more')).toHaveCount(0);
+	await expect(day(page, thu).locator('.note')).toHaveText('Roast from Sunday');
+	await expect(day(page, fri).locator('.lead')).toHaveText('Potato salad');
+	await expect(day(page, fri).locator('.more')).toHaveText(['Bringing a dish']);
+
+	// Each dinner's image: the first dish's photo, Main dishes first, the recipes' empty square
+	// with none, a fork and knife for Eating out and a container for Leftovers.
+	expect(await images(day(page, sun))).toEqual([thumb(roastPhoto)]);
+	expect(await images(day(page, mon))).toEqual([thumb(breadPhoto)]);
+	expect(await images(day(page, tue))).toEqual(['empty']);
+	expect(await images(day(page, wed))).toEqual(['fork and knife']);
+	expect(await images(day(page, thu))).toEqual(['container']);
+	expect(await images(day(page, fri))).toEqual(['empty']);
+	expect(await images(day(page, sat))).toEqual([thumb(macPhoto), 'fork and knife', 'empty']);
+	// Squares of one size, a photo's before it loads too, which loads as it nears the screen.
+	const photo = day(page, sun).locator('img.image');
+	await expect(photo).toHaveAttribute('loading', 'lazy');
+	await expect(photo).toHaveAttribute('alt', '');
+	await expect(photo).toHaveAttribute('width', '56');
+	await expect(photo).toHaveAttribute('height', '56');
+	await expect.poll(() => photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(400);
+	for (const image of await page.locator('a.day .image').all()) {
+		expect(await size(image)).toEqual({ width: 56, height: 56 });
+	}
+
+	// A day's dinners in the order they were added, each under its label.
+	const dinners = day(page, sat).locator('.dinner');
+	await expect(dinners.locator('.dinner-label')).toHaveText(['Kids', 'Adults', 'Guests']);
+	await expect(dinners.locator('.lead')).toHaveText(['Macaroni and cheese', 'Eating out']);
+	await expect(dinners.nth(2)).toContainText('No dishes yet');
+	await expect(dinners.nth(2).locator('.note')).toHaveText('Bring a dish?');
+	for (const index of [0, 1, 2]) {
+		const label = await edges(dinners.nth(index).locator('.dinner-label'));
+		expect((await edges(dinners.nth(index).locator('.head'))).top).toBeGreaterThanOrEqual(
+			label.bottom - 1
+		);
+	}
+	expect(await sideways(page)).toBe(0);
+});
+
+// Today stands out by more than its color, planned or not (design 7, Menu; MEA-284).
+test("makes today's card stand out with a thicker border, its date in a circle, a larger image and Tonight, planned or not", async ({
+	page,
+	db,
+	person
+}) => {
+	const now = today();
+	const pizza = addRecipe(db, person.householdId, {
+		name: 'Pizza',
+		photoKey: await addDishPhoto(page, 40)
+	});
+	const salad = addRecipe(db, person.householdId, { name: 'Green salad' });
+	const tonight = addDinner(db, person.householdId, now, {
+		dishes: [
+			[pizza, 'main'],
+			[salad, 'side']
+		]
+	});
+	// Next week's Monday, a card like any other.
+	const later = addDays(sundayOf(now), 8);
+	addDinner(db, person.householdId, later, { dishes: [[pizza, 'main']] });
+
+	await open(page, '/menu');
+	const card = day(page, now);
+	await expect(card).toHaveAttribute('aria-current', 'date');
+	await expect(card).toHaveCSS('border-top-width', '2px');
+	await expect(card).toHaveCSS('border-top-style', 'solid');
+	await expect(card).toHaveCSS('border-top-color', ACCENT);
+	await expect(card.locator('.number')).toHaveCSS('border-radius', '50%');
+	await expect(card.locator('.number')).toHaveCSS('background-color', ACCENT);
+	expect(await size(card.locator('.image'))).toEqual({ width: 72, height: 72 });
+	await expect(card.locator('.tonight')).toHaveText('Tonight');
+	expect((await edges(card.locator('.head'))).top).toBeGreaterThanOrEqual(
+		(await edges(card.locator('.tonight'))).bottom - 1
+	);
+	await expect(card.locator('.lead')).toHaveText('Pizza');
+	await expect(card.locator('.more')).toHaveText(['with Green salad']);
+	// Screen readers hear its date, then Tonight and its dinner.
+	await expect(card).toHaveAccessibleName(
+		new RegExp(`^${dayLabel(now)}\\s+Tonight\\s+Pizza\\s+with Green salad$`)
+	);
+
+	// Another day has none of it.
+	await page.goto(`/menu?week=${later}`);
+	const other = day(page, later);
+	await expect(other).not.toHaveAttribute('aria-current');
+	await expect(other).toHaveCSS('border-top-width', '1px');
+	await expect(other.locator('.number')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	expect(await size(other.locator('.image'))).toEqual({ width: 56, height: 56 });
+	await expect(other.locator('.tonight')).toHaveCount(0);
+
+	// With nothing planned, today keeps it all, with a dashed border, Not planned and + Plan.
+	db.prepare('delete from dinner_dishes where dinner_id = ?').run(tonight);
+	db.prepare('delete from dinners where id = ?').run(tonight);
+	await page.goto('/menu');
+	await expect(card).toHaveCSS('border-top-width', '2px');
+	await expect(card).toHaveCSS('border-top-style', 'dashed');
+	await expect(card).toHaveCSS('border-top-color', ACCENT);
+	await expect(card.locator('.number')).toHaveCSS('background-color', ACCENT);
+	await expect(card.locator('.tonight')).toHaveText('Tonight');
+	await expect(card.locator('.not-planned')).toHaveText('Not planned');
+	await expect(card.locator('.plan')).toHaveText('+ Plan');
+});
+
+// A day not planned yet (design 7, Menu; MEA-284).
+test('shows a day from today on with nothing planned as a dashed card saying Not planned and + Plan, which opens the day from anywhere on it', async ({
+	page,
+	person: _
+}) => {
+	const sunday = addDays(sundayOf(today()), 7);
+	const mon = addDays(sunday, 1);
+	await open(page, `/menu?week=${sunday}`);
+	const card = day(page, mon);
+	await expect(card).toHaveCSS('border-top-style', 'dashed');
+	await expect(card).toHaveCSS('border-top-width', '1px');
+	await expect(card.locator('.not-planned')).toHaveText('Not planned');
+	await expect(card.locator('.plan')).toHaveText('+ Plan');
+	await expect(card.locator('.image')).toHaveCount(0);
+	// + Plan is no button of its own: the whole day is one link, read as its date and Not planned.
+	await expect(card.getByRole('button')).toHaveCount(0);
+	await expect(card.getByRole('link')).toHaveCount(0);
+	await expect(card).toHaveAccessibleName(
+		new RegExp(`^${dayLabel(mon)}\\s+Not planned\\s+Plan$`)
+	);
+
+	// It opens the day from + Plan, and from anywhere else on it.
+	await card.locator('.plan').click();
+	await expect(page).toHaveURL(new RegExp(`/menu/${mon}$`));
+	await expect(page.getByText('Not planned yet.')).toBeVisible();
+	await page.goBack();
+	await card.click({ position: { x: 8, y: 8 } });
+	await expect(page).toHaveURL(new RegExp(`/menu/${mon}$`));
+});
+
+// On a phone, the whole week, tonight's dinner included, fits on the first screen on a Friday,
+// with an ordinary dinner each day (design 7, Menu; MEA-284). The server says what today is, so
+// the week's data, as the app opens the Menu, says it's this week's Friday.
+test("fits the whole week and tonight's dinner on a 412 x 915 phone's first screen on a Friday", async ({
+	page,
+	db,
+	person
+}) => {
+	const dish = async (name: string, hue: number | null = null) =>
+		addRecipe(db, person.householdId, {
+			name,
+			photoKey: hue === null ? null : await addDishPhoto(page, hue)
+		});
+	const chicken = await dish('Baked chicken', 30);
+	const potatoes = await dish('Mashed potatoes');
+	const beans = await dish('Green beans');
+	const tacos = await dish('Tacos', 10);
+	const rice = await dish('Rice');
+	const potatoSalad = await dish('Potato salad');
+	const pizza = await dish('Pizza', 40);
+	const salad = await dish('Salad', 100);
+	const lasagna = await dish('Lasagna', 5);
+	const bread = await dish('Garlic bread');
+	const brownies = await dish('Brownies');
+	const sunday = sundayOf(today());
+	const week = Array.from({ length: 7 }, (_, index) => addDays(sunday, index));
+	const [sun, mon, tue, wed, thu, fri, sat] = week as [
+		string,
+		string,
+		string,
+		string,
+		string,
+		string,
+		string
+	];
+	addDinner(db, person.householdId, sun, {
+		note: 'Grandparents over',
+		dishes: [
+			[chicken, 'main'],
+			[potatoes, 'side'],
+			[beans, 'side']
+		]
+	});
+	addDinner(db, person.householdId, mon, { type: 'leftovers', note: 'Baked chicken' });
+	addDinner(db, person.householdId, tue, {
+		dishes: [
+			[tacos, 'main'],
+			[rice, 'side']
+		]
+	});
+	addDinner(db, person.householdId, wed, {
+		type: 'eat_out',
+		restaurantName: 'Thai Garden',
+		note: 'Table for 4 at 7'
+	});
+	addDinner(db, person.householdId, thu, {
+		type: 'going',
+		note: 'Potluck at the Smiths',
+		dishes: [[potatoSalad, 'main']]
+	});
+	addDinner(db, person.householdId, fri, {
+		dishes: [
+			[pizza, 'main'],
+			[salad, 'side']
+		]
+	});
+	addDinner(db, person.householdId, sat, {
+		note: 'Movie night',
+		dishes: [
+			[lasagna, 'main'],
+			[salad, 'side'],
+			[bread, 'side'],
+			[brownies, 'dessert']
+		]
+	});
+	await page.setViewportSize({ width: 412, height: 915 });
+	await asIfToday(page, fri);
+	await open(page, '/groceries');
+	await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Menu' }).click();
+	await expect(page).toHaveURL(/\/menu$/);
+
+	await expect(day(page, fri).locator('.tonight')).toHaveText('Tonight');
+	await expect(day(page, fri)).toHaveAttribute('aria-current', 'date');
+	expect(await looks(page.locator('a.day'))).toEqual([
+		'line',
+		'line',
+		'line',
+		'line',
+		'line',
+		'card',
+		'card'
+	]);
+	// Without scrolling, every day is whole on the screen, below the header and above the
+	// feedback button and the tab bar.
+	expect(await scrolled(page)).toBe(0);
+	const header = await edges(page.getByRole('banner'));
+	const feedback = await edges(page.getByRole('button', { name: 'Send feedback' }));
+	const tabs = await edges(page.getByRole('navigation', { name: 'Main' }));
+	for (const date of week) {
+		const { top, bottom } = await edges(day(page, date));
+		expect(top, date).toBeGreaterThanOrEqual(header.bottom);
+		expect(bottom, date).toBeLessThanOrEqual(Math.min(feedback.top, tabs.top));
+	}
+});
+
+// Dragging works on a day before today's line as on a card (2.2.2; MEA-284).
+test.describe('dragging the days before today', () => {
+	test.use({ isMobile: false, hasTouch: false });
+
+	test("swaps two days' dinners by their lines, and keeps the week open", async ({
+		page,
+		db,
+		person
+	}) => {
+		// Last week's days have all passed, so each is a line.
+		const sunday = addDays(sundayOf(today()), -7);
+		const [mon, wed] = [addDays(sunday, 1), addDays(sunday, 3)];
+		const tacos = addRecipe(db, person.householdId, { name: 'Chicken tacos' });
+		const tacosId = addDinner(db, person.householdId, mon, { dishes: [[tacos, 'main']] });
+		const noodlesId = addDinner(db, person.householdId, wed, {
+			type: 'eat_out',
+			restaurantName: 'Noodle Bar'
+		});
+		await open(page, `/menu?week=${sunday}`);
+		expect(await looks(page.locator('a.day'))).toEqual(Array(7).fill('line'));
+
+		const center = async (date: string) => {
+			const box = await day(page, date).boundingBox();
+			if (!box) throw new Error(`No line for ${date}`);
+			return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+		};
+		const from = await center(mon);
+		await page.mouse.move(from.x, from.y);
+		await page.mouse.down();
+		const to = await center(wed);
+		await page.mouse.move(to.x, to.y, { steps: 8 });
+		await expect(day(page, wed)).toHaveClass(/\btarget\b/);
+		await page.mouse.up();
+		await expect(line(page, mon)).toHaveText('Noodle Bar · Eating out');
+		await expect(line(page, wed)).toHaveText('Chicken tacos');
+		await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sunday}$`));
+		expect(dinnerRow(db, person.householdId, mon)?.id).toBe(noodlesId);
+		expect(dinnerRow(db, person.householdId, wed)?.id).toBe(tacosId);
 	});
 });
 
@@ -732,7 +1348,8 @@ test("shows each dinner's whole note on the week, with its line breaks, on a pho
 	].join('\n');
 	const kids = 'Early, before bath time.\nNo peas.\nApple slices after.';
 	const adults = 'After bedtime.\nOpen the red wine.\nCandles on the table.';
-	const sunday = sundayOf(today());
+	// Next week, whose days are all cards, which show notes whole (MEA-284).
+	const sunday = addDays(sundayOf(today()), 7);
 	const [mon, tue] = [addDays(sunday, 1), addDays(sunday, 2)];
 	addDinner(db, person.householdId, mon, { type: 'leftovers', note: long });
 	labelDinner(db, addDinner(db, person.householdId, tue, { note: kids }), 'Kids');
@@ -1352,8 +1969,15 @@ test('goes to the week after a save, which says Saved on that day for a moment',
 // and on a computer (design 7, Dinner; MEA-192, MEA-243). A dinner with a long note on every other
 // day puts the saved day below the screen as the week opens.
 
-/** A note four lines long. */
-const FOUR_LINES = 'Shop on the way home\nSet the table early\nCall Grandma after\nWalk the dog';
+/** A note six lines long, which with one on each day puts Thursday below the screen. */
+const SIX_LINES = [
+	'Shop on the way home',
+	'Set the table early',
+	'Call Grandma after',
+	'Walk the dog',
+	'Water the plants',
+	'Lock the back door'
+].join('\n');
 /** A recipe pasted in as a note, which runs its day on the week past the screen. */
 const RECIPE = Array.from({ length: 40 }, (_, step) => `Step ${step + 1}`).join('\n');
 
@@ -1378,7 +2002,7 @@ for (const screen of SCREENS) {
 		test('opens at the saved day, so its Saved is on screen', async ({ page, db, person }) => {
 			const sunday = addDays(sundayOf(today()), 7);
 			for (let days = 0; days < 7; days += 1) {
-				addDinner(db, person.householdId, addDays(sunday, days), { note: FOUR_LINES });
+				addDinner(db, person.householdId, addDays(sunday, days), { note: SIX_LINES });
 			}
 			const thursday = addDays(sunday, 4);
 			const row = day(page, thursday);
@@ -1389,8 +2013,8 @@ for (const screen of SCREENS) {
 			await page.getByLabel('Note', { exact: true }).fill('Pizza night');
 			await saveToWeek(page, thursday);
 			await expect(row).toBeInViewport({ ratio: 1 });
-			// Its date and Saved line is clear of the header and the tabs.
-			expect(await uncovered(row.locator('.when'))).toBe(true);
+			// Its Saved line is clear of the header and the tabs.
+			expect(await uncovered(row.locator('.head'))).toBe(true);
 		});
 
 		test('opens at the top of a saved day taller than the screen, so its Saved is on screen', async ({
@@ -1402,7 +2026,7 @@ for (const screen of SCREENS) {
 			const thursday = addDays(sunday, 4);
 			for (let days = 0; days < 7; days += 1) {
 				const date = addDays(sunday, days);
-				addDinner(db, person.householdId, date, { note: date === thursday ? RECIPE : FOUR_LINES });
+				addDinner(db, person.householdId, date, { note: date === thursday ? RECIPE : SIX_LINES });
 			}
 			const row = day(page, thursday);
 			await open(page, `/menu?week=${sunday}`);
@@ -1412,10 +2036,10 @@ for (const screen of SCREENS) {
 			await page.getByRole('button', { name: 'More servings' }).click();
 			await saveToWeek(page, thursday);
 			expect(await tallerThanScreen(page, row)).toBe(true);
-			// Its top, with its date and Saved line, shows just under the header (MEA-243).
+			// Its top, with its Saved line, shows just under the header (MEA-243).
 			const header = await edges(page.getByRole('banner'));
 			expect((await edges(row)).top).toBeGreaterThan(header.bottom);
-			expect(await uncovered(row.locator('.when'))).toBe(true);
+			expect(await uncovered(row.locator('.head'))).toBe(true);
 		});
 
 		test("opens at the saved dinner's own line on a day with several, so its Saved is on screen", async ({
@@ -1429,7 +2053,7 @@ for (const screen of SCREENS) {
 			const thursday = addDays(sunday, 4);
 			for (let days = 0; days < 7; days += 1) {
 				const date = addDays(sunday, days);
-				if (date !== thursday) addDinner(db, person.householdId, date, { note: FOUR_LINES });
+				if (date !== thursday) addDinner(db, person.householdId, date, { note: SIX_LINES });
 			}
 			const notes = { Kids: 'Early', Adults: RECIPE, Guests: 'Bring dessert' };
 			for (const [label, note] of Object.entries(notes)) {
@@ -1460,14 +2084,17 @@ for (const screen of SCREENS) {
 				await expect(row.getByRole('status')).toHaveText(statuses);
 				expect(await tallerThanScreen(page, row)).toBe(true);
 				// That line is on screen, clear of the header and the tabs.
-				const saved = row.locator('.dinner .dinner-label', { hasText: label }).getByRole('status');
+				const saved = row
+					.locator('.dinner')
+					.filter({ has: page.locator('.dinner-label', { hasText: label }) })
+					.getByRole('status');
 				await expect(saved).toBeInViewport({ ratio: 1 });
 				expect(await uncovered(saved)).toBe(true);
 			}
 
 			// The last dinner, then the first.
-			await saveAndSee('Guests', ['', '', '', 'Saved']);
-			await saveAndSee('Kids', ['', 'Saved', '', '']);
+			await saveAndSee('Guests', ['', '', 'Saved']);
+			await saveAndSee('Kids', ['Saved', '', '']);
 		});
 	});
 }
@@ -1624,7 +2251,7 @@ test('offers to restore an archived dish typed by name, and keeps archived dishe
 	await expect(dishLinks(page)).toHaveText(['Old salsa']);
 	await expect(dishSection(page).getByText('Archived', { exact: true })).toBeVisible();
 	await page.goto(`/menu?week=${other}`);
-	await expect(day(page, other).locator('.names')).toHaveText(['Old salsa']);
+	await expect(day(page, other).locator('.lead')).toHaveText('Old salsa');
 });
 
 test("suggests a dish typed before the page's script started", async ({ page, db, person }) => {
@@ -2095,7 +2722,7 @@ test('asks before Save leaves a dish name typed and not added, naming it (MEA-12
 	await expect(dishLinks(page)).toHaveText(['Garlic bread']);
 	await expect(dishField(page)).toHaveValue('');
 	await page.getByRole('link', { name: /^‹ Week of/ }).click();
-	await expect(day(page, date).locator('.names')).toHaveText(['Garlic bread']);
+	await expect(day(page, date).locator('.lead')).toHaveText('Garlic bread');
 	expect(questions).toHaveLength(1);
 });
 
@@ -2694,10 +3321,9 @@ test('moves a dinner to an empty date, and swaps it with a planned one', async (
 	await expect(page.getByLabel('Note', { exact: true })).toHaveValue('Taco night');
 	await page.getByRole('link', { name: /^‹ Week of/ }).click();
 	await expect(day(page, mon)).toContainText('Not planned');
-	await expect(day(page, tue).locator('.type')).toHaveText('Eating out');
+	await expect(day(page, tue).locator('.lead')).toHaveText('Eating out');
 	await expect(day(page, tue).locator('.note')).toHaveText('Pizza');
-	await expect(day(page, wed).locator('.type')).toHaveText('Cooking at home');
-	await expect(day(page, wed).locator('.names')).toHaveText(['Chicken tacos']);
+	await expect(day(page, wed).locator('.lead')).toHaveText('Chicken tacos');
 	await expect(day(page, wed).locator('.note')).toHaveText('Taco night');
 	expect(dinnerRow(db, person.householdId, mon)).toBeUndefined();
 	expect(dinnerRow(db, person.householdId, tue)?.id).toBe(pizzaId);
@@ -3281,7 +3907,8 @@ test("names an Eating out dinner's restaurant, shown on the week and kept after 
 	const date = addDays(today(), 1);
 	const restaurant = page.getByLabel('Restaurant', { exact: true });
 	const note = page.getByLabel('Note', { exact: true });
-	const restaurantOnWeek = day(page, date).locator('.restaurant-name');
+	// On the week, the restaurant leads the dinner, or Eating out when it has none (MEA-284).
+	const restaurantOnWeek = day(page, date).locator('.lead');
 
 	// Only Eating out has one.
 	await open(page, `/menu/${date}`);
@@ -3294,7 +3921,7 @@ test("names an Eating out dinner's restaurant, shown on the week and kept after 
 	await restaurant.fill('  Thai   Garden ');
 	await note.fill('Table for 4 at 7');
 	await saveToWeek(page, date);
-	await expect(day(page, date).locator('.type')).toHaveText('Eating out');
+	await expect(day(page, date).locator('.more')).toHaveText(['Eating out']);
 	await expect(restaurantOnWeek).toHaveText('Thai Garden');
 	await expect(day(page, date).locator('.note')).toHaveText('Table for 4 at 7');
 	expect(dinnerRows(db, person.householdId, date)).toMatchObject([
@@ -3334,7 +3961,8 @@ test("names an Eating out dinner's restaurant, shown on the week and kept after 
 	await typeButton(page, 'Eating out').click();
 	await expect(restaurant).toHaveValue('');
 	await page.getByRole('link', { name: /^‹ Week of/ }).click();
-	await expect(restaurantOnWeek).toHaveCount(0);
+	await expect(restaurantOnWeek).toHaveText('Eating out');
+	await expect(day(page, date).locator('.more')).toHaveCount(0);
 	expect(questions).toEqual([LEAVE]);
 });
 
@@ -4802,9 +5430,7 @@ test('stops the restaurant at 80 characters and the note at 200, and needs a nam
 /** The week starting on `sunday` shows, at its own address. */
 async function expectWeekShown(page: Page, sunday: string) {
 	await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sunday}$`));
-	await expect(page.getByRole('navigation', { name: 'Weeks' }).locator('.week-label')).toHaveText(
-		weekRange(sunday)
-	);
+	await expect(weekLabel(page)).toHaveText(weekName(sunday));
 	await expect(day(page, sunday)).toBeVisible();
 }
 
@@ -4881,8 +5507,7 @@ test('drops the message under Requests when another week opens (MEA-147)', async
 	await section.getByRole('button', { name: 'Complete Gumbo' }).click();
 	await expect(section.getByRole('alert')).toBeVisible();
 
-	const weeks = page.getByRole('navigation', { name: 'Weeks' });
-	await weeks.getByRole('link', { name: 'Previous' }).click();
+	await arrow(page, 'Previous week').click();
 	await expectWeekShown(page, addDays(sunday, -7));
 	await expect(section.getByRole('alert')).toHaveCount(0);
 	await expect(section.getByRole('listitem')).toHaveText([/^Gumbo/]);
@@ -5310,7 +5935,7 @@ test('adds a requested restaurant to a day with no dinner, as Eating out there w
 
 	// Save keeps both notes, and the week shows the restaurant, without the request.
 	await saveToWeek(page, date);
-	await expect(day(page, date).locator('.restaurant-name')).toHaveText('Olive Garden');
+	await expect(day(page, date).locator('.lead')).toHaveText('Olive Garden');
 	await expect(day(page, date).locator('.note')).toHaveText('Dress up\nFor her birthday');
 	expect(dinnerRows(db, person.householdId, date)).toMatchObject([
 		{ restaurant: 'Olive Garden', note: 'Dress up\nFor her birthday' }
@@ -5532,11 +6157,11 @@ test('fits a long requested restaurant on a phone and a computer, on the day and
 	await expect(restaurant).toHaveValue(long);
 	expect(await sideways(page)).toBe(0);
 	await page.getByRole('link', { name: /^‹ Week of/ }).click();
-	await expect(day(page, date).locator('.restaurant-name')).toHaveText(long);
+	await expect(day(page, date).locator('.lead')).toHaveText(long);
 	expect(await sideways(page)).toBe(0);
 
 	await page.setViewportSize({ width: 1280, height: 800 });
-	await expect(day(page, date).locator('.restaurant-name')).toBeVisible();
+	await expect(day(page, date).locator('.lead')).toBeVisible();
 	expect(await sideways(page)).toBe(0);
 	await day(page, date).click();
 	await expect(restaurant).toHaveValue(long);
@@ -5984,8 +6609,8 @@ test('plans two dinners on a day, each with its own label, dishes, Save and Clea
 	await expect(row.locator('.dinner').nth(1)).toContainText('Kids');
 	await expect(row.locator('.dinner').nth(1)).toContainText('Mac and cheese');
 	await expect(row.locator('.dinner').nth(1)).toContainText('Early');
-	await expect(row.getByRole('status')).toHaveText(['', '', 'Saved']);
-	await expect(row.getByRole('status')).toHaveText(['', '', ''], { timeout: 6000 });
+	await expect(row.getByRole('status')).toHaveText(['', 'Saved']);
+	await expect(row.getByRole('status')).toHaveText(['', ''], { timeout: 6000 });
 
 	// Clearing one leaves the other as the day's only dinner, without a label.
 	await open(page, `/menu/${date}`);
@@ -6122,15 +6747,15 @@ test.describe('dragging days in the week', () => {
 		await open(page, `/menu?week=${sun}`);
 		const url = page.url();
 		await drag(page, mon, wed);
-		await expect(day(page, mon).locator('.type')).toHaveText('Eating out');
+		await expect(day(page, mon).locator('.lead')).toHaveText('Eating out');
 		await expect(day(page, mon).locator('.note')).toHaveText('Pizza');
-		await expect(day(page, wed).locator('.names')).toHaveText(['Chicken tacos']);
+		await expect(day(page, wed).locator('.lead')).toHaveText('Chicken tacos');
 		expect(page.url()).toBe(url);
 		expect(ids(db, person.householdId, mon)).toEqual([pizzaId]);
 		expect(ids(db, person.householdId, wed)).toEqual([tacosId]);
 
 		await drag(page, wed, tue);
-		await expect(day(page, tue).locator('.names')).toHaveText(['Chicken tacos']);
+		await expect(day(page, tue).locator('.lead')).toHaveText('Chicken tacos');
 		await expect(day(page, wed)).toContainText('Not planned');
 		expect(page.url()).toBe(url);
 		expect(ids(db, person.householdId, tue)).toEqual([tacosId]);
@@ -6265,8 +6890,7 @@ test.describe('dragging days in the week', () => {
 		expect(ids(db, person.householdId, thu)).toEqual([]);
 
 		// The message is about this week, so it goes when another opens (MEA-147).
-		const weeks = page.getByRole('navigation', { name: 'Weeks' });
-		await weeks.getByRole('link', { name: 'Next' }).click();
+		await arrow(page, 'Next week').click();
 		await expectWeekShown(page, addDays(sun, 7));
 		await expect(page.getByRole('alert')).toHaveCount(0);
 	});
@@ -6372,9 +6996,10 @@ test('never drags on touch: pressing and moving on a day moves nothing', async (
 	expect(dinnerRow(db, person.householdId, mon)?.id).toBe(tacosId);
 });
 
-// Swiping the week's days sideways changes the week, like Previous and Next (design 7, Menu;
-// MEA-45). These send real touch input, as a phone does; page.mouse would send a mouse pointer
-// even on the Pixel 7.
+// Swiping the week's days sideways changes the week, like the arrows (design 7, Menu; MEA-45).
+// These send real touch input, as a phone does; page.mouse would send a mouse pointer even on the
+// Pixel 7. Their dinners are Leftovers, whose notes show on a day before today's line as on a card
+// (MEA-284).
 test.describe('swiping between weeks', () => {
 	type Stroke = { from: { x: number; y: number }; to: { x: number; y: number } };
 
@@ -6416,16 +7041,14 @@ test.describe('swiping between weeks', () => {
 	}
 
 	/**
-	 * The week from that Sunday is showing: its address, heading and dates, and on each day the
-	 * note of its dinner, or "Not planned".
+	 * The week from that Sunday is showing: its address, name and days, and on each day the note
+	 * of its dinner, or "Not planned".
 	 */
 	async function showsWeek(page: Page, sunday: string, notes: Record<string, string> = {}) {
 		const dates = Array.from({ length: 7 }, (_, index) => addDays(sunday, index));
 		await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sunday}$`));
-		await expect(page.getByRole('navigation', { name: 'Weeks' }).locator('.week-label')).toHaveText(
-			weekRange(sunday)
-		);
-		await expect(page.locator('a.day .date')).toHaveText(dates.map((date) => dayLabel(date)));
+		await expect(weekLabel(page)).toHaveText(weekName(sunday));
+		await expectDays(page, dates);
 		await expect(page.locator('a.day')).toHaveText(
 			dates.map((date) => new RegExp(notes[date] ?? 'Not planned'))
 		);
@@ -6562,11 +7185,10 @@ test.describe('swiping between weeks', () => {
 		const next = addDays(sunday, 7);
 		const after = addDays(sunday, 14);
 		const [mon, nextTue, afterThu] = [addDays(sunday, 1), addDays(next, 2), addDays(after, 4)];
-		addDinner(db, person.householdId, mon, { note: 'Taco night' });
-		addDinner(db, person.householdId, nextTue, { note: 'Pizza' });
-		addDinner(db, person.householdId, afterThu, { note: 'Soup' });
+		addDinner(db, person.householdId, mon, { type: 'leftovers', note: 'Taco night' });
+		addDinner(db, person.householdId, nextTue, { type: 'leftovers', note: 'Pizza' });
+		addDinner(db, person.householdId, afterThu, { type: 'leftovers', note: 'Soup' });
 		await open(page, '/menu');
-		const weeks = page.getByRole('navigation', { name: 'Weeks' });
 
 		// One week however far the swipe goes, without opening the day it crossed.
 		await swipe(day(page, addDays(sunday, 3)), -300);
@@ -6577,14 +7199,11 @@ test.describe('swiping between weeks', () => {
 		await showsWeek(page, next, { [nextTue]: 'Pizza' });
 		await swipe(day(page, addDays(next, 3)), 80);
 		await showsWeek(page, sunday, { [mon]: 'Taco night' });
-		await expect(weeks.getByRole('link', { name: 'This week' })).toHaveAttribute(
-			'aria-current',
-			'page'
-		);
-		await expect(day(page, today()).locator('.today-badge')).toHaveText('Today');
+		await expect(thisWeek(page)).toHaveCount(0);
+		await expect(day(page, today()).locator('.tonight')).toHaveText('Tonight');
 
-		// The buttons go on from a week swiped to, and swiping from theirs.
-		await weeks.getByRole('link', { name: 'Next' }).tap();
+		// The arrows go on from a week swiped to, and swiping from theirs.
+		await arrow(page, 'Next week').tap();
 		await showsWeek(page, next, { [nextTue]: 'Pizza' });
 		await swipe(day(page, addDays(next, 3)), 200);
 		await showsWeek(page, sunday, { [mon]: 'Taco night' });
@@ -6593,7 +7212,7 @@ test.describe('swiping between weeks', () => {
 		await page.getByRole('banner').getByRole('button', { name: 'Help', exact: true }).tap();
 		const help = page.getByRole('dialog', { name: 'Help: Menu' });
 		await expect(help).toContainText(
-			'Previous and Next change the week, or swipe the days left or right.'
+			'The arrows beside the dates change the week, or swipe the days left or right.'
 		);
 		await help.getByRole('button', { name: 'Close' }).tap();
 		await expect(help).toBeHidden();
@@ -6609,8 +7228,8 @@ test.describe('swiping between weeks', () => {
 		db,
 		person
 	}) => {
-		addDinner(db, person.householdId, '2026-12-31', { note: "New Year's Eve" });
-		addDinner(db, person.householdId, '2027-01-01', { note: "New Year's Day" });
+		addDinner(db, person.householdId, '2026-12-31', { type: 'leftovers', note: "New Year's Eve" });
+		addDinner(db, person.householdId, '2027-01-01', { type: 'leftovers', note: "New Year's Day" });
 		const newYear = { '2026-12-31': "New Year's Eve", '2027-01-01': "New Year's Day" };
 		await open(page, '/menu?week=2026-12-20');
 
@@ -6638,7 +7257,7 @@ test.describe('swiping between weeks', () => {
 		});
 		// Wednesday in whichever week shows, so a wrong week change fails at the end, not here.
 		const wednesday = page.locator('a.day').nth(3);
-		const heading = page.getByRole('navigation', { name: 'Weeks' }).locator('.week-label');
+		const heading = weekLabel(page);
 
 		// Less than 60 pixels across.
 		await swipe(wednesday, -50);
@@ -6676,11 +7295,11 @@ test.describe('swiping between weeks', () => {
 		const sunday = sundayOf(today());
 		const [previous, next] = [addDays(sunday, -7), addDays(sunday, 7)];
 		const [mon, previousThu, nextTue] = [addDays(sunday, 1), addDays(previous, 4), addDays(next, 2)];
-		addDinner(db, person.householdId, mon, { note: 'Taco night' });
-		addDinner(db, person.householdId, previousThu, { note: 'Soup' });
-		addDinner(db, person.householdId, nextTue, { note: 'Pizza' });
+		addDinner(db, person.householdId, mon, { type: 'leftovers', note: 'Taco night' });
+		addDinner(db, person.householdId, previousThu, { type: 'leftovers', note: 'Soup' });
+		addDinner(db, person.householdId, nextTue, { type: 'leftovers', note: 'Pizza' });
 		// Another household's dinner, which no week shows.
-		addDinner(db, addPerson(db).householdId, addDays(next, 3), { note: 'Secret' });
+		addDinner(db, addPerson(db).householdId, addDays(next, 3), { type: 'leftovers', note: 'Secret' });
 		await open(page, `/menu?week=${sunday}`);
 		const wednesday = day(page, addDays(sunday, 3));
 		const start = await left(wednesday);
@@ -6700,8 +7319,8 @@ test.describe('swiping between weeks', () => {
 		await finger.move(-100);
 		await expect.poll(() => offset(wednesday, start)).toBe(-100);
 		await expect(nextWeek).toHaveText(weekDays(next, { [nextTue]: 'Pizza' }));
-		// None of its days has come yet, so none is crossed off (MEA-270).
-		expect(await crossedOff(nextWeek)).toEqual(pastDays(next));
+		// None of its days has come yet, so each is a card, as on its own week (MEA-284).
+		expect(await looks(nextWeek)).toEqual(pastLines(next));
 		await expect(nextWeek.first()).toBeInViewport();
 		await expect(previousWeek.first()).not.toBeInViewport();
 		// Only the days move, and the page doesn't scroll sideways.
@@ -6712,9 +7331,8 @@ test.describe('swiping between weeks', () => {
 		await finger.move(200);
 		await expect.poll(() => offset(wednesday, start)).toBe(100);
 		await expect(previousWeek).toHaveText(weekDays(previous, { [previousThu]: 'Soup' }));
-		// Each of its days has passed, so each is crossed off whole, Thursday's dinner included
-		// (MEA-278).
-		expect(await crossedOff(previousWeek)).toEqual(pastDays(previous));
+		// Each of its days has passed, so each is a line, Thursday's dinner included (MEA-284).
+		expect(await looks(previousWeek)).toEqual(pastLines(previous));
 		await expect(previousWeek.first()).toBeInViewport();
 		await expect(nextWeek.first()).not.toBeInViewport();
 		expect(await Promise.all(unmoved.map((section) => section.boundingBox()))).toEqual(boxes);
@@ -6736,7 +7354,7 @@ test.describe('swiping between weeks', () => {
 		const sunday = sundayOf(today());
 		const next = addDays(sunday, 7);
 		const nextTue = addDays(next, 2);
-		addDinner(db, person.householdId, nextTue, { note: 'Pizza' });
+		addDinner(db, person.householdId, nextTue, { type: 'leftovers', note: 'Pizza' });
 		await open(page, `/menu?week=${sunday}`);
 		const start = await left(day(page, addDays(sunday, 3)));
 
@@ -6829,7 +7447,7 @@ test.describe('swiping between weeks', () => {
 		const sunday = sundayOf(today());
 		const [next, after] = [addDays(sunday, 7), addDays(sunday, 14)];
 		const afterTue = addDays(after, 2);
-		addDinner(db, person.householdId, afterTue, { note: 'Pizza' });
+		addDinner(db, person.householdId, afterTue, { type: 'leftovers', note: 'Pizza' });
 		await open(page, `/menu?week=${sunday}`);
 		const loads = weekLoads(page);
 		const track = page.locator('.track');
@@ -6929,17 +7547,13 @@ test.describe('swiping between weeks', () => {
 		const incoming = page.locator('.next-week .day').nth(3);
 		await expect.poll(() => offset(incoming, start)).toBe(0);
 		await swipe(incoming, -200);
-		// Previous opens this week first.
-		await page
-			.getByRole('navigation', { name: 'Weeks' })
-			.getByRole('link', { name: 'Previous' })
-			.tap();
+		// The previous week's arrow opens this week first.
+		await arrow(page, 'Previous week').tap();
 		await showsWeek(page, sunday);
 
 		// Once the week after answers, this week stays: the swipe waiting was dropped. Had it
-		// gone on, next week would have opened by now. (The tap leaves a mouse pointer over
-		// Previous, which loads its week ahead of time, so the test doesn't count the weeks
-		// loaded.)
+		// gone on, next week would have opened by now. (The tap leaves a mouse pointer over the
+		// arrow, which loads its week ahead of time, so the test doesn't count the weeks loaded.)
 		release();
 		await answered;
 		await page.waitForTimeout(500);
@@ -6947,7 +7561,8 @@ test.describe('swiping between weeks', () => {
 	});
 
 	test('opens the week with the page still scrolled where it was', async ({ page, db, person }) => {
-		const sunday = sundayOf(today());
+		// Next week and the week after, whose days are all cards, which show notes whole.
+		const sunday = addDays(sundayOf(today()), 7);
 		const next = addDays(sunday, 7);
 		// A few lines on every day of both weeks, so the days go past the bottom of the screen.
 		const note = 'Line one\nLine two\nLine three';
@@ -6962,9 +7577,7 @@ test.describe('swiping between weeks', () => {
 
 		await swipe(thursday, -200);
 		await expect(page).toHaveURL(new RegExp(`/menu\\?week=${next}$`));
-		await expect(page.locator('a.day .date')).toHaveText(
-			Array.from({ length: 7 }, (_, index) => dayLabel(addDays(next, index)))
-		);
+		await expectDays(page, Array.from({ length: 7 }, (_, index) => addDays(next, index)));
 		expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
 	});
 
