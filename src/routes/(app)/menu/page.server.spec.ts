@@ -547,7 +547,8 @@ describe('requests (6.12)', () => {
 		addRequest(householdId, userId, { name: 'Soup', note: 'With crackers' }, NOW);
 		addRestaurantRequest(householdId, userId, { name: 'Olive Garden', note: null }, NOW);
 		addRequest(householdId, userId, { name: 'Pie', note: null }, NOW);
-		const [soup, olive] = listRequests(householdId);
+		// As the history keeps them, without the photo only active requests show (MEA-302).
+		const [soup, olive] = listRequests(householdId).map(({ photoKey: _, ...request }) => request);
 		expect(await post('completeRequest', { id: String(olive!.id), userId: '999' })).toBeUndefined();
 		vi.spyOn(Date, 'now').mockReturnValue(NOW + 60_000);
 		expect(await post('completeRequest', { id: String(soup!.id) })).toBeUndefined();
@@ -605,6 +606,7 @@ describe('restaurant requests (6.12)', () => {
 				kind: 'restaurant',
 				name: 'Olive Garden',
 				note: null,
+				photoKey: null,
 				askedBy: listMembers(householdId)[0]?.displayName
 			}
 		]);
@@ -624,6 +626,7 @@ describe('restaurant requests (6.12)', () => {
 				kind: 'restaurant',
 				name: 'Olive Garden',
 				note: 'For her birthday',
+				photoKey: null,
 				askedBy: listMembers(householdId)[0]?.displayName
 			}
 		]);
@@ -809,6 +812,7 @@ describe('request edits (6.12, MEA-251)', () => {
 				name: 'Pot pie',
 				note: 'Extra crust',
 				dishId: expect.any(Number),
+				photoKey: null,
 				askedBy: 'Sam'
 			},
 			{
@@ -816,6 +820,7 @@ describe('request edits (6.12, MEA-251)', () => {
 				kind: 'restaurant',
 				name: 'Taco Bar',
 				note: 'Downtown',
+				photoKey: null,
 				askedBy: 'Sam'
 			}
 		]);

@@ -9,7 +9,7 @@
 
 	// Edit on a request, on the Menu and on a date's page (design 6.12): a sheet with the request's
 	// name and note as they are now, saved together. A dish request's name suggests the household's
-	// active dishes, as Request a dish does, and a new one links the request as a new request's name
+	// active dishes, as + Request's Dish does, and a new one links the request as a new request's name
 	// would, which may offer to restore an archived dish (6.10). Cancel, or closing the sheet, saves
 	// nothing, and the next Edit starts again from the request as it is. The fields stop taking
 	// characters at their limit, pasted text included, and say so while they're full.
@@ -147,7 +147,7 @@
 				{#if editing.kind === 'dish'}
 					<label for="{uid}-name">Dish</label>
 					<!-- The suggestions show in the sheet under the field and its limit warning, so they
-					     never cover Note or Save, as in Request a dish (MEA-151). -->
+					     never cover Note or Save, as in + Request's Dish (MEA-151). -->
 					<ItemInput
 						id="{uid}-name"
 						name="name"

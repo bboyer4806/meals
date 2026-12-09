@@ -32,6 +32,12 @@ export type DishRequest =
 	| (Shown & { kind: 'dish'; dishId: number })
 	| (Shown & { kind: 'restaurant' });
 
+/**
+ * An active request, with its recipe's photo for the Menu's image (MEA-302): null when the recipe
+ * has none, and on a restaurant request, which has no recipe.
+ */
+export type ActiveRequest = DishRequest & { photoKey: string | null };
+
 /** A request in the completed history, with when it was completed. */
 export type CompletedRequest = DishRequest & { completedAt: number };
 
@@ -66,8 +72,11 @@ function shown({
 	return { kind, dishId, ...rest };
 }
 
-/** The household's active requests, dish and restaurant requests together, oldest first. */
-export function listRequests(householdId: number): DishRequest[] {
+/**
+ * The household's active requests, dish and restaurant requests together, oldest first, each
+ * dish request with its recipe's photo, if it has one (MEA-302).
+ */
+export function listRequests(householdId: number): ActiveRequest[] {
 	const members = listMembers(householdId);
 	return db()
 		.select({
@@ -76,17 +85,21 @@ export function listRequests(householdId: number): DishRequest[] {
 			name: dishRequests.name,
 			note: dishRequests.note,
 			dishId: dishRequests.dishId,
+			photoKey: dishes.photoKey,
 			userId: users.id,
 			askedBy: users.name
 		})
 		.from(dishRequests)
 		.innerJoin(users, eq(users.id, dishRequests.userId))
+		// A restaurant request links to no dish, so it has no photo.
+		.leftJoin(dishes, eq(dishes.id, dishRequests.dishId))
 		.where(and(eq(dishRequests.householdId, householdId), isNull(dishRequests.completedAt)))
 		.orderBy(asc(dishRequests.createdAt), asc(dishRequests.id))
 		.all()
-		.map(({ userId, askedBy, ...row }) =>
-			shown({ ...row, askedBy: formatMemberName(askedBy, userId, members) })
-		);
+		.map(({ userId, askedBy, photoKey, ...row }) => ({
+			...shown({ ...row, askedBy: formatMemberName(askedBy, userId, members) }),
+			photoKey
+		}));
 }
 
 /**

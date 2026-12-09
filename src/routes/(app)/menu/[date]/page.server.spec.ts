@@ -219,6 +219,7 @@ describe('loading a date', () => {
 				kind: 'restaurant',
 				name: 'Olive Garden',
 				note: null,
+				photoKey: null,
 				askedBy: 'Person'
 			},
 			{
@@ -227,6 +228,7 @@ describe('loading a date', () => {
 				name: 'Tacos',
 				note: 'Fish ones',
 				dishId: tacos,
+				photoKey: null,
 				askedBy: 'Person'
 			}
 		]);

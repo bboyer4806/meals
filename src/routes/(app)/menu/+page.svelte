@@ -6,7 +6,6 @@
 	import { afterNavigate, goto, onNavigate, refreshAll } from '$app/navigation';
 	import { navigating } from '$app/state';
 	import RequestDetails from '#lib/components/RequestDetails.svelte';
-	import RequestList from '#lib/components/RequestList.svelte';
 	import EditRequest from '#lib/components/EditRequest.svelte';
 	import ItemInput from '#lib/components/ItemInput.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
@@ -17,6 +16,7 @@
 
 	type Day = (typeof data.days)[number];
 	type Dinner = Day['dinners'][number];
+	type ActiveRequest = (typeof data.requests)[number];
 
 	// The week (design 7, Menu; MEA-284): each day before today is one dimmed line, and today and
 	// each day after are a card, with each dinner's image. Today's card stands out by more than its
@@ -105,10 +105,12 @@
 		row?.querySelector('.date')?.scrollIntoView({ block: 'nearest' });
 	}
 
-	// Requests for a dish or a restaurant (6.12). The fields stop taking characters at their limit,
-	// pasted text included, and say so while they're full.
+	// Requests for a dish or a restaurant (6.12). + Request asks which, each time it opens, then
+	// shows that one's fields (MEA-302). The fields stop taking characters at their limit, pasted
+	// text included, and say so while they're full.
 
 	let requestOpen = $state(false);
+	let requestKind = $state<'dish' | 'restaurant' | null>(null);
 	let requestName = $state('');
 	let requestNote = $state('');
 	let requestError = $state('');
@@ -117,16 +119,16 @@
 	// Edit on a request opens its sheet, shared with a date's page (6.12).
 	let editor = $state<ReturnType<typeof EditRequest>>();
 
-
 	function openRequest() {
+		requestKind = null;
 		requestError = '';
+		restaurantError = '';
 		requestOpen = true;
 	}
 
-	/** The request is in: the sheet closes and the list shows it. */
+	/** The request is in: the sheets close, the list shows it, and focus goes back to + Request. */
 	async function requested() {
-		requestName = '';
-		requestNote = '';
+		restoreOpen = false;
 		requestOpen = false;
 		await tick();
 		requestButton?.focus();
@@ -160,13 +162,11 @@
 					if (kind === 'restaurant') {
 						restaurantName = '';
 						restaurantNote = '';
-						restaurantOpen = false;
-						await tick();
-						restaurantButton?.focus();
 					} else {
-						restoreOpen = false;
-						await requested();
+						requestName = '';
+						requestNote = '';
 					}
+					await requested();
 				} finally {
 					pendingRequests.delete(kind);
 				}
@@ -190,17 +190,30 @@
 
 	// A restaurant request is only its name and note, linked to nothing.
 
-	let restaurantOpen = $state(false);
 	let restaurantName = $state('');
 	let restaurantNote = $state('');
 	let restaurantError = $state('');
-	let restaurantButton = $state<HTMLButtonElement>();
 
-	function openRestaurant() {
-		restaurantError = '';
-		restaurantOpen = true;
+	// A request's ⋯ opens a sheet with what it asks for, its whole note and who asked, then Edit,
+	// Complete and Remove (MEA-302): the request as the page showed it then, and that ⋯, which
+	// gets focus back.
+	let acting = $state<{ request: ActiveRequest; from: HTMLElement } | null>(null);
+	let actionsOpen = $state(false);
+
+	function openActions(request: ActiveRequest, from: HTMLElement) {
+		acting = { request, from };
+		actionsOpen = true;
 	}
 
+	/**
+	 * Edit's sheet in place of the actions, once they've closed and given focus back to ⋯. Edit's
+	 * sheet gives it back there too, closed or once the request is saved.
+	 */
+	async function openEdit(request: ActiveRequest, from: HTMLElement) {
+		actionsOpen = false;
+		await tick();
+		editor?.edit(request, from);
+	}
 
 	// Swiping the week's days sideways changes the week, like Previous and Next (design 7, Menu):
 	// to the left for the next week, to the right for the previous one, one week per swipe however
@@ -455,10 +468,12 @@
 		};
 	};
 
-	// Complete or Remove on a request. Someone else may have completed or removed it meanwhile, and
-	// the page then shows the requests as they are now (6.11).
+	// Complete or Remove on a request, from its actions, which close as either is sent (MEA-302).
+	// Someone else may have completed or removed it meanwhile, and the page then shows the requests
+	// as they are now (6.11).
 	let removedMessage = $state('');
 	const submitRequestChange: SubmitFunction = ({ action, formData }) => {
+		actionsOpen = false;
 		const index = data.requests.findIndex((request) => request.id === Number(formData.get('id')));
 		const removed = action.search === '?/removeRequest' ? data.requests[index] : null;
 		removedMessage = '';
@@ -476,7 +491,7 @@
 			if (removed) {
 				if (result.type === 'success') removedMessage = `Removed ${removed.name}.`;
 				const next = data.requests[Math.min(index, data.requests.length - 1)];
-				document.getElementById(next ? `remove-request-${next.id}` : 'requests-heading')?.focus();
+				document.getElementById(next ? `request-actions-${next.id}` : 'requests-heading')?.focus();
 			} else requestButton?.focus();
 		};
 	};
@@ -540,26 +555,27 @@
 {/snippet}
 
 <!-- A dinner's image: its dish photo, the recipes' empty square when it has none, or a tile for
-     Eating out or Leftovers (MEA-284). It's as large before the photo loads. -->
-{#snippet image(dinner: Dinner)}
-	{#if dinner.type === 'eat_out'}
+     Eating out or Leftovers (MEA-284). It's as large before the photo loads. A request has one
+     too (MEA-302). -->
+{#snippet image(type: Dinner['type'], photoKey: string | null)}
+	{#if type === 'eat_out'}
 		<span class="image tile fork-and-knife" aria-hidden="true">
 			<svg viewBox="0 0 24 24">
 				<path d="M5 3v5a2.5 2.5 0 0 0 5 0V3M7.5 3v18" />
 				<path d="M17 21V3c-1.9 1.4-3 4-3 7v3h3" />
 			</svg>
 		</span>
-	{:else if dinner.type === 'leftovers'}
+	{:else if type === 'leftovers'}
 		<span class="image tile food-container" aria-hidden="true">
 			<svg viewBox="0 0 24 24">
 				<path d="M4 7h16a1 1 0 0 1 1 1v2H3V8a1 1 0 0 1 1-1zM10 7V5h4v2" />
 				<path d="M4.5 10v8a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-8" />
 			</svg>
 		</span>
-	{:else if dinner.photoKey}
+	{:else if photoKey}
 		<img
 			class="image"
-			src="/photos/{dinner.photoKey}-thumb.jpg"
+			src="/photos/{photoKey}-thumb.jpg"
 			alt=""
 			width="56"
 			height="56"
@@ -577,7 +593,7 @@
 	{@const type = typeAfter(dinner)}
 	<!-- Found by its id after a save (MEA-243). -->
 	<span class="dinner" data-dinner-id={dinner.id}>
-		{@render image(dinner)}
+		{@render image(dinner.type, dinner.photoKey)}
 		<span class="details">
 			{#if tonight}<span class="tonight">Tonight</span>{/if}
 			{#if dinner.label}<span class="dinner-label">{dinner.label}</span>{/if}
@@ -710,34 +726,56 @@
 </div>
 
 
+<!-- A request's note, if it has one, and who asked, with a middle dot between them (MEA-302). -->
+{#snippet asked(request: ActiveRequest)}
+	{#if request.note}<span class="request-note">{request.note}</span>{' · '}{/if}<span class="asker">Asked by {request.askedBy}</span>
+{/snippet}
+
 <section class="card requests" aria-labelledby="requests-heading">
-	<h2 id="requests-heading" tabindex="-1">Requests</h2>
-	<p class="visually-hidden" aria-live="polite">{removedMessage}</p>
-	{#if requestsError}<p class="error" role="alert">{requestsError}</p>{/if}
-	<RequestList requests={data.requests}>
-		{#snippet controls(request)}
-			<button
-				type="button"
-				class="quiet"
-				aria-label="Edit {request.name}"
-				onclick={(event) => editor?.edit(request, event.currentTarget)}>Edit</button
-			>
-			<form method="POST" action="?/completeRequest" use:enhance={submitRequestChange}>
-				<input type="hidden" name="id" value={request.id} />
-				<button class="quiet" aria-label="Complete {request.name}">Complete</button>
-			</form>
-			<form method="POST" action="?/removeRequest" use:enhance={submitRequestChange}>
-				<input type="hidden" name="id" value={request.id} />
-				<button class="quiet" id="remove-request-{request.id}" aria-label="Remove {request.name}, asked by {request.askedBy}">Remove</button>
-			</form>
-		{/snippet}
-	</RequestList>
-	<div class="request-buttons">
-		<button type="button" bind:this={requestButton} onclick={openRequest}>Request a dish</button>
-		<button type="button" bind:this={restaurantButton} onclick={openRestaurant}>
-			Request a restaurant
+	<!-- One + Request, beside the heading, for a dish or a restaurant (MEA-302). -->
+	<div class="requests-head">
+		<h2 id="requests-heading" tabindex="-1">Requests</h2>
+		<button type="button" bind:this={requestButton} onclick={openRequest}>
+			<span aria-hidden="true">+</span> Request
 		</button>
 	</div>
+	<p class="visually-hidden" aria-live="polite">{removedMessage}</p>
+	{#if requestsError}<p class="error" role="alert">{requestsError}</p>{/if}
+	{#if data.requests.length > 0}
+		<!-- Each request is one compact row: its image, what it asks for, its note and who asked on
+		     one line, and ⋯ for its actions (MEA-302). -->
+		<ul class="list active-requests">
+			{#each data.requests as request (request.id)}
+				<li>
+					{#if request.kind === 'dish'}
+						{@render image('cook', request.photoKey)}<a class="name lead link-tap" href="/recipes/{request.dishId}">{request.name}</a>
+					{:else}
+						<!-- A restaurant request asks to eat out (6.12), so it has Eating out's tile. -->
+						{@render image('eat_out', null)}<span class="name restaurant">
+							<span class="kind">{DINNER_TYPE_LABELS.eat_out}</span>
+							<span class="lead">{request.name}</span>
+						</span>
+					{/if}
+					<span class="asked">{@render asked(request)}</span>
+					<button
+						type="button"
+						class="quiet more-actions"
+						id="request-actions-{request.id}"
+						aria-label="Actions for {request.name}, asked by {request.askedBy}"
+						onclick={(event) => openActions(request, event.currentTarget)}
+					>
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<circle cx="5" cy="12" r="2" />
+							<circle cx="12" cy="12" r="2" />
+							<circle cx="19" cy="12" r="2" />
+						</svg>
+					</button>
+				</li>
+			{/each}
+		</ul>
+	{:else}
+		<p class="muted">No requests yet.</p>
+	{/if}
 </section>
 
 <!-- Folded away each time the page opens, until its heading is tapped (6.12). -->
@@ -761,67 +799,115 @@
 	{/if}
 </details>
 
-<Sheet bind:open={requestOpen} title="Request a dish">
-	<form method="POST" action="?/request" use:enhance={submitRequest('dish')}>
-		{#if requestError}<p class="error" role="alert">{requestError}</p>{/if}
-		<div class="field">
-			<label for="request-name">Dish</label>
-			<!-- The suggestions show in the sheet under the field and its limit warning, so they never
-			     cover Note or Request (MEA-151). -->
-			<ItemInput
-				id="request-name"
-				name="name"
-				placeholder="Search or type a new dish"
-				items={data.dishes}
-				bind:value={requestName}
-				noun="dish"
-			>
-				{@render limitWarning(requestName, REQUEST_NAME_MAX)}
-			</ItemInput>
-		</div>
-		<div class="field">
-			<label for="request-note">Note (optional)</label>
-			<input
-				id="request-note"
-				name="note"
-				autocomplete="off"
-				maxlength={REQUEST_NOTE_MAX}
-				bind:value={requestNote}
-			/>
-			{@render limitWarning(requestNote, REQUEST_NOTE_MAX)}
-		</div>
-		<button class="primary">Request</button>
-	</form>
+<!-- + Request asks whether it's a dish or a restaurant, then shows that one's fields under the
+     question, each keeping what was typed in it (MEA-302). -->
+<Sheet bind:open={requestOpen} title="Request">
+	<p id="request-kind">Is it a dish or a restaurant?</p>
+	<div class="kinds" role="group" aria-labelledby="request-kind">
+		<button
+			type="button"
+			aria-pressed={requestKind === 'dish'}
+			onclick={() => (requestKind = 'dish')}>Dish</button
+		>
+		<button
+			type="button"
+			aria-pressed={requestKind === 'restaurant'}
+			onclick={() => (requestKind = 'restaurant')}>Restaurant</button
+		>
+	</div>
+	{#if requestKind === 'dish'}
+		<form method="POST" action="?/request" use:enhance={submitRequest('dish')}>
+			{#if requestError}<p class="error" role="alert">{requestError}</p>{/if}
+			<div class="field">
+				<label for="request-name">Dish</label>
+				<!-- The suggestions show in the sheet under the field and its limit warning, so they
+				     never cover Note or Request (MEA-151). -->
+				<ItemInput
+					id="request-name"
+					name="name"
+					placeholder="Search or type a new dish"
+					items={data.dishes}
+					bind:value={requestName}
+					noun="dish"
+				>
+					{@render limitWarning(requestName, REQUEST_NAME_MAX)}
+				</ItemInput>
+			</div>
+			<div class="field">
+				<label for="request-note">Note (optional)</label>
+				<input
+					id="request-note"
+					name="note"
+					autocomplete="off"
+					maxlength={REQUEST_NOTE_MAX}
+					bind:value={requestNote}
+				/>
+				{@render limitWarning(requestNote, REQUEST_NOTE_MAX)}
+			</div>
+			<button class="primary">Request</button>
+		</form>
+	{:else if requestKind === 'restaurant'}
+		<form method="POST" action="?/requestRestaurant" use:enhance={submitRequest('restaurant')}>
+			{#if restaurantError}<p class="error" role="alert">{restaurantError}</p>{/if}
+			<div class="field">
+				<label for="restaurant-name">Restaurant</label>
+				<input
+					id="restaurant-name"
+					name="name"
+					autocomplete="off"
+					required
+					maxlength={REQUEST_NAME_MAX}
+					bind:value={restaurantName}
+				/>
+				{@render limitWarning(restaurantName, REQUEST_NAME_MAX)}
+			</div>
+			<div class="field">
+				<label for="restaurant-note">Note (optional)</label>
+				<input
+					id="restaurant-note"
+					name="note"
+					autocomplete="off"
+					maxlength={REQUEST_NOTE_MAX}
+					bind:value={restaurantNote}
+				/>
+				{@render limitWarning(restaurantNote, REQUEST_NOTE_MAX)}
+			</div>
+			<button class="primary">Request</button>
+		</form>
+	{/if}
 </Sheet>
 
-<Sheet bind:open={restaurantOpen} title="Request a restaurant">
-	<form method="POST" action="?/requestRestaurant" use:enhance={submitRequest('restaurant')}>
-		{#if restaurantError}<p class="error" role="alert">{restaurantError}</p>{/if}
-		<div class="field">
-			<label for="restaurant-name">Restaurant</label>
-			<input
-				id="restaurant-name"
-				name="name"
-				autocomplete="off"
-				required
-				maxlength={REQUEST_NAME_MAX}
-				bind:value={restaurantName}
-			/>
-			{@render limitWarning(restaurantName, REQUEST_NAME_MAX)}
+<!-- A request's actions (MEA-302): its whole note, then Edit, and Complete and Remove, which don't
+     ask first. -->
+<Sheet bind:open={actionsOpen} title={acting?.request.name ?? ''}>
+	{#if acting}
+		{@const { request, from } = acting}
+		<p class="asked-in-full">{@render asked(request)}</p>
+		<div class="actions">
+			<button type="button" onclick={() => openEdit(request, from)}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" />
+				</svg>
+				Edit
+			</button>
+			<form method="POST" action="?/completeRequest" use:enhance={submitRequestChange}>
+				<input type="hidden" name="id" value={request.id} />
+				<button>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+					Complete
+				</button>
+			</form>
+			<form method="POST" action="?/removeRequest" use:enhance={submitRequestChange}>
+				<input type="hidden" name="id" value={request.id} />
+				<button class="danger">
+					<svg viewBox="0 0 24 24" aria-hidden="true">
+						<path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+					</svg>
+					Remove
+				</button>
+			</form>
 		</div>
-		<div class="field">
-			<label for="restaurant-note">Note (optional)</label>
-			<input
-				id="restaurant-note"
-				name="note"
-				autocomplete="off"
-				maxlength={REQUEST_NOTE_MAX}
-				bind:value={restaurantNote}
-			/>
-			{@render limitWarning(restaurantNote, REQUEST_NOTE_MAX)}
-		</div>
-		<button class="primary">Request</button>
-	</form>
+	{/if}
 </Sheet>
 
 <EditRequest dishes={data.dishes} bind:this={editor} />
@@ -1141,7 +1227,8 @@
 	}
 
 	.tonight,
-	.dinner-label {
+	.dinner-label,
+	.kind {
 		font-size: 0.8rem;
 		font-weight: 700;
 		text-transform: uppercase;
@@ -1152,7 +1239,8 @@
 		color: var(--accent);
 	}
 
-	.dinner-label {
+	.dinner-label,
+	.kind {
 		color: var(--muted);
 	}
 
@@ -1223,8 +1311,123 @@
 		overflow-wrap: anywhere;
 	}
 
-	.requests :global(ul.list) {
-		margin-bottom: 0.75rem;
+	.requests-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin-bottom: 0.25rem;
+	}
+
+	.requests-head h2 {
+		margin: 0;
+	}
+
+	/* A request's row (MEA-302): its image, smaller than a dinner's, beside what it asks for with ⋯,
+	   and under them its note and who asked, which take the row's whole width, ⋯'s included. */
+	.active-requests > li {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-areas:
+			'image name actions'
+			'image asked asked';
+		align-items: center;
+		column-gap: 0.75rem;
+	}
+
+	.active-requests .image {
+		grid-area: image;
+		width: 44px;
+		height: 44px;
+	}
+
+	.name {
+		grid-area: name;
+	}
+
+	.restaurant {
+		display: flex;
+		flex-direction: column;
+	}
+
+	/* Its note, in the text's color, and who asked, muted. */
+	.asked,
+	.asked-in-full {
+		color: var(--muted);
+	}
+
+	.request-note {
+		color: var(--text);
+	}
+
+	/* On one line in the row: a long note ends in an ellipsis, so who asked still shows. Its actions
+	   show the whole note. */
+	.asked {
+		grid-area: asked;
+		display: flex;
+		gap: 0.3em;
+		overflow: hidden;
+		white-space: nowrap;
+		font-size: 0.95rem;
+	}
+
+	.asked .request-note {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.asker {
+		flex: none;
+	}
+
+	/* ⋯, a full-size tap target. */
+	.more-actions {
+		grid-area: actions;
+		min-width: var(--tap);
+		padding: 0;
+	}
+
+	.more-actions svg {
+		width: 1.25rem;
+		height: 1.25rem;
+		fill: currentColor;
+	}
+
+	/* Dish and Restaurant side by side, the one picked filled in, so it doesn't rely on color
+	   alone, as a dinner's type (6.9). */
+	.kinds {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.5rem;
+		margin-bottom: 1rem;
+	}
+
+	.kinds button[aria-pressed='true'] {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--on-accent);
+	}
+
+	/* Edit, Complete and Remove, one under another, each the sheet's width. */
+	.actions {
+		display: grid;
+		gap: 0.5rem;
+	}
+
+	.actions button {
+		width: 100%;
+		justify-content: flex-start;
+	}
+
+	.actions svg {
+		width: 1.25rem;
+		height: 1.25rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 
 	/* Edit, Complete and Remove beside the request, or under it, on the right, when they don't
@@ -1278,13 +1481,6 @@
 	}
 
 
-
-	/* Side by side, wrapping onto two lines when they don't fit. */
-	.request-buttons {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-	}
 
 	/* Takes no room while empty. */
 	.limit {

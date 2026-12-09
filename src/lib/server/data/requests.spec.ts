@@ -135,6 +135,7 @@ describe('addRequest', () => {
 				name: 'Shrimp boil',
 				note: 'With corn',
 				dishId: dish!.id,
+				photoKey: null,
 				// The household's member, Person 1, by their first name (6.1).
 				askedBy: 'Person'
 			}
@@ -201,6 +202,7 @@ describe('addRestaurantRequest', () => {
 				kind: 'restaurant',
 				name: 'Olive Garden',
 				note: 'For her birthday',
+				photoKey: null,
 				askedBy: 'Sam'
 			}
 		]);
@@ -292,7 +294,7 @@ describe('editRequest', () => {
 		expect(edit(id, 'lasagna', null)).toEqual({ kind: 'saved' });
 		expect(requestRow(id)).toEqual({ ...before, note: null });
 		expect(listRequests(householdId)).toEqual([
-			{ id, kind: 'dish', name: 'lasagna', note: null, dishId: lasagna, askedBy: 'Sam' }
+			{ id, kind: 'dish', name: 'lasagna', note: null, dishId: lasagna, photoKey: null, askedBy: 'Sam' }
 		]);
 		expect(dishCount()).toBe(1);
 	});
@@ -375,7 +377,7 @@ describe('editRequest', () => {
 		setDishArchived(householdId, lasagna, true, NOW);
 		expect(edit(id, 'LASAGNA', 'Downtown')).toEqual({ kind: 'saved' });
 		expect(listRequests(householdId)).toEqual([
-			{ id, kind: 'restaurant', name: 'LASAGNA', note: 'Downtown', askedBy: 'Kim' }
+			{ id, kind: 'restaurant', name: 'LASAGNA', note: 'Downtown', photoKey: null, askedBy: 'Kim' }
 		]);
 		expect(dishCount()).toBe(1);
 		expect(hasRequest(householdId, lasagna)).toBe(false);
@@ -618,6 +620,37 @@ describe('listRequests', () => {
 		expect(askers()).toEqual(['Alex Smith', 'Person']);
 		removeMember(householdId, userId, jones);
 		expect(askers()).toEqual(['Alex', 'Person']);
+	});
+
+	it("gives each dish request its recipe's photo as it is now, and none for a recipe without one or a restaurant (MEA-302)", () => {
+		makeDish(householdId, recipe('Pie'), NOW, 'pie-photo');
+		ask('Pie', null, NOW);
+		ask('Lasagna', 'Extra cheese', NOW + 1);
+		askRestaurant('Olive Garden', null, NOW + 2);
+		const photos = () => listRequests(householdId).map(({ name, photoKey }) => [name, photoKey]);
+		expect(photos()).toEqual([
+			['Pie', 'pie-photo'],
+			['Lasagna', null],
+			['Olive Garden', null]
+		]);
+		expect(listRequests(householdId)[1]).toEqual({
+			id: expect.any(Number),
+			kind: 'dish',
+			name: 'Lasagna',
+			note: 'Extra cheese',
+			dishId: lasagna,
+			photoKey: null,
+			askedBy: 'Person'
+		});
+
+		// A photo the recipe gets later shows, and one it loses goes.
+		updateDish(householdId, lasagna, recipe('Lasagna'), { photoKey: 'lasagna-photo' }, [], NOW);
+		updateDish(householdId, dishNamed('Pie')!.id, recipe('Pie'), { photoKey: null }, [], NOW);
+		expect(photos()).toEqual([
+			['Pie', null],
+			['Lasagna', 'lasagna-photo'],
+			['Olive Garden', null]
+		]);
 	});
 });
 
