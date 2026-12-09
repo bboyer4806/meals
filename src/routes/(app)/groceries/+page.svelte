@@ -11,7 +11,7 @@
 	import Tour from '#lib/components/Tour.svelte';
 	import { ALREADY_RECEIVED, COLLAPSED_COOKIE } from '#lib/groceries.ts';
 	import { keepFocus, keepPage, problemIn } from '#lib/submit.ts';
-	import { foldCase, formatQuantity, normalizeName } from '#lib/text.ts';
+	import { foldCase, formatQuantity, joinAnd, normalizeName } from '#lib/text.ts';
 
 	let { data, form } = $props();
 
@@ -22,6 +22,11 @@
 
 	function amount(line: { quantity: number; unit: string | null }) {
 		return line.unit ? `${formatQuantity(line.quantity)} ${line.unit}` : formatQuantity(line.quantity);
+	}
+
+	/** What an item's lines come to, one amount for each unit: "3 cups and 1 jar" (design 6.4). */
+	function amounts(list: { quantity: number; unit: string | null }[]) {
+		return joinAnd(list.map(amount));
 	}
 
 	// Changes on their way, by what sent them: 'add' for the add bar and its question, a store
@@ -296,6 +301,28 @@
 			if (where !== 'picker' && document.activeElement?.id !== circleId(id)) return submit(input);
 			const next = lineAfter(id) ?? id;
 			return keepFocus(submit, () => circleId(stillToCheck(id) ? id : next))(input);
+		};
+	}
+
+	/**
+	 * Undoes a check-off (addition 2.2.3). Focus goes back where it was, as after any change to a
+	 * line (MEA-167). On the line's circle, it goes to the circle of the line it's part of now,
+	 * which is another line when it went back into the line it was split from (6.2, MEA-225).
+	 */
+	function undoCheckOff(id: number): SubmitFunction {
+		return (input) => {
+			const focused = document.activeElement?.id ?? '';
+			let lineId = id;
+			const submit = lineSubmit(id, `undo-${id}`);
+			const watched: SubmitFunction = async (sent) => {
+				const callback = await submit(sent);
+				return async (options) => {
+					const { result } = options;
+					if (result.type === 'success') lineId = (result.data as { lineId: number }).lineId;
+					await (callback ? callback(options) : options.update());
+				};
+			};
+			return keepFocus(watched, () => (focused === circleId(id) ? circleId(lineId) : focused))(input);
 		};
 	}
 
@@ -714,7 +741,7 @@
 			<form
 				method="POST"
 				action="?/undoReceive"
-				use:enhance={keepFocus(lineSubmit(line.id, `undo-${line.id}`))}
+				use:enhance={undoCheckOff(line.id)}
 			>
 				<input type="hidden" name="id" value={line.id} />
 				<button
@@ -794,7 +821,7 @@
 	{#key promptKey}
 		{#if prompt?.kind === 'duplicate' && prompt.status === 'to_order'}
 			<p>
-				Already on the list: {amount(prompt)}{prompt.storeName ? ` at ${prompt.storeName}` : ''}.
+				Already on the list: {amounts(prompt.amounts)}{prompt.storeName ? ` at ${prompt.storeName}` : ''}.
 			</p>
 			<form method="POST" action="?/add" use:enhance={submitPrompt}>
 				<input type="hidden" name="itemName" value={prompt.asked.itemName} />
@@ -831,7 +858,7 @@
 			</form>
 		{:else if prompt?.kind === 'duplicate'}
 			<p>
-				Already ordered: {amount(prompt)}{prompt.storeName ? ` from ${prompt.storeName}` : ''}.
+				Already ordered: {amounts(prompt.amounts)}{prompt.storeName ? ` from ${prompt.storeName}` : ''}.
 			</p>
 			<form method="POST" action="?/add" use:enhance={submitPrompt}>
 				{@render askedFields(prompt.asked, 'add')}

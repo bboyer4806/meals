@@ -411,8 +411,9 @@ function planAddGroceryLine(change: z.output<typeof addGroceryLineChange>): Plan
 				error(400, `${result.itemName} is archived. Restore it before adding it to the list.`);
 			}
 			if (result.kind === 'duplicate') {
+				const amounts = joinAnd(result.amounts.map(({ quantity, unit }) => amountText(quantity, unit)));
 				const at = result.storeName === null ? '' : ` at ${result.storeName}`;
-				const line = `${amountText(result.quantity, result.unit)}${at}, ${STATUS_LABELS[result.status]}`;
+				const line = `${amounts}${at}, ${STATUS_LABELS[result.status]}`;
 				error(400, `${result.itemName} is already on the grocery list (${line}).`);
 			}
 		}

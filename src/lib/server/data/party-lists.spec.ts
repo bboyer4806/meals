@@ -636,10 +636,8 @@ describe('undoing on Groceries', () => {
 		expect(thing(birthday, 'Chips')).toMatchObject({ bought: 1, onGroceries: 2, done: false });
 		undoReceived(householdId, first, TZ, NOON);
 		expect(thing(birthday, 'Chips')).toMatchObject({ bought: 0, onGroceries: 3 });
-		expect(linesOf('Chips')).toEqual([
-			['to_order', 2, 'bags'],
-			['to_order', 1, 'bags']
-		]);
+		// Back in the line Got fewer split it from, with its party quantity (MEA-225).
+		expect(linesOf('Chips')).toEqual([['to_order', 3, 'bags']]);
 	});
 
 	it('puts back no store when one was picked on the party list, and the default store (MEA-115)', () => {
@@ -657,10 +655,11 @@ describe('undoing on Groceries', () => {
 
 		undoReceived(householdId, lineOf('Balloons', 'received').id, TZ, NOON);
 		undoReceived(householdId, lineOf('Candles', 'received').id, TZ, NOON);
+		// The balloons go back into the household's line they were split from (MEA-225).
 		expect(itemLines('Balloons').map((line) => [line.status, line.quantity, line.storeId])).toEqual([
-			['to_order', 2, null],
-			['to_order', 10, null]
+			['to_order', 12, null]
 		]);
+		expect(thing(birthday, 'Balloons')).toMatchObject({ bought: 0, onGroceries: 10 });
 		expect(itemLines('Candles')).toMatchObject([{ status: 'to_order', quantity: 12, storeId: null }]);
 		expect(defaultStoreOf(balloons.itemId)).toBeNull();
 		expect(defaultStoreOf(candles.itemId)).toBeNull();
@@ -817,6 +816,23 @@ describe('changing a line on Groceries', () => {
 			kind: 'updated'
 		});
 		expect(thing(birthday, 'Chips')).toMatchObject({ onGroceries: 2, toAdd: 1 });
+	});
+
+	it('keeps the party quantities of the lines that Update from the add bar takes off (MEA-225)', () => {
+		const birthday = newList('Birthday');
+		addRegular('Chips', 1, null);
+		// Bags don't join a count, so the party's go on a line of their own (6.15).
+		addToList(birthday, addThing(birthday, 'Chips', 3, 'bags'));
+		expect(linesOf('Chips')).toEqual([
+			['to_order', 1, null],
+			['to_order', 3, 'bags']
+		]);
+		const update = { itemName: 'Chips', quantity: 5, unit: 'bags', store: 'usual' as const };
+		expect(addNeed(householdId, { ...update, resolution: 'update' }, NOON)).toEqual({
+			kind: 'updated'
+		});
+		expect(linesOf('Chips')).toEqual([['to_order', 5, 'bags']]);
+		expect(thing(birthday, 'Chips')).toMatchObject({ onGroceries: 3, toAdd: 0 });
 	});
 });
 
