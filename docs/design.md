@@ -977,7 +977,7 @@ when someone else checked it off first, the row says "This line was already rece
   nothing, and nobody can turn the emails off.
 - A date's page (MEA-57; section 7, Dinner) lists the same requests under its dinners, with the
   same dish link or "Eating out" and restaurant, note and "Asked by", Edit (below), and no
-  Complete or Remove. A dish
+  Complete or Remove beside them. A dish
   request there has **Add**, which puts its recipe on one of the date's dinners: the only one that
   can have dishes (Cooking at home or Bringing a dish), or, when several can, the one picked from
   their labels. When none can, it goes on a new Cooking at home dinner at the usual servings: on
@@ -1010,6 +1010,13 @@ when someone else checked it off first, the row says "This line was already rece
   labels and try again." When Add would now ask nothing, as for a dish once just one of the
   date's dinners can have it, or on a date that now has 5 dinners, the sheet closes, its message
   shows under Requests, and Add then does what it does without asking.
+- When Add is refused because the dish is already on that dinner, such as "Lasagna is already on
+  this dinner", **Remove request** shows beside the message, under Requests or in Add's sheet
+  (MEA-198), so a request someone already planned doesn't stay on every week. It removes the
+  request as Remove does (below), and the date's dinners stay as they are. Add's sheet, if open,
+  closes, and the page says "Removed the Lasagna request." Removing a request that someone
+  completed or removed meanwhile changes nothing, and the page shows the requests as they are now
+  (6.11). No other refusal offers it.
 - **Edit** (MEA-251), on each active request on the Menu and on a date's page, opens a sheet
   titled "Edit request" with the request's name and note as they are now: Dish, with suggestions
   as when asking for one, or Restaurant, then Note, with the same limits, and **Save** and
@@ -1944,7 +1951,9 @@ at home selected, with its servings and note ready to fill in, unsaved (6.9). Un
 **Requests** lists the Menu's active requests: a dish request's Add puts its dish on one of the
 date's dinners, and a restaurant request's Add makes a new Eating out dinner there, and each
 completes its request (6.12). Edit, beside Add, changes a request's name and note as on the
-Menu, and leaves the dinners, and anything typed in them, as they are. The type,
+Menu, and leaves the dinners, and anything typed in them, as they are. When Add is refused because
+the dish is already on that dinner, Remove request beside the message, or under it when they don't
+fit, removes the request and leaves them as they are too (6.12, MEA-198). The type,
 dishes, copying, moving, clearing and adding a request save as soon as they're made, and keep
 anything typed in the servings, restaurant and note for Save. A type picked fills in at once, and
 the other types are dimmed and can't be tapped until it's saved. When it can't be, the page says

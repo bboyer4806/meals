@@ -418,6 +418,11 @@ function findDish(householdId: number, dishId: number) {
 	return dish;
 }
 
+/** Why a dish can't go on a dinner it's already on (6.9, 6.12). */
+export function alreadyOnDinner(name: string): string {
+	return `${name} is already on this dinner`;
+}
+
 /**
  * The dinner a dish can be added to, or null for a date with no dinner. Refuses a type without
  * dishes and a dish that's already on it.
@@ -431,9 +436,7 @@ function dinnerForDish(
 	const dinner = shownDinner(householdId, date, dinnerId);
 	if (!dinner) return null;
 	if (!hasDishes(dinner.type)) error(400, NO_DISHES);
-	if (dish && isOnDinner(dinner.id, dish.id)) {
-		error(400, `${dish.name} is already on this dinner`);
-	}
+	if (dish && isOnDinner(dinner.id, dish.id)) error(400, alreadyOnDinner(dish.name));
 	return dinner;
 }
 
@@ -561,10 +564,20 @@ function dinnerOn(householdId: number, date: string, dinnerId: number): Dinner {
 }
 
 /**
- * Adds a requested dish to the date, with the request's note on the end of the dinner's note,
- * and returns the dinner's id (6.12). The dinner the page picked refuses what adding the dish by
- * hand would (6.9). The dish is Main on a dinner without dishes and Side otherwise. Also refuses
- * an archived dish and a note that would take the dinner's past its limit.
+ * What adding a requested dish did (6.12): put it on the dinner with this id, or nothing, as it's
+ * already on the dinner the page picked, named as it is now, so the page can offer to remove the
+ * request instead (MEA-198).
+ */
+export type RequestedDishResult =
+	| { kind: 'added'; dinnerId: number }
+	| { kind: 'onDinner'; name: string };
+
+/**
+ * Adds a requested dish to the date, with the request's note on the end of the dinner's note
+ * (6.12). The dinner the page picked refuses what adding the dish by hand would (6.9), but for a
+ * dish that's already on it, which changes nothing and returns 'onDinner'. The dish is Main on a
+ * dinner without dishes and Side otherwise. Also refuses an archived dish and a note that would
+ * take the dinner's past its limit.
  */
 export function addRequestedDish(
 	householdId: number,
@@ -572,7 +585,7 @@ export function addRequestedDish(
 	to: DishDestination,
 	requested: { dishId: number; note: string | null },
 	now: number
-): number {
+): RequestedDishResult {
 	return transaction(() => {
 		const dish = findDish(householdId, requested.dishId);
 		// A request keeps its recipe once it's archived (6.12), and an archived dish goes on a
@@ -580,8 +593,10 @@ export function addRequestedDish(
 		if (dish.archivedAt !== null) error(400, `Restore ${dish.name} before adding it`);
 		const shown =
 			'dinnerId' in to
-				? dinnerForDish(householdId, date, to.dinnerId, dish)
+				? dinnerForDish(householdId, date, to.dinnerId, null)
 				: newDinnerFor(householdId, date, to.labels, now);
+		// Only the dinner the page picked can have it already, as a new dinner has no dishes.
+		if (shown && isOnDinner(shown.id, dish.id)) return { kind: 'onDinner', name: dish.name };
 		const dinner = shown && dinnerOn(householdId, date, shown.id);
 		const note = requested.note === null ? null : appendNote(dinner?.note ?? '', requested.note);
 		if (note !== null && note.length > DINNER_NOTE_MAX) {
@@ -599,7 +614,7 @@ export function addRequestedDish(
 				.where(and(eq(dinners.id, dinnerId), eq(dinners.householdId, householdId)))
 				.run();
 		}
-		return dinnerId;
+		return { kind: 'added', dinnerId };
 	});
 }
 
