@@ -55,11 +55,13 @@ export function feedbackDescription(feedback: Feedback) {
 		version: 1,
 		content: [
 			paragraph(feedback.message),
+			// The sender and household come from the session, so they come first, ahead of the
+			// lines the request sends (design 7, "Feedback"; MEA-224).
 			paragraph(
 				[
-					`Page: ${feedback.page}`,
 					`From: ${feedback.name} <${feedback.email}>`,
 					`Household: ${feedback.household}`,
+					`Page: ${feedback.page}`,
 					`Browser: ${feedback.userAgent}`,
 					`Window: ${feedback.width} × ${feedback.height}`
 				].join('\n')
