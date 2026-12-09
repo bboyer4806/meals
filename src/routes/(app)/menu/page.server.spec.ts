@@ -37,6 +37,9 @@ const THIS_WEEK = [
 	'2026-10-03'
 ];
 
+/** What the week gives a dinner without dishes: no image, and no dishes to show (MEA-284). */
+const NO_DISHES = { photoKey: null, lead: [], sides: [], desserts: [], others: [] };
+
 let householdId: number;
 let userId: number;
 
@@ -88,6 +91,7 @@ describe('the week', () => {
 			today: '2026-10-03',
 			start: '2026-09-27',
 			label: 'Sep 27 to Oct 3',
+			relative: 'This week',
 			isThisWeek: true,
 			previous: '2026-09-20',
 			next: '2026-10-04'
@@ -122,6 +126,35 @@ describe('the week', () => {
 		expect(week('2026-12-31').label).toBe('Dec 27, 2026 to Jan 2, 2027');
 	});
 
+	it("says This week, Next week or Last week for the weeks around today's, and nothing for others (MEA-284)", () => {
+		const relative = (param: string) => {
+			const { relative, label } = week(param);
+			return [relative, label];
+		};
+		// Today is Saturday, the last day of its week, and Sunday Oct 4 starts next week.
+		expect(relative('2026-10-03')).toEqual(['This week', 'Sep 27 to Oct 3']);
+		expect(relative('2026-10-04')).toEqual(['Next week', 'Oct 4 to Oct 10']);
+		expect(relative('2026-09-26')).toEqual(['Last week', 'Sep 20 to Sep 26']);
+		expect(relative('2026-10-11')).toEqual([null, 'Oct 11 to Oct 17']);
+		expect(relative('2026-09-19')).toEqual([null, 'Sep 13 to Sep 19']);
+		// 52 weeks on.
+		expect(relative('2027-09-29')).toEqual([null, 'Sep 26 to Oct 2, 2027']);
+	});
+
+	it('says Next week or Last week across the new year, with the years the dates need (MEA-284)', () => {
+		// Wed Dec 30, 2026 in Chicago. Its week runs into 2027.
+		vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 30, 18, 0));
+		expect(week()).toMatchObject({
+			relative: 'This week',
+			label: 'Dec 27, 2026 to Jan 2, 2027'
+		});
+		expect(week('2027-01-05')).toMatchObject({
+			relative: 'Next week',
+			label: 'Jan 3 to Jan 9, 2027'
+		});
+		expect(week('2026-12-24')).toMatchObject({ relative: 'Last week', label: 'Dec 20 to Dec 26' });
+	});
+
 	it('gives the weeks before and after, to show beside it during a swipe (MEA-249)', () => {
 		const soup = makeDinner(householdId, '2026-09-24', { note: 'Soup night' });
 		const pizza = makeDinner(householdId, '2026-10-06', {
@@ -142,7 +175,7 @@ describe('the week', () => {
 			'2026-09-26'
 		]);
 		expect(data.previousDays?.[4]?.dinners).toEqual([
-			{ id: soup, label: null, type: 'cook', restaurantName: null, note: 'Soup night', roles: [] }
+			{ ...NO_DISHES, id: soup, label: null, type: 'cook', restaurantName: null, note: 'Soup night' }
 		]);
 		expect(data.nextDays?.map((day) => day.date)).toEqual([
 			'2026-10-04',
@@ -156,7 +189,16 @@ describe('the week', () => {
 		expect(data.nextDays?.map((day) => day.dinners)).toEqual([
 			[],
 			[],
-			[{ id: pizza, label: null, type: 'eat_out', restaurantName: 'Pizza', note: null, roles: [] }],
+			[
+				{
+					...NO_DISHES,
+					id: pizza,
+					label: null,
+					type: 'eat_out',
+					restaurantName: 'Pizza',
+					note: null
+				}
+			],
 			[],
 			[],
 			[],
@@ -188,7 +230,7 @@ describe('the week', () => {
 });
 
 describe("each day's dinners", () => {
-	it('gives the type, the restaurant or the dishes by role in the order added, and the note', () => {
+	it('gives the type, the restaurant or the dishes, Main leading and the rest by role in the order added, and the note', () => {
 		const dish = (name: string) => makeDish(householdId, recipe(name));
 		const [roast, beans, rolls, cake, salad] = ['Roast', 'Beans', 'Rolls', 'Cake', 'Salad'].map(
 			dish
@@ -224,11 +266,11 @@ describe("each day's dinners", () => {
 						type: 'cook',
 						restaurantName: null,
 						note: 'Grandma visits',
-						roles: [
-							{ role: 'main', names: ['Roast'] },
-							{ role: 'side', names: ['Beans', 'Rolls'] },
-							{ role: 'dessert', names: ['Cake'] }
-						]
+						photoKey: null,
+						lead: ['Roast'],
+						sides: ['Beans', 'Rolls'],
+						desserts: ['Cake'],
+						others: []
 					}
 				]
 			},
@@ -236,19 +278,19 @@ describe("each day's dinners", () => {
 				date: '2026-09-30',
 				dinners: [
 					{
+						...NO_DISHES,
 						id: out,
 						label: null,
 						type: 'eat_out',
 						restaurantName: 'Taco Bar',
-						note: 'Tacos on Main St',
-						roles: []
+						note: 'Tacos on Main St'
 					}
 				]
 			},
 			{
 				date: '2026-10-01',
 				dinners: [
-					{ id: going, label: null, type: 'going', restaurantName: null, note: null, roles: [] }
+					{ ...NO_DISHES, id: going, label: null, type: 'going', restaurantName: null, note: null }
 				]
 			},
 			{ date: '2026-10-02', dinners: [] },
@@ -256,20 +298,132 @@ describe("each day's dinners", () => {
 		]);
 	});
 
+	it('leads with every Main dish, or the first dish when there is no Main (MEA-284)', () => {
+		const dish = (name: string) => makeDish(householdId, recipe(name));
+		const [tacos, enchiladas, rice, beans, flan, chips, salsa] = [
+			'Tacos',
+			'Enchiladas',
+			'Rice',
+			'Beans',
+			'Flan',
+			'Chips',
+			'Salsa'
+		].map(dish) as [number, number, number, number, number, number, number];
+		makeDinner(householdId, '2026-09-27', {
+			dishes: [
+				[rice, 'side'],
+				[tacos, 'main'],
+				[chips, 'other'],
+				[enchiladas, 'main'],
+				[flan, 'dessert']
+			]
+		});
+		makeDinner(householdId, '2026-09-28', {
+			dishes: [
+				[flan, 'dessert'],
+				[beans, 'side'],
+				[rice, 'side'],
+				[salsa, 'other']
+			]
+		});
+		makeDinner(householdId, '2026-09-29', {
+			type: 'going',
+			dishes: [
+				[chips, 'other'],
+				[salsa, 'other']
+			]
+		});
+		const dishes = (index: number) => {
+			const { lead, sides, desserts, others } = week().days[index]!.dinners[0]!;
+			return { lead, sides, desserts, others };
+		};
+		expect(dishes(0)).toEqual({
+			lead: ['Tacos', 'Enchiladas'],
+			sides: ['Rice'],
+			desserts: ['Flan'],
+			others: ['Chips']
+		});
+		// The first Side leads, and the rest of the Sides follow it.
+		expect(dishes(1)).toEqual({
+			lead: ['Beans'],
+			sides: ['Rice'],
+			desserts: ['Flan'],
+			others: ['Salsa']
+		});
+		expect(dishes(2)).toEqual({ lead: ['Chips'], sides: [], desserts: [], others: ['Salsa'] });
+	});
+
+	it('gives each dinner the photo of its first dish with one, Main dishes first (MEA-284)', () => {
+		const dish = (name: string, photo: string | null) =>
+			makeDish(householdId, recipe(name), 0, photo);
+		const roast = dish('Roast', 'roast-photo');
+		const stew = dish('Stew', null);
+		const beans = dish('Beans', 'beans-photo');
+		const rolls = dish('Rolls', 'rolls-photo');
+		const cake = dish('Cake', 'cake-photo');
+		const salad = dish('Salad', null);
+		// The Main's photo, though a Side with one was added first.
+		makeDinner(householdId, '2026-09-27', {
+			dishes: [
+				[beans, 'side'],
+				[roast, 'main']
+			]
+		});
+		// The first Main has none, so the next dish with one: the first Side with one.
+		makeDinner(householdId, '2026-09-28', {
+			dishes: [
+				[cake, 'dessert'],
+				[salad, 'side'],
+				[stew, 'main'],
+				[rolls, 'side'],
+				[beans, 'side']
+			]
+		});
+		// No dish with a photo, and no dishes.
+		makeDinner(householdId, '2026-09-29', {
+			dishes: [
+				[stew, 'main'],
+				[salad, 'side']
+			]
+		});
+		makeDinner(householdId, '2026-09-30');
+		// Another household's dish photos stay out.
+		const other = makeHousehold(TZ).householdId;
+		makeDinner(other, '2026-10-01', {
+			dishes: [[makeDish(other, recipe('Pie'), 0, 'pie-photo'), 'main']]
+		});
+		expect(week().days.map((day) => day.dinners.map((dinner) => dinner.photoKey))).toEqual([
+			['roast-photo'],
+			['rolls-photo'],
+			[null],
+			[null],
+			[],
+			[],
+			[]
+		]);
+	});
+
 	it("gives each of a day's dinners with its label, in the order they were added (6.9)", () => {
 		const adults = makeDinner(householdId, '2026-09-29', { type: 'eat_out' });
 		const kids = addDinner(householdId, '2026-09-29', { first: 'Adults', added: 'Kids' }, NOW);
 		expect(week().days[2]?.dinners).toEqual([
-			{ id: adults, label: 'Adults', type: 'eat_out', restaurantName: null, note: null, roles: [] },
-			{ id: kids, label: 'Kids', type: 'cook', restaurantName: null, note: null, roles: [] }
+			{
+				...NO_DISHES,
+				id: adults,
+				label: 'Adults',
+				type: 'eat_out',
+				restaurantName: null,
+				note: null
+			},
+			{ ...NO_DISHES, id: kids, label: 'Kids', type: 'cook', restaurantName: null, note: null }
 		]);
 	});
 
-	it('keeps archived dishes on the dinners that have them (6.10)', () => {
-		const pie = makeDish(householdId, recipe('Pie'));
+	it('keeps archived dishes, and their photos, on the dinners that have them (6.10)', () => {
+		const pie = makeDish(householdId, recipe('Pie'), 0, 'pie-photo');
 		makeDinner(householdId, '2026-09-27', { dishes: [[pie, 'dessert']] });
 		setDishArchived(householdId, pie, true, NOW);
-		expect(week().days[0]?.dinners[0]?.roles).toEqual([{ role: 'dessert', names: ['Pie'] }]);
+		expect(week().days[0]?.dinners[0]).toMatchObject({ lead: ['Pie'], photoKey: 'pie-photo' });
 	});
 });
 

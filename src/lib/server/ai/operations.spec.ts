@@ -311,6 +311,20 @@ describe('grocery lines', () => {
 		expect(listActiveLines(householdId, 'America/Chicago', 1000)).toEqual([]);
 	});
 
+	it('names all of an item’s To Order lines when it’s already on the list (MEA-225)', () => {
+		const { householdId } = makeHousehold();
+		const walmart = makeStore(householdId, 'Walmart');
+		addNeed(householdId, { itemName: 'Milk', quantity: 2, unit: 'gal', store: walmart, resolution: 'none' }, 0);
+		const [line] = listActiveLines(householdId, 'America/Chicago', 0);
+		// Another line for it, in another unit and at no store, as a party list can add.
+		db()
+			.insert(groceryNeeds)
+			.values({ householdId, itemId: line!.itemId, quantity: 1, unit: 'jug', status: 'to_order', createdAt: 0 })
+			.run();
+		const add = { operation: 'add_grocery_line', householdId, itemName: 'Milk', quantity: 1, unit: 'gal', store: 'usual' };
+		expect(refusal(add)).toBe('Milk is already on the grocery list (2 gal and 1 jug, To order).');
+	});
+
 	it('keeps the grocery list’s rules: quantities, archived items and history', () => {
 		const { householdId } = makeHousehold();
 		const add = { operation: 'add_grocery_line', householdId, itemName: 'Saffron', quantity: 0, unit: null, store: 'none' };

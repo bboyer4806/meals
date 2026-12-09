@@ -2,9 +2,9 @@ import { redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import { dateIn } from '#lib/dates.ts';
 import {
-	DISH_ROLES,
 	REQUEST_NAME_MAX,
 	addDays,
+	daysBetween,
 	isDate,
 	weekDates,
 	weekStart,
@@ -31,11 +31,12 @@ import { attempt, id, nameField, parseForm } from '#lib/server/forms.ts';
 import { requestNote, restoreAndSaveRequest, saveRequest } from '#lib/server/request-form.ts';
 import { notifyRequest } from '#lib/server/request-notifications.ts';
 
-// The week view (design 7, Menu): Sunday to Saturday, one row per day with its dinners. ?week=
-// can be any date in the week. The weeks before and after come too, to show beside it while a
-// swipe moves it (MEA-249). Dragging a day onto another with a mouse swaps their dinners, like
-// Move to another date (2.2.2). Under it, the household's requests for dishes and restaurants, and
-// the ones completed, the same on every week (6.12).
+// The week view (design 7, Menu): Sunday to Saturday, each day with its dinners: a line for each
+// day before today, and a card for today and each day after (MEA-284). ?week= can be any date in
+// the week. The weeks before and after come too, to show beside it while a swipe moves it
+// (MEA-249). Dragging a day onto another with a mouse swaps their dinners, like Move to another
+// date (2.2.2). Under it, the household's requests for dishes and restaurants, and the ones
+// completed, the same on every week (6.12).
 
 /** The Sunday that starts the week to show, or null when ?week= isn't a date it can show. */
 function weekToShow(param: string | null, today: string): string | null {
@@ -73,12 +74,34 @@ function weekLabel(start: string, end: string, today: string): string {
 	return year(end) === year(today) ? range : `${range}, ${year(end)}`;
 }
 
-/** Each role's dishes, Main, Side, Dessert, Other (6.9), in the order they were added. */
-function byRole(dishes: Dinner['dishes']): { role: DishRole; names: string[] }[] {
-	return DISH_ROLES.map((role) => ({
-		role,
-		names: dishes.filter((dish) => dish.role === role).map((dish) => dish.name)
-	})).filter((group) => group.names.length > 0);
+/**
+ * "This week", "Next week" or "Last week" for the week from `start`, shown before its dates
+ * (MEA-284), or null for any other week.
+ */
+function relativeWeek(start: string, today: string): string | null {
+	const weeks = daysBetween(weekStart(today), start) / 7;
+	if (weeks === 0) return 'This week';
+	if (weeks === 1) return 'Next week';
+	if (weeks === -1) return 'Last week';
+	return null;
+}
+
+/**
+ * A dinner's dishes as the week shows them (MEA-284): its Main dishes lead, or its first dish when
+ * it has no Main, then the rest by role. Its dishes come by role, Main first, then in the order
+ * they were added (6.9).
+ */
+function weekDishes(dishes: Dinner['dishes']) {
+	const leading = Math.max(1, dishes.filter((dish) => dish.role === 'main').length);
+	const rest = dishes.slice(leading);
+	const named = (role: DishRole) =>
+		rest.filter((dish) => dish.role === role).map((dish) => dish.name);
+	return {
+		lead: dishes.slice(0, leading).map((dish) => dish.name),
+		sides: named('side'),
+		desserts: named('dessert'),
+		others: named('other')
+	};
 }
 
 /** Each day of the week from `start`, with the household's dinners in the order added (6.9). */
@@ -94,7 +117,10 @@ function weekDays(householdId: number, start: string) {
 				type: dinner.type,
 				restaurantName: dinner.restaurantName,
 				note: dinner.note,
-				roles: byRole(dinner.dishes)
+				// Its image: the first of its dishes with a recipe photo, Main dishes first, or none
+				// (MEA-284).
+				photoKey: dinner.dishes.find((dish) => dish.photoKey !== null)?.photoKey ?? null,
+				...weekDishes(dinner.dishes)
 			}))
 	}));
 }
@@ -113,6 +139,7 @@ export function load({ locals, url }) {
 		today,
 		start,
 		label: weekLabel(start, end, today),
+		relative: relativeWeek(start, today),
 		isThisWeek: start === weekStart(today),
 		previous,
 		next,

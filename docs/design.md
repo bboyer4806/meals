@@ -688,7 +688,7 @@ and proposals at it, so revoking it deletes them too.
 | Ordered             | Check off, or "Mark all received" for a store              | Received.                                                                                              |
 | Ordered             | Didn't come                                                | Back to To Order, keeping its store (Q20).                                                             |
 | To Order or Ordered | Got fewer (enter the amount you got)                       | A Received line for that amount, and the original is To Order with the rest (Q20). The amount must be less than the line's ("Enter an amount less than 0.2"), and when the rest rounds to nothing (6.5), the whole line is received instead (MEA-92). A store is required. If the line was To Order, the store becomes the item's default store (6.3). |
-| Received today      | Tap again                                                  | Back to Ordered if it had been ordered, otherwise To Order, with the store it had, so a store picked under "Where did you get it?" comes off again (addition 2.2.3, MEA-115). If checking it off made its store the item's default store, the default goes back to what it was, if it's still that store (6.3). |
+| Received today      | Tap again                                                  | Back to Ordered if it had been ordered, otherwise To Order, with the store it had, so a store picked under "Where did you get it?" comes off again (addition 2.2.3, MEA-115). If checking it off made its store the item's default store, the default goes back to what it was, if it's still that store (6.3). Back To Order, it joins the item's oldest To Order line in the same unit (6.5), at the same store and with the same note, which keeps its unit, so undoing what Got fewer received leaves one line, as before: 3 cups, not lines of 1 and 2 (MEA-225). |
 
 Lines that are To Order or Ordered can be edited (quantity, unit, store, note), dragged to
 another store (section 7, Grocery list; MEA-281) or deleted. Received lines leave the list, apart
@@ -725,21 +725,27 @@ for any line leaving To Order.
   a long name that wraps ends (MEA-139). Escape closes only the suggestions: a sheet they're in
   stays open, with what was typed, and the next Escape closes it (MEA-141).
 - Quantity starts at 1. The unit is pre-filled with the one used last time for that item.
-- If the item already has a To Order line, a warning shows it ("Milk is already on the
-  list: 2 gal at Walmart") and offers to change that line's quantity and unit. When the unit
-  typed is the line's, ignoring case and spelling ("lbs" is "lb", 6.5), the quantity is
-  pre-filled with the sum and the unit with the line's: adding 1 lbs of butter to a line of
-  2 lb suggests 3 lb (MEA-93). Otherwise both are pre-filled with what was typed. If the item
-  only has an Ordered line, the warning offers to add a new To Order line instead (Q22).
+- If the item already has To Order lines, a warning shows what they come to ("Milk is already on
+  the list: 2 gal at Walmart") and offers to change the quantity and unit. It adds up the lines in
+  each unit, ignoring case and spelling ("lbs" is "lb", 6.5), in the unit of the oldest line in it,
+  and names the store only when all the lines are at it: lines of 1 and 2 cups at Walmart, as
+  Didn't come can leave (6.2), are "3 cups at Walmart", and lines in two units "2 cans and 1 lb"
+  (MEA-225). When the unit typed is the lines' only unit, the quantity is pre-filled with the sum
+  and the unit with the lines': adding 1 lbs of butter to a line of 2 lb suggests 3 lb (MEA-93).
+  Otherwise both are pre-filled with what was typed. Update leaves the item one To Order line, its
+  oldest, with that quantity and unit, and deletes the others, whose party quantities move to it
+  (6.15), so the list asks for what was typed and no more (MEA-225). If the item only has an
+  Ordered line, the warning offers to add a new To Order line instead (Q22).
 
 ### 6.5 Amounts and units
 
 - Amounts can be typed as `2`, `1.5`, `1 1/2`, `1/2` or `½`, and are stored as numbers.
-- The sum a duplicate warning suggests (6.4) and the rest Got fewer leaves (6.2) are rounded to
-  9 decimal places. That drops the noise binary arithmetic leaves, so 1.1 + 2.2 is 3.3 rather
-  than 3.3000000000000003, and keeps a line in step with party quantities in another unit
-  (6.15). Rounded to 3 places, a rest of 5 oz on a line in lb (0.3125 lb) would become 0.313 lb
-  and leave 0.0005 lb behind when the party's part is checked off (MEA-92).
+- The sums a duplicate warning shows and suggests (6.4), the rest Got fewer leaves and a line
+  undone into another (6.2) are rounded to 9 decimal places. That drops the noise binary
+  arithmetic leaves, so 1.1 + 2.2 is 3.3 rather than 3.3000000000000003, and keeps a line in step
+  with party quantities in another unit (6.15). Rounded to 3 places, a rest of 5 oz on a line in
+  lb (0.3125 lb) would become 0.313 lb and leave 0.0005 lb behind when the party's part is checked
+  off (MEA-92).
 - The grocery list, party lists, Grocery History and a recipe's nutrition show numbers to 2 decimal
   places, without trailing zeros (1.5, 0.33), and one above zero as at least 0.01, never 0
   (MEA-92).
@@ -1150,7 +1156,8 @@ shows on both.
   Groceries, then to the household's own, and splits a part only partly covered. So when 4 bags
   arrive of a line's 6 (1 of the household's own, 2 added for a picnic, then 3 for a birthday),
   the picnic gets its 2 and the birthday 2 of its 3. Undoing a received line (2.2.3) puts back the
-  party parts it received and nothing else.
+  party parts it received and nothing else, on the line it goes back into when it joins another
+  (6.2, MEA-225).
 - **On its list**, a thing's circle checks it off. What's on Groceries for it is received there,
   and only that: its line turns Received when it's all the thing's, and otherwise a Received line
   is split off for its part, leaving the rest of the line as it was, status and store included. A
@@ -1178,7 +1185,9 @@ shows on both.
   it. Making it smaller takes from the household's own part first, then from the newest party
   parts. A unit that a party part's unit doesn't convert to takes that part off the line, and
   deleting the line takes them all off. Their things then show what's no longer on Groceries, with
-  Add to Groceries.
+  Add to Groceries. Update on the warning about an item already on the list (6.4) moves the party
+  parts of the lines it deletes to the line it keeps, where they keep within it the same way
+  (MEA-225).
 
 ### 6.16 Grocery list email
 
@@ -1378,7 +1387,10 @@ apart at a glance when browsing Recipes and planning dinners (MEA-259).
 On a phone, tabs at the bottom switch between **Groceries**, **Menu** and **Recipes**. A
 header menu, More, holds Items, Grocery History, Reports, Household, What's new, Admin (admin only)
 and Sign out. It closes when one of its links is followed, with Escape or with a tap outside it, and
-that tap still goes to the page. Help sits in the header to the left of More.
+that tap still goes to the page. Help sits in the header to the left of More. Every screen can be
+left with the app's own links and buttons, such as the tab bar, a ‹ link back, or Back to Meals on
+Privacy and the error page, since Meals opened from a phone's home screen has no browser Back
+button (8, MEA-223).
 
 | Screen           | Path                                 | What it does                                                                                                                         |
 | ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1416,12 +1428,15 @@ and Remove (MEA-44). A larger file says "That screenshot is over 3 MB. Choose a 
 and any other file, whatever its name says, "The screenshot must be a PNG or JPEG."; the
 screenshot already chosen stays. While sending, Send reads "Sending…" and can't be tapped again.
 Sending creates a Task in the MEA backlog, labeled `user-feedback`, titled "Feedback: " and the
-first 80 characters of the message's first line. Its description has the message, the page's
-path and query, the sender's name and email, the household's name, the browser's user agent and
-the window size. The sender and household come from the session. The app's server creates it
-with Jira's API and the `JIRA_*` settings (4.3), so the token never reaches the browser and the
-ticket's reporter is that token's account. The server checks the screenshot the same way before
-it creates the ticket, then attaches it to the ticket as `screenshot.png` or `screenshot.jpg`,
+first 80 characters of the message's first line. Its description has the message, then a line
+each for the sender's name and email, the household's name, the page's path and query, the
+browser's user agent and the window size. The sender and household come from the session, ahead
+of the lines the request sends. A page with whitespace or control characters, which a browser's
+path and query never has, is refused, so a hand-crafted post can't add From or Household lines of
+its own (MEA-224). The app's server creates it with Jira's API and the `JIRA_*` settings (4.3),
+so the token never reaches the browser and the ticket's reporter is that token's account. The
+server checks the screenshot the same way before it creates the ticket, then attaches it to the
+ticket as `screenshot.png` or `screenshot.jpg`,
 by the type its content shows. The ticket's title, labels and description are the same with or
 without one. The sheet then says "Thanks, your feedback was sent." The page behind isn't
 reloaded, so anything typed there and not saved stays. If Jira can't be reached, or refuses the
@@ -1498,7 +1513,8 @@ down the list, or to the line's own circle when it was the last. The line after 
 showing when the circle was pressed, in an open group, and can be one already received. Picking a
 store under "Where did you get it?" goes on the same way. While the line is still to get, as when
 Meals can't be reached, focus stays on its circle, and undoing a check-off leaves focus on the
-line's circle, wherever the line now is.
+line's circle, wherever the line now is, or on the circle of the line it went back into (6.2,
+MEA-225).
 Tapping a row opens an edit sheet: quantity, unit, store, note, Mark ordered, Didn't come, Got
 fewer, and Delete. When a change closes the sheet and the row can still be tapped, focus goes back
 to the row, also when the change moved it, as Mark ordered does (MEA-167). An item's notes (brand,
@@ -1810,25 +1826,53 @@ leaves the editor as it was, as does a failed import. A page with nothing the ed
 says "Nothing to change. The recipe already matches the page." without the sheet. Leaving the
 editor before Save asks first, as it does after any change.
 
-**Menu.** Sunday to Saturday (Q27b), one row per day: the date, type, the restaurant (Eating
-out; MEA-58) or dishes by role, and the whole note, with its line breaks (MEA-59). A day with
-more than one dinner shows each one (label, type, restaurant or dishes by role, note) in the
-order they were added. Today is highlighted, and each day before it, in the household's time
-zone, is crossed off on every week (MEA-270): the line runs through the whole day, its date and
-dinners alike, whatever their type, or its date and "Not planned" when it has none (MEA-278). Its
-dinners still open and change as any day's do. The week works out which days have passed as it
-loads, so one left open past midnight crosses off the day just gone once it loads again, as when
-coming back to it.
-Previous, next and "This week" buttons. On a touch screen, swiping the days sideways changes the
-week as the buttons do, address included (MEA-45): to the left for the next week and to the right
-for the previous one, one week per swipe however far it goes. A swipe takes one finger going at
+**Menu.** "Menu" heads the page, with a "This week" button beside it only on another week, and
+the heading is as tall without it, so the days don't move when it comes or goes. Under it, arrow
+buttons named "Previous week" and "Next week" sit either side of the week's name: "This week ·
+Nov 29 to Dec 5", "Next week · Dec 6 to Dec 12" or "Last week · Nov 22 to Nov 28", or the dates
+alone for any other week. The dates have the year when it isn't this year, or when the week
+crosses into a new one, and keep together on a line of their own when they don't fit beside
+"This week" (MEA-284). The days run Sunday to Saturday (Q27b), so compact that on a 412 × 915
+phone on a Friday, with an ordinary dinner each day, the whole week, tonight's dinner included,
+fits on the first screen. Long notes and several dinners on a day still show in full, so they can
+make it longer.
+
+Each day before today, in the household's time zone, is one dimmed line on every week, with no
+card and nothing crossed off (MEA-284, replacing MEA-270 and MEA-278): its weekday and its date's
+number, such as "SUN 29", then its dinners, cut off with an ellipsis when they don't fit, or "Not
+planned". Each dinner there is what leads it, in bold, then the rest: its other dishes ("Baked
+Chicken, Mashed Potatoes, Green Beans"), its type for Eating out or Bringing a dish ("Thai Garden ·
+Eating out", "Potato Salad · Bringing a dish"), or a Leftovers dinner's note ("Leftovers · Baked
+chicken"). A day's dinners are separated by semicolons. What leads a dinner is its Main dishes, or
+its first dish when it has no Main; else an Eating out dinner's restaurant (MEA-58); else its
+type. Cooking at home is never named, so one with no dishes says "No dishes yet". A day before
+today still opens, and its dinners change, as any day's do. The week works out which days have
+passed as it loads, so one left open past midnight shows the day just gone as a line once it
+loads again, as when coming back to it.
+
+Today and each day after are a card: the weekday over the date's number, then each dinner, in
+the order they were added, under its label on a date with more than one (6.9), with a square
+image: the photo of its first dish with one, Main dishes first; the recipes' empty square when it
+has none; a fork and knife for Eating out; or a food container for Leftovers. A photo loads as it
+nears the screen, into a space its size, so nothing moves when it comes. Beside the image is what
+leads the dinner, in bold, then its type for Eating out or Bringing a dish (never Cooking at
+home), its Sides after "with", Desserts after "Dessert:" and Other dishes after "Also:", and its
+whole note, with its line breaks (MEA-59). A card with nothing planned has a dashed outline, "Not
+planned" and "+ Plan", which is no button of its own: the whole card opens the day, as every day
+does. Today's card stands out by more than its color: a thicker accent border, its date's number
+in a filled accent circle, a larger image, and "Tonight" over its first dinner. It keeps them when
+nothing is planned, with a dashed accent border.
+
+On a touch screen, swiping the days sideways changes the week as the arrows do, address included
+(MEA-45): to the left for the next week and to the right for the previous one, one week per swipe
+however far it goes. A swipe takes one finger going at
 least 60 pixels across and twice as far across as up or down, so a short, slanted or two-finger
 swipe, or scrolling, changes nothing, and a swipe never opens a day. Swiping elsewhere on the page
 doesn't change the week. The days follow a finger that sets off across, at least twice as far
 across as up or down over its first 10 pixels, with the week before or after beside them showing
 its days and dinners, and when it lifts they slide on into that week, or back into place when the
 swipe doesn't change the week, as when it's short or slanted, becomes a pinch or is interrupted
-(MEA-249). Only the days move: the heading, buttons and Requests stay put, and the page never
+(MEA-249). Only the days move: the heading, arrows and Requests stay put, and the page never
 scrolls sideways. The new week shows once its days are in place, with the page still scrolled where
 it was. A swipe made before then, while the days slide or that week loads, still counts (MEA-149):
 the days don't follow it, and once the week shows they slide on from it, a week for each such
@@ -1842,8 +1886,8 @@ open. The day under the pointer is outlined while dragging; "Not planned" days c
 and releasing on the same day or outside the days changes nothing. Touch never drags, so tapping
 still opens a day and swiping up and down scrolls. If someone cleared or moved the dragged day's dinners
 since the week loaded, nothing moves, the week shows the menu as it is now, and it says "Someone
-cleared or moved that day's dinners, so nothing moved." until the next drag, or until Previous,
-Next, This week or a swipe opens a week (MEA-147). Both days dim as soon as one is dropped on the
+cleared or moved that day's dinners, so nothing moved." until the next drag, or until an arrow,
+This week or a swipe opens a week (MEA-147). Both days dim as soon as one is dropped on the
 other and stay dimmed until the week shows them swapped, or says nothing moved; until then no day
 can be dragged, so dragging one again on a slow connection doesn't send the move twice (MEA-148).
 ("Check pantry" is hidden for now; 6.8.) Under the week, on every week,
@@ -1911,10 +1955,12 @@ changes in a row all go through; a switch that would now take a dish off asks fi
 change is refused, what waited isn't sent, and the page says why (MEA-128). Save on the servings
 or restaurant and note goes to the dinner's week, where that dinner's line says "Saved" for 3
 seconds, scrolled so that line is on screen, clear of the header and tabs; on a date with no
-dinner it plans it as the type shown. A day's only dinner is its whole row, which goes to the
-middle of the screen (MEA-192), and a row taller than the screen, as with a long note, shows its
-top line, with "Saved", just under the header. On a day with more than one dinner, the saved
-dinner's own line goes to the middle of the screen, however tall the day is (MEA-243). Leaving
+dinner it plans it as the type shown. A day before today is one line for all its dinners, and a
+card's only dinner is the whole card, either of which goes to the middle of the screen (MEA-192),
+and a card taller than the screen, as with a long note, shows its top, with "Saved", just under
+the header. On a card with more than one dinner, the saved dinner goes to the middle of the
+screen, however tall the card is (MEA-243). "Saved" is beside what leads the dinner on a card,
+and at the end of a day's line (MEA-284). Leaving
 with something typed
 asks first: "Leave without saving? What you typed may be lost." A name in the dish field that
 isn't added counts, since Save doesn't add it, and the question names it: "Leave without adding
@@ -2057,6 +2103,13 @@ Warmer and food-themed (Q39), following the phone's light or dark setting:
   what's selected still shows. A dinner's type, the tags Recipes is filtered by and the
   highlighted suggestion are filled in with the theme's colors for something selected, and the
   current tab keeps its bar along the top (MEA-229).
+- Home screen: added to a phone's home screen, Meals shows the tomato from `static/favicon.svg`
+  and opens as an app, without the browser's address bar or Back button (MEA-223). iPhone shows
+  `static/apple-touch-icon.png`, 180 px on the light theme's cream, since iOS shows a home-screen
+  icon's transparent pixels as black. Android Chrome's Install app, or Add to Home screen, reads
+  `static/manifest.webmanifest`: Meals, opening `/` standalone, with 192 and 512 px icons. Its
+  colors are the light theme's cream, since a manifest has one set rather than one for each
+  theme. There's no service worker, so Meals still needs a connection (Q10).
 
 Colors and fonts are defined once as variables, so changes after you see the first
 deploy are quick.
