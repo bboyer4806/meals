@@ -805,8 +805,11 @@ describe('promoteDishRequest', () => {
 		return request.id;
 	}
 
+	/** Adds the request to the date, giving the dinner it went on. */
 	function promote(requestId: number, to: DishDestination, date = DATE): number {
-		return promoteDishRequest(householdId, date, requestId, to, NOW);
+		const added = promoteDishRequest(householdId, date, requestId, to, NOW);
+		if (added.kind !== 'added') throw new Error(`${added.name} is already on the dinner`);
+		return added.dinnerId;
 	}
 
 	/** A new dinner, with the labels the page asked for. */
@@ -950,14 +953,25 @@ describe('promoteDishRequest', () => {
 		expect(getDay(householdId, DATE)[0]?.note).toHaveLength(2500);
 	});
 
-	it('refuses a dish already on the dinner and an archived recipe, changing nothing', () => {
+	it('changes nothing for a dish already on the dinner, and names it as it is now (MEA-198)', () => {
 		const dinnerId = makeDinner(householdId, DATE, { dishes: [[lasagna, 'main']] });
-		const again = requested('Lasagna');
+		const again = requested('Lasagna', 'Extra cheese');
+		updateDish(householdId, lasagna, recipe("Grandma's lasagna"), 'keep', [], NOW);
+		const before = everything();
+		expect(promoteDishRequest(householdId, DATE, again, { dinnerId }, NOW)).toEqual({
+			kind: 'onDinner',
+			name: "Grandma's lasagna"
+		});
+		expect(everything()).toEqual(before);
+		expect(listCompletedRequests(householdId)).toEqual([]);
+	});
+
+	it('refuses an archived recipe, changing nothing', () => {
+		const dinnerId = makeDinner(householdId, DATE);
 		const riceRequest = requested('Rice');
 		// The request keeps its recipe after it's archived (6.12).
 		setDishArchived(householdId, rice, true, NOW);
 		const before = everything();
-		expect(refusal(() => promote(again, { dinnerId }))).toBe('Lasagna is already on this dinner');
 		expect(refusal(() => promote(riceRequest, { dinnerId }))).toBe('Restore Rice before adding it');
 		expect(refusal(() => promote(riceRequest, newDinner(), '2026-10-09'))).toBe(
 			'Restore Rice before adding it'

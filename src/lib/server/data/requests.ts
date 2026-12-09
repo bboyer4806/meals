@@ -9,7 +9,8 @@ import {
 	addEatingOut,
 	addRequestedDish,
 	type DishDestination,
-	type NewDinnerLabels
+	type NewDinnerLabels,
+	type RequestedDishResult
 } from './dinners.ts';
 import { findDishByName, insertDish, setDishArchived } from './dishes.ts';
 import { listMembers } from './households.ts';
@@ -381,8 +382,9 @@ export function restoreAndEditRequest(
 /**
  * Puts a dish request's recipe on one of the date's dinners, with the request's note, and completes
  * the request, in one transaction (6.12; addRequestedDish says where it goes). When that can't be
- * done, nothing changes: the request stays active, and the date's dinners stay as they are. Not
- * found when someone completed or removed the request meanwhile. Returns the dinner's id.
+ * done, nothing changes: the request stays active, and the date's dinners stay as they are. That
+ * includes a recipe already on the dinner the page picked, which returns 'onDinner' (MEA-198). Not
+ * found when someone completed or removed the request meanwhile.
  */
 export function promoteDishRequest(
 	householdId: number,
@@ -390,16 +392,16 @@ export function promoteDishRequest(
 	requestId: number,
 	to: DishDestination,
 	now: number
-): number {
+): RequestedDishResult {
 	return transaction(() => {
 		// Only a dish request has a recipe to put on a dinner.
 		const request = findRequest(householdId, requestId, 'dish');
 		// The database keeps a dish on every dish request (dish_requests_kind_dish).
 		if (request.dishId === null) throw new Error(`Dish request ${requestId} has no dish`);
 		const requested = { dishId: request.dishId, note: request.note };
-		const dinnerId = addRequestedDish(householdId, date, to, requested, now);
-		completeRequest(householdId, requestId, now);
-		return dinnerId;
+		const added = addRequestedDish(householdId, date, to, requested, now);
+		if (added.kind === 'added') completeRequest(householdId, requestId, now);
+		return added;
 	});
 }
 
