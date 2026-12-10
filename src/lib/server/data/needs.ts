@@ -17,8 +17,10 @@ import {
 	createItem,
 	findItemByName,
 	getItem,
+	itemNameProblem,
 	setDefaultStore,
 	setItemArchived,
+	updateItem,
 	type Item
 } from './items.ts';
 import { getStore, requireActiveStore } from './stores.ts';
@@ -758,6 +760,28 @@ export function withLineChanges(
 	transaction(() => {
 		updateLine(householdId, needId, changes);
 		statusChange();
+	});
+}
+
+/**
+ * Saves the name on a line's sheet, then applies `change`, the rest of the sheet, as one change
+ * (design 7, Grocery list; MEA-311). A name other than the item's renames the item, as Items does:
+ * everywhere in the household, on its other lines and in history, recipes and party lists, and
+ * refused when another item has the name, archived or not. The same name changes nothing.
+ */
+export function withItemName<T>(
+	householdId: number,
+	needId: number,
+	itemName: string,
+	change: () => T
+): T {
+	return transaction(() => {
+		const line = getLine(householdId, needId);
+		if (itemName !== line.itemName) {
+			const renamed = updateItem(householdId, line.itemId, { name: itemName, notes: line.itemNotes });
+			if (renamed.kind === 'taken') error(400, itemNameProblem(itemName, renamed.archived));
+		}
+		return change();
 	});
 }
 

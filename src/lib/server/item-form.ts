@@ -1,6 +1,6 @@
 import { fail, isHttpError, type ActionFailure } from '@sveltejs/kit';
 import { z } from 'zod';
-import { setItemPhoto, updateItem, type ItemNameResult } from './data/items.ts';
+import { itemNameProblem, setItemPhoto, updateItem, type ItemNameResult } from './data/items.ts';
 import { transaction } from './db/index.ts';
 import { id, nameField, optionalText, parseForm, sentPhoto, type FormFailure } from './forms.ts';
 import { discardPhoto, savePhoto } from './photos.ts';
@@ -64,11 +64,7 @@ export async function saveItem(
 
 	if (saved.result.kind === 'taken') {
 		if (photoKey !== null) discardPhoto(photoKey);
-		return failure(
-			saved.result.archived
-				? `An archived item is already called ${changes.name}.`
-				: `An item is already called ${changes.name}.`
-		);
+		return failure(itemNameProblem(changes.name, saved.result.archived));
 	}
 	if (saved.previousKey !== null) discardPhoto(saved.previousKey);
 	return { action: ACTION };

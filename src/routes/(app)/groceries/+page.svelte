@@ -920,6 +920,22 @@
 			<form method="POST" action="?/update" use:enhance={submitSheet}>
 				{#if lineError?.where === 'sheet'}<p class="error" role="alert">{lineError.message}</p>{/if}
 				<input type="hidden" name="id" value={editing.id} />
+				<!-- A new name renames the item everywhere, as Items does (design 7, Grocery list;
+				     MEA-311). -->
+				<div class="field">
+					<label for="edit-name">Name</label>
+					<input
+						id="edit-name"
+						name="itemName"
+						required
+						maxlength="80"
+						value={editing.itemName}
+						aria-describedby="edit-name-help"
+					/>
+					<p class="muted help" id="edit-name-help">
+						A new name renames the item everywhere, in recipes and party lists too.
+					</p>
+				</div>
 				<div class="row field">
 					<div>
 						<label for="edit-quantity">Quantity</label>
@@ -1234,6 +1250,11 @@
 	.done .name {
 		text-decoration: line-through;
 		color: var(--muted);
+	}
+
+	.help {
+		font-size: 0.9rem;
+		margin: 0.25rem 0 0;
 	}
 
 	.actions {

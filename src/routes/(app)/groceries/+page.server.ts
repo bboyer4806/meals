@@ -17,6 +17,7 @@ import {
 	moveLine,
 	undoReceived,
 	updateLine,
+	withItemName,
 	withLineChanges,
 	type LineChanges,
 	type GroceryLine
@@ -105,6 +106,8 @@ const addSchema = z.object({
 // The edit sheet. Its status buttons submit the same fields, so they save the edits too.
 const updateSchema = z.object({
 	id,
+	// The item's name, checked as Items checks it (design 7, Grocery list; MEA-311).
+	itemName: nameField(80, 'a name'),
 	quantity,
 	unit,
 	store: z.union([lineStore, z.literal('new')]),
@@ -117,12 +120,14 @@ function changeLine(
 	data: z.output<typeof updateSchema>,
 	change: (changes: LineChanges) => void
 ) {
-	const { quantity, unit, note, store } = data;
-	const save = (storeId: number | null) => change({ quantity, unit, note, storeId });
-	if (store !== 'new') return save(storeIdOf(store));
-	const name = newStore.safeParse(data.newStore);
-	if (!name.success) error(400, name.error.issues[0]?.message ?? 'Enter a store name');
-	return withNewStore(householdId, name.data, save);
+	const { id: needId, itemName, quantity, unit, note, store } = data;
+	return withItemName(householdId, needId, itemName, () => {
+		const save = (storeId: number | null) => change({ quantity, unit, note, storeId });
+		if (store !== 'new') return save(storeIdOf(store));
+		const name = newStore.safeParse(data.newStore);
+		if (!name.success) error(400, name.error.issues[0]?.message ?? 'Enter a store name');
+		return withNewStore(householdId, name.data, save);
+	});
 }
 
 // A store's Mark all sends the lines its confirmation counted, and changes only those (6.2).

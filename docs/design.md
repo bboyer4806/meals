@@ -690,8 +690,9 @@ and proposals at it, so revoking it deletes them too.
 | To Order or Ordered | Got fewer (enter the amount you got)                       | A Received line for that amount, and the original is To Order with the rest (Q20). The amount must be less than the line's ("Enter an amount less than 0.2"), and when the rest rounds to nothing (6.5), the whole line is received instead (MEA-92). A store is required. If the line was To Order, the store becomes the item's default store (6.3). |
 | Received today      | Tap again                                                  | Back to Ordered if it had been ordered, otherwise To Order, with the store it had, so a store picked under "Where did you get it?" comes off again (addition 2.2.3, MEA-115). If checking it off made its store the item's default store, the default goes back to what it was, if it's still that store (6.3). Back To Order, it joins the item's oldest To Order line in the same unit (6.5), at the same store and with the same note, which keeps its unit, so undoing what Got fewer received leaves one line, as before: 3 cups, not lines of 1 and 2 (MEA-225). |
 
-Lines that are To Order or Ordered can be edited (quantity, unit, store, note), dragged to
-another store (section 7, Grocery list; MEA-281) or deleted. Received lines leave the list, apart
+Lines that are To Order or Ordered can be edited (quantity, unit, store, note, and their item's
+name, which renames the item everywhere; MEA-311), dragged to another store (section 7, Grocery
+list; MEA-281) or deleted. Received lines leave the list, apart
 from "received today", and are kept as history (Q21). A line can hold quantities for party lists,
 which these changes keep up to date: Got fewer gives them what arrived first (6.15).
 
@@ -1524,10 +1525,25 @@ store under "Where did you get it?" goes on the same way. While the line is stil
 Meals can't be reached, focus stays on its circle, and undoing a check-off leaves focus on the
 line's circle, wherever the line now is, or on the circle of the line it went back into (6.2,
 MEA-225).
-Tapping a row opens an edit sheet: quantity, unit, store, note, Mark ordered, Didn't come, Got
+Tapping a row opens an edit sheet: name, quantity, unit, store, note, Mark ordered, Didn't come, Got
 fewer, and Delete. When a change closes the sheet and the row can still be tapped, focus goes back
 to the row, also when the change moved it, as Mark ordered does (MEA-167). An item's notes (brand,
 size) show under its name, and its image, if it has one, beside it (Item images, below).
+
+The sheet's Name starts as the item's name, and a new one renames the item as Items does
+(MEA-311): everywhere in the household, on the item's other lines and on Items, Grocery History,
+recipes and party lists, which all point at the same item. The item keeps its notes, image and
+usual store, and the line keeps its amount, store, status and note. Under the field, the sheet
+says "A new name renames the item everywhere, in recipes and party lists too." Every item is the
+household's own, the standard items included (6.13), so no other household sees the change. The
+name is checked and stored as Items does it (4.5): up to 80 characters, and neither empty nor only
+spaces ("Enter a name"). A name another item has, archived or not, ignoring case (2.3),
+is refused with Items' words, "An item is already called Eggs." or "An archived item is already
+called Eggs.", so the sheet never makes a second item of that name or switches the line to
+another item. The same name leaves the item as it is, and a change of case renames it. Save and
+the status buttons save the name with the line's other fields as one change: when any of it is
+refused, nothing changes, and the sheet stays open with what was typed and says why at its top.
+Closing the sheet changes nothing.
 
 Dragging a line To Order or Ordered onto another store's group moves it there, without opening its
 sheet (MEA-281). A mouse drags once it moves a few pixels, as a day does on the Menu, so a click

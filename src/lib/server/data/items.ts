@@ -171,6 +171,16 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 export type ItemNameResult = { kind: 'saved' } | { kind: 'taken'; archived: boolean };
 
 /**
+ * What a name another item has says, on Items and on a grocery line's sheet (design 7, Items and
+ * Grocery list; MEA-311).
+ */
+export function itemNameProblem(name: string, archived: boolean): string {
+	return archived
+		? `An archived item is already called ${name}.`
+		: `An item is already called ${name}.`;
+}
+
+/**
  * Adds an item to the catalog with its notes and image, as an AI assistant proposes one (design
  * 6.17), unless an item already has its name, archived ones included.
  */
