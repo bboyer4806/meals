@@ -3,8 +3,17 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db/index.ts';
 import { groceryNeeds, items, stores } from '../db/schema.ts';
-import { expectHttpError, freshDb, makeHousehold, makeStore } from '../testing.ts';
-import { setDefaultStore, setItemArchived } from './items.ts';
+import {
+	expectHttpError,
+	freshDb,
+	ingredient,
+	makeDish,
+	makeHousehold,
+	makeStore,
+	recipe
+} from '../testing.ts';
+import { getDish } from './dishes.ts';
+import { createItem, setDefaultStore, setItemArchived, updateItem } from './items.ts';
 import {
 	addNeed,
 	deleteLine,
@@ -19,10 +28,12 @@ import {
 	moveLine,
 	undoReceived,
 	updateLine,
+	withItemName,
 	withLineChanges,
 	type AddInput,
 	type LineChanges
 } from './needs.ts';
+import { addPartyItem, createPartyList, getPartyList } from './party-lists.ts';
 import { createStore, listStores, withNewStore } from './stores.ts';
 
 const TZ = 'America/Chicago';
@@ -738,6 +749,125 @@ describe('moving a line to another store', () => {
 	});
 });
 
+// A line's sheet renames its item as Items does, everywhere in the household (design 7, Grocery
+// list; MEA-311).
+describe("renaming a line's item from its sheet", () => {
+	/**
+	 * Saves the line's sheet with the name `itemName`, and its other fields as they are or as
+	 * `changes` has them.
+	 */
+	function saveSheet(needId: number, itemName: string, changes: Partial<LineChanges> = {}) {
+		const { quantity, unit, storeId, note } = lines(householdId).find((l) => l.id === needId)!;
+		withItemName(householdId, needId, itemName, () =>
+			updateLine(householdId, needId, { quantity, unit, storeId, note, ...changes })
+		);
+	}
+
+	function itemsOf(household: number) {
+		return db().select().from(items).where(eq(items.householdId, household)).all();
+	}
+
+	it('renames the item everywhere in the household, keeping it and its lines as they were', () => {
+		add(householdId, { itemName: 'Milk', quantity: 2, unit: 'gal', store: walmart });
+		const received = onlyLine(householdId);
+		markOrdered(householdId, received.id, undefined, NOON);
+		add(householdId, { itemName: 'Milk', quantity: 1, unit: 'gal', store: aldi, resolution: 'add' });
+		markReceived(householdId, received.id, undefined, NOON);
+		const line = lines(householdId).find((l) => l.status === 'to_order')!;
+		updateItem(householdId, line.itemId, { name: 'Milk', notes: '2%' });
+		const pancakes = makeDish(
+			householdId,
+			recipe('Pancakes', { ingredients: [ingredient('Milk', 1, 'cup')] })
+		);
+		const brunch = createPartyList(householdId, 'Brunch', NOON);
+		addPartyItem(householdId, brunch, { itemName: 'Milk', quantity: 1, unit: 'gal' }, NOON);
+		const before = lines(householdId);
+		const item = itemsOf(householdId).find((row) => row.id === line.itemId);
+
+		saveSheet(line.id, 'Whole milk');
+
+		// The same item, renamed, and the same lines, with their amounts, stores, statuses and notes.
+		expect(itemsOf(householdId).find((row) => row.id === line.itemId)).toEqual({
+			...item,
+			name: 'Whole milk'
+		});
+		expect(lines(householdId)).toEqual(before.map((l) => ({ ...l, itemName: 'Whole milk' })));
+		expect(listHistory(householdId, '', 10).map((l) => l.itemName)).toEqual(['Whole milk']);
+		expect(getDish(householdId, pancakes).ingredients).toMatchObject([
+			{ itemId: line.itemId, itemName: 'Whole milk' }
+		]);
+		expect(getPartyList(householdId, brunch).items).toMatchObject([
+			{ itemId: line.itemId, itemName: 'Whole milk' }
+		]);
+	});
+
+	it('changes nothing about the item when the name is the same, and takes a change of case', () => {
+		add(householdId, { itemName: 'Milk', store: walmart });
+		const line = onlyLine(householdId);
+		const before = itemsOf(householdId);
+
+		saveSheet(line.id, 'Milk', { quantity: 3 });
+		expect(itemsOf(householdId)).toEqual(before);
+		expect(onlyLine(householdId)).toEqual({ ...line, quantity: 3 });
+
+		saveSheet(line.id, 'milk');
+		expect(onlyLine(householdId)).toEqual({ ...line, itemName: 'milk', quantity: 3 });
+		expect(itemsOf(householdId)).toHaveLength(before.length);
+	});
+
+	it('refuses a name another item has, archived or not, as Items does, changing nothing', () => {
+		add(householdId, { itemName: 'Milk', quantity: 2, store: walmart });
+		add(householdId, { itemName: 'Eggs', store: walmart });
+		setItemArchived(householdId, createItem(householdId, 'Oat milk', NOON).id, true, NOON);
+		const milk = lineFor(householdId, 'Milk');
+		const before = { lines: lines(householdId), items: itemsOf(householdId) };
+
+		expect(refusal(() => saveSheet(milk.id, 'EGGS', { quantity: 5 }))).toBe(
+			'An item is already called EGGS.'
+		);
+		expect(refusal(() => saveSheet(milk.id, 'oat milk', { quantity: 5 }))).toBe(
+			'An archived item is already called oat milk.'
+		);
+		expect({ lines: lines(householdId), items: itemsOf(householdId) }).toEqual(before);
+	});
+
+	it('renames with a status change as one change, or not at all', () => {
+		add(householdId, { itemName: 'Bread', quantity: 2, store: walmart });
+		const bread = onlyLine(householdId);
+		const edits = { quantity: 2, unit: null, storeId: walmart, note: null };
+		withItemName(householdId, bread.id, 'Sourdough', () =>
+			withLineChanges(householdId, bread.id, edits, () =>
+				markOrdered(householdId, bread.id, undefined, NOON)
+			)
+		);
+		expect(onlyLine(householdId)).toMatchObject({
+			id: bread.id,
+			itemName: 'Sourdough',
+			status: 'ordered'
+		});
+
+		// A change the line can't take, such as ordering it without a store, keeps the old name.
+		add(householdId, { itemName: 'Eggs' });
+		const eggs = lineFor(householdId, 'Eggs');
+		const noStore = { quantity: 1, unit: null, storeId: null, note: null };
+		const orderEggs = () =>
+			withItemName(householdId, eggs.id, 'Brown eggs', () =>
+				withLineChanges(householdId, eggs.id, noStore, () =>
+					markOrdered(householdId, eggs.id, undefined, NOON)
+				)
+			);
+		expect(refusal(orderEggs)).toBe('Pick a store first');
+		expect(lineFor(householdId, 'Eggs')).toEqual(eggs);
+
+		// So does a received line, which can no longer be edited.
+		markReceived(householdId, bread.id, undefined, NOON);
+		expect(refusal(() => saveSheet(bread.id, 'Rye'))).toBe(
+			'Received lines can no longer be edited'
+		);
+		expect(lineFor(householdId, 'Sourdough').status).toBe('received');
+	});
+});
+
 describe('listing', () => {
 	it('shows received lines only on the day they were received', () => {
 		add(householdId, { itemName: 'Milk', store: walmart });
@@ -812,7 +942,7 @@ describe("another household's lines", () => {
 		};
 	}
 
-	it("can't be ordered, received, edited, moved, undone or deleted, and stay as they were (4.5)", () => {
+	it("can't be ordered, received, edited, renamed, moved, undone or deleted, and stay as they were (4.5)", () => {
 		const other = makeHousehold(TZ).householdId;
 		const target = makeStore(other, 'Target');
 		for (const itemName of ['Eggs', 'Milk', 'Bread']) add(other, { itemName, quantity: 2, store: target });
@@ -839,6 +969,8 @@ describe("another household's lines", () => {
 		);
 		expectHttpError(() => moveLine(householdId, eggs, null), 404);
 		expectHttpError(() => deleteLine(householdId, eggs), 404);
+		// Nor can their item be renamed from their line's sheet (MEA-311).
+		expectHttpError(() => withItemName(householdId, eggs, 'Ours', () => {}), 404);
 		expect(rowsOf(other)).toEqual(before);
 	});
 });

@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3';
 import {
 	UNREACHABLE,
 	addItem as addCatalogItem,
+	addRecipe,
 	addStore,
 	dropActions,
 	expect,
@@ -493,6 +494,14 @@ test("can't change another household's lines", async ({ page, db, person, baseUR
 	});
 	expect(moved.status()).toBe(404);
 	expect(db.prepare('select store_id from grocery_needs where id = ?').pluck().get(line)).toBeNull();
+
+	// Nor rename their item from the line's sheet (MEA-311).
+	const renamed = await page.request.post('/groceries?/update', {
+		form: { id: String(line), itemName: 'Ours', quantity: '1', unit: '', store: 'none', note: '' },
+		headers: { origin: baseURL ?? '', 'x-sveltekit-action': 'true' }
+	});
+	expect(renamed.status()).toBe(404);
+	expect(db.prepare('select name from items where id = ?').pluck().get(item)).toBe('Secret');
 });
 
 test('fills in the unit and store when the typed name matches an item', async ({
@@ -694,6 +703,96 @@ test('saves the sheet edits with Mark ordered, and starts fresh when reopened', 
 	await expect(dialog).toHaveCount(0);
 	await expect(aldi.getByRole('button', { name: /^Bread\s*5 loaves\s*whole wheat/ })).toBeVisible();
 	await expect(aldi.getByRole('heading', { name: 'Ordered' })).toBeVisible();
+});
+
+// A line's sheet renames its item as Items does: everywhere in the household, on its other lines
+// and in recipes, keeping the item and the line (design 7, Grocery list; MEA-311).
+test("renames an item everywhere from a line's sheet, keeping the line as it was", async ({
+	page,
+	db,
+	person
+}) => {
+	const aldi = addStore(db, person.householdId, 'Aldi');
+	const walmart = addStore(db, person.householdId, 'Walmart');
+	addLine(db, person.householdId, 'Milk', { storeId: aldi, unit: 'gal', note: 'blue cap' });
+	addLine(db, person.householdId, 'Milk', { storeId: walmart, unit: 'gal', ordered: true });
+	const pancakes = addRecipe(db, person.householdId, {
+		name: 'Pancakes',
+		ingredients: [{ item: 'Milk', amount: 1, unit: 'cup' }]
+	});
+	const milk = addCatalogItem(db, person.householdId, 'Milk');
+	const lineId = db
+		.prepare('select id from grocery_needs where store_id = ?')
+		.pluck()
+		.get(aldi) as number;
+	await open(page, '/groceries');
+
+	await lineIn(page, 'Aldi', 'Milk').click();
+	const sheet = page.getByRole('dialog', { name: 'Milk' });
+	const name = sheet.getByLabel('Name', { exact: true });
+	await expect(name).toHaveValue('Milk');
+	await expect(name).toHaveAccessibleDescription(
+		'A new name renames the item everywhere, in recipes and party lists too.'
+	);
+	await name.fill('Whole milk');
+	await sheet.getByRole('button', { name: 'Save' }).click();
+	await expect(sheet).toBeHidden();
+
+	// The same line shows the new name, with its amount, store and note, and so does the item's
+	// ordered line.
+	await expect(page.locator(`#line-${lineId}`)).toHaveAccessibleName(/^Whole milk\s*2 gal\s*blue cap/);
+	await expect(page.locator(`#line-${lineId}`)).toBeFocused();
+	await expect(group(page, 'Walmart').getByRole('heading', { name: 'Ordered' })).toBeVisible();
+	await expect(lineIn(page, 'Walmart', 'Whole milk')).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Milk/ })).toHaveCount(0);
+	expect(db.prepare('select name from items where id = ?').pluck().get(milk)).toBe('Whole milk');
+
+	await open(page, `/recipes/${pancakes}`);
+	const ingredients = page.locator('section', {
+		has: page.getByRole('heading', { name: 'Ingredients', level: 2 })
+	});
+	await expect(ingredients.getByRole('listitem')).toHaveText(['1 cup Whole milk']);
+});
+
+test('says why a name is refused, keeps what was typed, and Close changes nothing', async ({
+	page,
+	db,
+	person
+}) => {
+	const aldi = addStore(db, person.householdId, 'Aldi');
+	addLine(db, person.householdId, 'Milk', { storeId: aldi });
+	addLine(db, person.householdId, 'Eggs', { storeId: aldi });
+	await open(page, '/groceries');
+	await lineIn(page, 'Aldi', 'Milk').click();
+	const sheet = page.getByRole('dialog', { name: 'Milk' });
+	const name = sheet.getByLabel('Name', { exact: true });
+	const save = sheet.getByRole('button', { name: 'Save' });
+
+	// A name another item has.
+	await name.fill('eggs');
+	await sheet.getByLabel('Quantity').fill('5');
+	await save.click();
+	await expect(sheet.getByRole('alert')).toHaveText('An item is already called eggs.');
+	await expect(name).toHaveValue('eggs');
+	await expect(sheet.getByLabel('Quantity')).toHaveValue('5');
+
+	// Only spaces, and nothing at all, which isn't sent.
+	await name.fill('   ');
+	await save.click();
+	await expect(sheet.getByRole('alert')).toHaveText('Enter a name');
+	await name.fill('');
+	await save.click();
+	expect(await name.evaluate((input: HTMLInputElement) => input.validity.valueMissing)).toBe(true);
+	await expect(sheet).toBeVisible();
+
+	// Closed, the line and its item are as they were, and the sheet opens with them.
+	await sheet.getByRole('button', { name: 'Close' }).click();
+	await expect(sheet).toBeHidden();
+	expect(stored(db, person.householdId, 'Milk')).toMatchObject({ quantity: 2 });
+	await lineIn(page, 'Aldi', 'Milk').click();
+	await expect(name).toHaveValue('Milk');
+	await expect(sheet.getByLabel('Quantity')).toHaveValue('2');
+	await expect(sheet.getByRole('alert')).toHaveCount(0);
 });
 
 // Mark ordered moves the line, taking away the button that opened its sheet, so focus used to go
