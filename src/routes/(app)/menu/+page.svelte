@@ -10,6 +10,7 @@
 	import ItemInput from '#lib/components/ItemInput.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
 	import { formatDateLabel } from '#lib/dates.ts';
+	import { Drag } from '#lib/drag.svelte.ts';
 	import { DINNER_TYPE_LABELS, REQUEST_NAME_MAX, REQUEST_NOTE_MAX } from '#lib/menu.ts';
 
 	let { data } = $props();
@@ -74,6 +75,8 @@
 		// it showed on, so it goes when Previous, Next, This week or a swipe opens a week (MEA-147).
 		moveError = '';
 		requestsError = '';
+		// So does a day held or dragged meanwhile, which goes only to a day of its own week (MEA-309).
+		drag.cancel();
 		clearTimeout(savedTimer);
 		const dinnerId = to.url.searchParams.get('saved');
 		saved = dinnerId;
@@ -379,74 +382,48 @@
 		});
 	}
 
-	// Dragging a day onto another swaps their dinners, like Move to another date (2.2.2, 6.9).
-	// Only a mouse drags (trackpads report as one), so on touch screens tapping still opens a day
-	// and swiping scrolls or changes the week (above). A drag starts once the pointer moves a few
-	// pixels; a click without that still opens the day.
+	// Dragging a day onto another swaps their dinners, like Move to another date (2.2.2, 6.9): with
+	// a mouse, or a finger held on it for a moment, so a tap still opens a day and a swipe still
+	// scrolls or changes the week (#lib/drag.svelte.ts; MEA-309). Once a finger drags a day, it
+	// doesn't swipe the week. A day with nothing planned doesn't drag, and a day goes only to
+	// another day of the week that shows.
 	//
 	// From the drop until the move is in, both days are dimmed and no day drags, so a day dragged
 	// again on a slow connection isn't refused as if someone else had moved it (design 7, Menu;
 	// MEA-148).
 
-	const DRAG_DISTANCE = 5;
 	const MOVED_SINCE = "Someone cleared or moved that day's dinners, so nothing moved.";
 
-	let press: { from: string; dinnerId: number; x: number; y: number } | null = null;
-	let dragging = $state<{ from: string; dinnerId: number } | null>(null);
-	let dropTarget = $state<string | null>(null);
-	// The drop's click would open the day under it.
-	let swallowClick = false;
 	// The move on its way, from the drop until the week shows its answer.
 	let move = $state<{ from: string; to: string; dinnerId: number } | null>(null);
 	let moveForm = $state<HTMLFormElement>();
 	let moveError = $state('');
 
-	function pressDay(event: PointerEvent, from: string, dinnerId: number | undefined) {
-		if (event.pointerType !== 'mouse' || event.button !== 0 || dinnerId === undefined) return;
-		if (move !== null) return;
-		press = { from, dinnerId, x: event.clientX, y: event.clientY };
-		// Keeps the drag's events coming when the pointer leaves the window.
-		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-	}
-
-	/** The day under the pointer, if any. */
-	function dayAt(event: PointerEvent): string | null {
-		const row = document.elementFromPoint(event.clientX, event.clientY)?.closest('a.day');
-		return row instanceof HTMLElement ? (row.dataset.date ?? null) : null;
-	}
-
-	function movePointer(event: PointerEvent) {
-		if (press && !dragging) {
-			if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < DRAG_DISTANCE) return;
-			dragging = { from: press.from, dinnerId: press.dinnerId };
+	const drag = new Drag<{ from: string; dinnerId: number }, string>({
+		targetAt: (x, y, { from }) => {
+			const to = dayAt(x, y);
+			return to === from ? null : to;
+		},
+		start: () => {
 			moveError = '';
-			window.getSelection()?.removeAllRanges();
+			// The finger drags the day now, so it doesn't swipe the week too.
+			letGo();
+		},
+		drop: ({ from, dinnerId }, to) => {
+			move = { from, to, dinnerId };
+			void tick().then(() => moveForm?.requestSubmit());
 		}
-		if (dragging) dropTarget = dayAt(event);
+	});
+
+	function pressDay(event: PointerEvent, from: string, dinnerId: number | undefined) {
+		if (dinnerId === undefined || move !== null) return;
+		drag.press(event, { from, dinnerId });
 	}
 
-	function release(event: PointerEvent) {
-		const drag = dragging;
-		endDrag();
-		if (!drag) return;
-		swallowClick = true;
-		const to = dayAt(event);
-		if (to === null || to === drag.from) return;
-		move = { from: drag.from, to, dinnerId: drag.dinnerId };
-		void tick().then(() => moveForm?.requestSubmit());
-	}
-
-	function endDrag() {
-		press = null;
-		dragging = null;
-		dropTarget = null;
-	}
-
-	function clickCapture(event: MouseEvent) {
-		if (!swallowClick) return;
-		swallowClick = false;
-		event.preventDefault();
-		event.stopPropagation();
+	/** The day at a point on the screen, if any. */
+	function dayAt(x: number, y: number): string | null {
+		const row = document.elementFromPoint(x, y)?.closest('a.day');
+		return row instanceof HTMLElement ? (row.dataset.date ?? null) : null;
 	}
 
 	// Someone may have cleared or moved the dragged day's dinners since the page loaded; the week
@@ -641,14 +618,6 @@
 	{/if}
 {/snippet}
 
-<svelte:window
-	onpointerdown={() => (swallowClick = false)}
-	onpointermove={movePointer}
-	onpointerup={release}
-	onpointercancel={endDrag}
-	onclickcapture={clickCapture}
-/>
-
 {#if moveError}<p class="error" role="alert">{moveError}</p>{/if}
 
 <form method="POST" action="?/move" hidden bind:this={moveForm} use:enhance={submitMove}>
@@ -688,7 +657,7 @@
      no control of its own. -->
 <div class="slider" role="presentation" ontouchstart={startSwipe}>
 	<div class="track" class:loading bind:this={track} style:transform="translateX({shift})">
-		<ol class="days" class:dragging={dragging !== null} aria-busy={move !== null}>
+		<ol class="days" class:dragging={drag.dragged !== null} aria-busy={move !== null}>
 			{#each data.days as day (day.date)}
 				{@const isToday = day.date === data.today}
 				<!-- A day before today, in the household's time zone, is a line, and today and the
@@ -702,16 +671,16 @@
 						class:card={!past}
 						class:today={isToday}
 						class:unplanned={!past && day.dinners.length === 0}
-						class:source={dragging?.from === day.date}
+						class:source={drag.dragged?.from === day.date}
 						class:busy={move?.from === day.date || move?.to === day.date}
-						class:target={dragging !== null &&
-							dropTarget === day.date &&
-							dropTarget !== dragging.from}
+						class:target={drag.target === day.date}
 						href="/menu/{day.date}"
 						aria-current={isToday ? 'date' : undefined}
 						data-date={day.date}
 						draggable="false"
 						onpointerdown={(event) => pressDay(event, day.date, day.dinners[0]?.id)}
+						oncontextmenu={drag.noHoldMenu}
+						{@attach drag.stopScrolling}
 					>
 						{@render dayDetails(day)}
 					</a>
@@ -1297,9 +1266,16 @@
 		font-size: 0.95rem;
 	}
 
-	/* While dragging, text doesn't get selected and the day under the pointer is outlined. */
-	.dragging {
+	/* Holding a day selects none of its text and opens no menu or link preview, so a finger held
+	   there starts a drag (MEA-309). */
+	a.day {
+		-webkit-user-select: none;
 		user-select: none;
+		-webkit-touch-callout: none;
+	}
+
+	/* While dragging, the day under the pointer is outlined. */
+	.dragging {
 		cursor: grabbing;
 	}
 

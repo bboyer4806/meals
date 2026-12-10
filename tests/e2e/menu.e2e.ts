@@ -137,6 +137,13 @@ function scrolled(page: Page) {
 	return page.evaluate(() => window.scrollY);
 }
 
+/** Whether the page is scrolled as far down as it goes. */
+function atBottom(page: Page) {
+	return page.evaluate(
+		() => Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight
+	);
+}
+
 /**
  * Opens a phone's keyboard `height` pixels tall, or closes it with 0, as Chrome on Android does:
  * it covers the bottom of the screen, shortening the visual viewport, the part of the page on
@@ -7160,8 +7167,36 @@ test("asks again for Add a dinner's labels when someone else changed the day's d
 	expect(labels(three)).toEqual(['Adults', 'Guests']);
 });
 
-// Dragging a day onto another in the week (design 7, Menu; 2.2.2). Only a mouse or trackpad drags,
-// so these run without touch.
+/** The middle of a day's row on the screen. */
+async function center(page: Page, date: string) {
+	const box = await day(page, date).boundingBox();
+	if (!box) throw new Error(`No row for ${date}`);
+	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** Next week's Sunday to Saturday, so every day shows in one week. */
+function nextWeek() {
+	const sunday = addDays(sundayOf(today()), 7);
+	return [0, 1, 2, 3, 4, 5, 6].map((days) => addDays(sunday, days)) as [
+		string,
+		string,
+		string,
+		string,
+		string,
+		string,
+		string
+	];
+}
+
+/** The ids of a date's dinners, in the order they were added. */
+const ids = (db: Database.Database, householdId: number, date: string) =>
+	db
+		.prepare('select id from dinners where household_id = ? and date = ? order by id')
+		.pluck()
+		.all(householdId, date);
+
+// Dragging a day onto another in the week (design 7, Menu; 2.2.2) with a mouse or trackpad, so
+// these run without touch. The tests after them drag with a finger (MEA-309).
 test.describe('dragging days in the week', () => {
 	test.use({ isMobile: false, hasTouch: false });
 
@@ -7175,32 +7210,6 @@ test.describe('dragging days in the week', () => {
 		await page.mouse.move(end.x, end.y, { steps: 8 });
 		await page.mouse.up();
 	}
-
-	async function center(page: Page, date: string) {
-		const box = await day(page, date).boundingBox();
-		if (!box) throw new Error(`No row for ${date}`);
-		return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-	}
-
-	/** Next week's Sunday to Saturday, so every day shows in one week. */
-	function nextWeek() {
-		const sunday = addDays(sundayOf(today()), 7);
-		return [0, 1, 2, 3, 4, 5, 6].map((days) => addDays(sunday, days)) as [
-			string,
-			string,
-			string,
-			string,
-			string,
-			string,
-			string
-		];
-	}
-
-	const ids = (db: Database.Database, householdId: number, date: string) =>
-		db
-			.prepare('select id from dinners where household_id = ? and date = ? order by id')
-			.pluck()
-			.all(householdId, date);
 
 	test('swaps two days, moves onto a day not planned, and keeps the week open', async ({
 		page,
@@ -7232,7 +7241,7 @@ test.describe('dragging days in the week', () => {
 		// Menu help tells people about it.
 		await page.getByRole('banner').getByRole('button', { name: 'Help', exact: true }).click();
 		await expect(page.getByRole('dialog', { name: 'Help: Menu' })).toContainText(
-			'On a computer, drag a day onto another day to swap their dinners.'
+			'Drag a day onto another day to swap their dinners. On a phone, hold the day for a moment first.'
 		);
 	});
 
@@ -7427,41 +7436,558 @@ test.describe('dragging days in the week', () => {
 		await expect(day(page, tue).locator('.note')).toHaveText('Taco night');
 		expect(sent).toBe(2);
 	});
+
+	test('scrolls the page while a day is dragged near the tab bar or the header, to a day off the screen (MEA-221)', async ({
+		page,
+		db,
+		person
+	}) => {
+		const week = nextWeek();
+		const [sun, , , , , , sat] = week;
+		// Long notes on every day, so the week is a few screens long.
+		const note = (date: string) => [date, ...Array.from({ length: 7 }, () => 'More')].join('\n');
+		const dinners = week.map((date) =>
+			addDinner(db, person.householdId, date, { type: 'leftovers', note: note(date) })
+		);
+		await open(page, `/menu?week=${sun}`);
+		await expect(day(page, sat)).not.toBeInViewport();
+		const header = await page.locator('header').boundingBox();
+		const tabs = await page.getByRole('navigation', { name: 'Main' }).boundingBox();
+		if (!header || !tabs) throw new Error('No header or tab bar');
+
+		// Down to just above the tab bar, where the page scrolls to its end, then onto Saturday.
+		const start = await center(page, sun);
+		await page.mouse.move(start.x, start.y);
+		await page.mouse.down();
+		await page.mouse.move(start.x, tabs.y - 10, { steps: 8 });
+		await expect.poll(() => atBottom(page)).toBe(true);
+		const end = await center(page, sat);
+		await page.mouse.move(end.x, end.y, { steps: 4 });
+		await expect(day(page, sat)).toHaveClass(/\btarget\b/);
+		await page.mouse.up();
+		await expect(day(page, sat).locator('.note')).toContainText(sun);
+		expect(ids(db, person.householdId, sat)).toEqual([dinners[0]]);
+		expect(ids(db, person.householdId, sun)).toEqual([dinners[6]]);
+
+		// Up to just under the header, where the page scrolls back to its top, then onto Sunday.
+		const from = await center(page, sat);
+		await page.mouse.move(from.x, from.y);
+		await page.mouse.down();
+		await page.mouse.move(from.x, header.y + header.height + 10, { steps: 8 });
+		await expect.poll(() => scrolled(page)).toBe(0);
+		const back = await center(page, sun);
+		await page.mouse.move(back.x, back.y, { steps: 4 });
+		await expect(day(page, sun)).toHaveClass(/\btarget\b/);
+		await page.mouse.up();
+		await expect(day(page, sun).locator('.note')).toContainText(sun);
+		expect(ids(db, person.householdId, sun)).toEqual([dinners[0]]);
+		expect(ids(db, person.householdId, sat)).toEqual([dinners[6]]);
+		await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sun}$`));
+	});
 });
 
-test('never drags on touch: pressing and moving on a day moves nothing', async ({
-	page,
-	db,
-	person
-}) => {
-	const sunday = addDays(sundayOf(today()), 7);
-	const [mon, tue] = [1, 2].map((days) => addDays(sunday, days)) as [string, string];
-	const tacosId = addDinner(db, person.householdId, mon, { note: 'Taco night' });
-	await open(page, `/menu?week=${sunday}`);
+// Dragging a day with a finger, held still on it for a moment first, swaps or moves its dinners as
+// a mouse does (design 7, Menu; MEA-309). These send real touch input, as a phone does; page.mouse
+// would send a mouse pointer even on the Pixel 7.
+test.describe('dragging days in the week with a finger', () => {
+	type Point = { x: number; y: number };
 
-	// Real touch input; page.mouse would send a mouse pointer even on the Pixel 7.
-	const from = await day(page, mon).boundingBox();
-	const to = await day(page, tue).boundingBox();
-	if (!from || !to) throw new Error('No rows');
-	const point = (box: typeof from) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
-	const cdp = await page.context().newCDPSession(page);
-	await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(from)] });
-	// A long press first, as some browsers start a drag with one.
-	await page.waitForTimeout(800);
-	for (let step = 1; step <= 8; step += 1) {
-		const y = from.y + from.height / 2 + ((to.y - from.y) * step) / 8;
-		await cdp.send('Input.dispatchTouchEvent', {
-			type: 'touchMove',
-			touchPoints: [{ x: point(from).x, y }]
-		});
+	/** The middle of what's there, on the screen. */
+	async function middleOf(on: Locator): Promise<Point> {
+		const box = await on.boundingBox();
+		if (!box) throw new Error('Nothing there to press');
+		return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 	}
-	await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 
-	await expect(page.locator('a.day.target')).toHaveCount(0);
-	await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sunday}$`));
-	await expect(day(page, mon).locator('.note')).toHaveText('Taco night');
-	await expect(day(page, tue)).toContainText('Not planned');
-	expect(dinnerRow(db, person.householdId, mon)?.id).toBe(tacosId);
+	/** The page has taken in what the finger did, which it does with its next frames. */
+	function nextFrames(page: Page) {
+		return page.evaluate(
+			() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+		);
+	}
+
+	/**
+	 * A finger pressed on the middle of what's there, which the test holds still, moves and lifts,
+	 * or the browser cancels, as when it takes the touch for itself.
+	 */
+	async function press(on: Locator) {
+		const page = on.page();
+		const cdp = await page.context().newCDPSession(page);
+		let finger = await middleOf(on);
+		let second: Point | null = null;
+		const send = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel') =>
+			cdp.send('Input.dispatchTouchEvent', {
+				type,
+				touchPoints:
+					type === 'touchEnd' || type === 'touchCancel'
+						? []
+						: [{ id: 0, ...finger }, ...(second ? [{ id: 1, ...second }] : [])]
+			});
+		await send('touchStart');
+		return {
+			/** Holds it still for longer than a drag takes to start. */
+			hold: () => page.waitForTimeout(800),
+			/** Moves it in steps to the middle of what's there, or to a point on the screen. */
+			async moveTo(to: Locator | Point) {
+				const from = finger;
+				const end = 'x' in to ? to : await middleOf(to);
+				for (let step = 1; step <= 8; step += 1) {
+					finger = {
+						x: from.x + ((end.x - from.x) * step) / 8,
+						y: from.y + ((end.y - from.y) * step) / 8
+					};
+					await send('touchMove');
+				}
+				await nextFrames(page);
+			},
+			/** A second finger lands on what's there, as a pinch starts. */
+			async addFinger(at: Locator) {
+				second = await middleOf(at);
+				await send('touchStart');
+				await nextFrames(page);
+			},
+			async lift() {
+				await send('touchEnd');
+				await cdp.detach();
+				await nextFrames(page);
+			},
+			async cancel() {
+				await send('touchCancel');
+				await cdp.detach();
+				await nextFrames(page);
+			}
+		};
+	}
+
+	/** Holds a finger on one day, drags it onto another and lifts it there. */
+	async function drag(page: Page, from: string, to: string) {
+		const finger = await press(day(page, from));
+		await finger.hold();
+		await finger.moveTo(day(page, to));
+		await finger.lift();
+	}
+
+	/** What shows a drag: the day dragged, the day under the finger, and the week as it drags. */
+	function dragShown(page: Page) {
+		return page.locator('a.day.source, a.day.target, ol.days.dragging');
+	}
+
+	/**
+	 * Notes each day outlined from now on, in turn. The function it returns gives the days noted
+	 * so far.
+	 */
+	async function noteOutlined(page: Page) {
+		const outlined = await shownWeek(page).evaluateHandle((week) => {
+			const dates: string[] = [];
+			new MutationObserver(() => {
+				const date = week.querySelector<HTMLElement>('a.day.target')?.dataset.date;
+				if (date && date !== dates.at(-1)) dates.push(date);
+			}).observe(week, { attributes: true, attributeFilter: ['class'], subtree: true });
+			return dates;
+		});
+		return () => outlined.jsonValue();
+	}
+
+	test('swaps two days held for a moment, all their dinners with their labels, moves one onto a day with nothing planned, and keeps the week open', async ({
+		page,
+		db,
+		person
+	}) => {
+		const [sun, mon, tue, wed] = nextWeek();
+		const adults = addDinner(db, person.householdId, mon, { note: 'After bedtime' });
+		const kids = addDinner(db, person.householdId, mon, { type: 'leftovers' });
+		labelDinner(db, adults, 'Adults');
+		labelDinner(db, kids, 'Kids');
+		const pizzaId = addDinner(db, person.householdId, wed, { type: 'eat_out', note: 'Pizza' });
+		await open(page, `/menu?week=${sun}`);
+		const url = page.url();
+		const week = page.locator('ol.days');
+
+		// A phone would select a held day's text, or open a menu for its link, without this; the
+		// browser the tests run in does neither.
+		await expect(day(page, mon)).toHaveCSS('user-select', 'none');
+
+		// Held for a moment, Monday dims, as a day a mouse drags does, and the day under the finger
+		// is outlined.
+		const finger = await press(day(page, mon));
+		await finger.hold();
+		await expect(day(page, mon)).toHaveClass(/\bsource\b/);
+		await expect(day(page, mon)).toHaveCSS('opacity', '0.6');
+		await expect(week).toHaveClass(/\bdragging\b/);
+		await finger.moveTo(day(page, wed));
+		await expect(day(page, wed)).toHaveClass(/\btarget\b/);
+		await expect(page.locator('a.day.target')).toHaveCount(1);
+
+		// Lifted there, both days dim until the move is in, and then they've swapped all their
+		// dinners, Monday's with their labels.
+		const moveAnswered = await holdAnswers(page, (url) => url.search === '?/move');
+		await finger.lift();
+		await expect(week).toHaveAttribute('aria-busy', 'true');
+		for (const date of [mon, wed]) await expect(day(page, date)).toHaveCSS('opacity', '0.6');
+		await expect(dragShown(page)).toHaveCount(0);
+		moveAnswered();
+		await expect(week).toHaveAttribute('aria-busy', 'false');
+		await expect(day(page, mon).locator('.lead')).toHaveText('Eating out');
+		await expect(day(page, mon).locator('.note')).toHaveText('Pizza');
+		await expect(day(page, wed).locator('.dinner-label')).toHaveText(['Adults', 'Kids']);
+		await expect(day(page, wed).locator('.dinner').nth(0)).toContainText('After bedtime');
+		await expect(day(page, wed).locator('.dinner').nth(1)).toContainText('Leftovers');
+		for (const date of [mon, wed]) await expect(day(page, date)).toHaveCSS('opacity', '1');
+		expect(page.url()).toBe(url);
+		expect(ids(db, person.householdId, mon)).toEqual([pizzaId]);
+		expect(ids(db, person.householdId, wed)).toEqual([adults, kids]);
+
+		// Onto Tuesday, with nothing planned, Wednesday's dinners move there.
+		await drag(page, wed, tue);
+		await expect(day(page, tue).locator('.dinner-label')).toHaveText(['Adults', 'Kids']);
+		await expect(day(page, wed)).toContainText('Not planned');
+		await expect(dragShown(page)).toHaveCount(0);
+		expect(page.url()).toBe(url);
+		expect(ids(db, person.householdId, tue)).toEqual([adults, kids]);
+		expect(ids(db, person.householdId, wed)).toEqual([]);
+	});
+
+	test('drags the days before today, today and the days after, but not a day with nothing planned', async ({
+		page,
+		db,
+		person
+	}) => {
+		const sunday = sundayOf(today());
+		const [mon, tue, wed, thu, fri] = [1, 2, 3, 4, 5].map((days) => addDays(sunday, days)) as [
+			string,
+			string,
+			string,
+			string,
+			string
+		];
+		const tacosId = addDinner(db, person.householdId, mon, { type: 'leftovers', note: 'Tacos' });
+		const soupId = addDinner(db, person.householdId, wed, { type: 'leftovers', note: 'Soup' });
+		const pizzaId = addDinner(db, person.householdId, fri, { type: 'leftovers', note: 'Pizza' });
+		// This week as it shows on its Wednesday: the days before are lines, and the rest cards.
+		await asIfToday(page, wed);
+		await open(page, '/groceries');
+		await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Menu' }).click();
+		await expect(day(page, wed).locator('.tonight')).toHaveText('Tonight');
+		expect(await looks(page.locator('a.day'))).toEqual(pastLines(sunday, wed));
+
+		// Monday's line onto Friday's card, swapping them.
+		await drag(page, mon, fri);
+		await expect(line(page, mon)).toHaveText('Leftovers · Pizza');
+		await expect(day(page, fri).locator('.note')).toHaveText('Tacos');
+		// Today onto Tuesday's line, with nothing planned.
+		await drag(page, wed, tue);
+		await expect(line(page, tue)).toHaveText('Leftovers · Soup');
+		await expect(day(page, wed)).toContainText('Not planned');
+		// Friday's card onto today.
+		await drag(page, fri, wed);
+		await expect(day(page, wed).locator('.note')).toHaveText('Tacos');
+		await expect(day(page, fri)).toContainText('Not planned');
+		expect(ids(db, person.householdId, mon)).toEqual([pizzaId]);
+		expect(ids(db, person.householdId, tue)).toEqual([soupId]);
+		expect(ids(db, person.householdId, wed)).toEqual([tacosId]);
+
+		// Thursday has nothing planned, so held and moved onto Monday, it doesn't drag.
+		const finger = await press(day(page, thu));
+		await finger.hold();
+		await expect(dragShown(page)).toHaveCount(0);
+		await finger.moveTo(day(page, mon));
+		await expect(dragShown(page)).toHaveCount(0);
+		await finger.lift();
+		await expect(page).toHaveURL(/\/menu$/);
+		await expect(day(page, thu)).toContainText('Not planned');
+		expect(ids(db, person.householdId, mon)).toEqual([pizzaId]);
+	});
+
+	test('drags a day only once the finger holds still on it: moved more than 10 pixels sooner, it scrolls the page or swipes the week, and a tap opens the day', async ({
+		page,
+		db,
+		person
+	}) => {
+		const week = nextWeek();
+		const [sun, mon, , wed] = week;
+		// A few lines on every day, so the week goes past the bottom of the screen.
+		const dinners = week.map((date) =>
+			addDinner(db, person.householdId, date, { type: 'leftovers', note: 'One\nTwo\nThree' })
+		);
+		await open(page, `/menu?week=${sun}`);
+		const { x, y } = await middleOf(day(page, wed));
+
+		// Drifting 5 pixels as it holds, the finger still drags the day.
+		let finger = await press(day(page, wed));
+		await finger.moveTo({ x, y: y + 5 });
+		await finger.hold();
+		await expect(day(page, wed)).toHaveClass(/\bsource\b/);
+		await finger.cancel();
+		// Moved 15 pixels before the hold, it drags nothing, however long it then holds. (Lifted, it
+		// would tap the day here, as no long press ever ends a touch in the browser the tests run
+		// in.)
+		finger = await press(day(page, wed));
+		await finger.moveTo({ x, y: y + 15 });
+		await finger.hold();
+		await expect(dragShown(page)).toHaveCount(0);
+		await finger.cancel();
+		// Moved up the screen before the hold, it scrolls the page, and drags nothing.
+		finger = await press(day(page, wed));
+		await finger.moveTo({ x, y: y - 100 });
+		await finger.hold();
+		await expect(dragShown(page)).toHaveCount(0);
+		await finger.lift();
+		await expect.poll(() => scrolled(page)).toBeGreaterThan(0);
+		await expect(dragShown(page)).toHaveCount(0);
+		await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sun}$`));
+
+		// Moved across the days before the hold, it swipes the week.
+		finger = await press(day(page, wed));
+		const across = await middleOf(day(page, wed));
+		await finger.moveTo({ x: across.x - 150, y: across.y });
+		await finger.lift();
+		await expect(page).toHaveURL(new RegExp(`/menu\\?week=${addDays(sun, 7)}$`));
+		await expect(weekLabel(page)).toHaveText(weekName(addDays(sun, 7)));
+
+		// A tap opens the day.
+		await day(page, addDays(mon, 7)).tap();
+		await expect(page).toHaveURL(new RegExp(`/menu/${addDays(mon, 7)}$`));
+		week.forEach((date, index) =>
+			expect(ids(db, person.householdId, date)).toEqual([dinners[index]])
+		);
+	});
+
+	test('neither scrolls the page nor swipes the week while a finger drags a day, from one column to the other too (MEA-222)', async ({
+		page,
+		db,
+		person
+	}) => {
+		const week = nextWeek();
+		const [sun, mon, , wed] = week;
+		// A few lines on every day, so the week goes past the bottom of the screen.
+		const dinners = week.map((date) =>
+			addDinner(db, person.householdId, date, { type: 'leftovers', note: `${date}\nTwo\nThree` })
+		);
+		await open(page, `/menu?week=${sun}`);
+		const url = page.url();
+		const left = async () => (await page.locator('ol.days').boundingBox())?.x;
+		const start = await left();
+
+		// Up the screen, as a scroll would go, and then across, as far as a swipe, the page stays
+		// where it is and the days don't follow the finger.
+		const finger = await press(day(page, wed));
+		await finger.hold();
+		const { x, y } = await middleOf(day(page, wed));
+		await finger.moveTo({ x, y: y - 150 });
+		expect(await scrolled(page)).toBe(0);
+		await finger.moveTo({ x: x - 150, y: y - 150 });
+		expect(await left()).toBe(start);
+		await expect(page.locator('.beside')).toHaveCount(0);
+		// Back onto Wednesday and lifted, nothing changes.
+		await finger.moveTo(day(page, wed));
+		await finger.lift();
+		expect(await scrolled(page)).toBe(0);
+		await expect(dragShown(page)).toHaveCount(0);
+		expect(page.url()).toBe(url);
+		await expect(weekLabel(page)).toHaveText(weekName(sun));
+		week.forEach((date, index) => expect(ids(db, person.householdId, date)).toEqual([dinners[index]]));
+
+		// On a wide touch screen, Sunday's card drags across onto Monday's, beside it, which a
+		// swipe that far would have changed the week for.
+		await page.setViewportSize({ width: 1024, height: 768 });
+		await expect.poll(() => placed(shownWeek(page))).toEqual(CARDS_IN_COLUMNS);
+		await drag(page, sun, mon);
+		await expect(day(page, sun).locator('.note')).toContainText(mon);
+		await expect(day(page, mon).locator('.note')).toContainText(sun);
+		await expect(page.locator('.beside')).toHaveCount(0);
+		expect(page.url()).toBe(url);
+		await expect(weekLabel(page)).toHaveText(weekName(sun));
+		expect(ids(db, person.householdId, sun)).toEqual([dinners[1]]);
+		expect(ids(db, person.householdId, mon)).toEqual([dinners[0]]);
+	});
+
+	test('changes nothing let go where it started or outside the days, with a second finger, or when the touch is canceled, and opens no day', async ({
+		page,
+		db,
+		person
+	}) => {
+		const [sun, mon, , wed] = nextWeek();
+		const tacosId = addDinner(db, person.householdId, mon, { note: 'Taco night' });
+		const pizzaId = addDinner(db, person.householdId, wed, { type: 'eat_out', note: 'Pizza' });
+		await open(page, `/menu?week=${sun}`);
+		const url = page.url();
+		const heading = page.getByRole('heading', { name: 'Menu', level: 1 });
+
+		/** Holds Monday and drags it onto Wednesday, which is outlined. */
+		async function ontoWednesday() {
+			const finger = await press(day(page, mon));
+			await finger.hold();
+			await finger.moveTo(day(page, wed));
+			await expect(day(page, wed)).toHaveClass(/\btarget\b/);
+			return finger;
+		}
+
+		// Held, then lifted where it started.
+		let finger = await press(day(page, mon));
+		await finger.hold();
+		await expect(day(page, mon)).toHaveClass(/\bsource\b/);
+		await finger.lift();
+		await expect(dragShown(page)).toHaveCount(0);
+		// Onto Wednesday and back.
+		finger = await ontoWednesday();
+		await finger.moveTo(day(page, mon));
+		await expect(page.locator('a.day.target')).toHaveCount(0);
+		await finger.lift();
+		await expect(dragShown(page)).toHaveCount(0);
+		// Onto the page's heading, outside the days.
+		finger = await ontoWednesday();
+		await finger.moveTo(heading);
+		await expect(page.locator('a.day.target')).toHaveCount(0);
+		await finger.lift();
+		await expect(dragShown(page)).toHaveCount(0);
+		// Interrupted, as when the browser takes the touch for itself.
+		finger = await ontoWednesday();
+		await finger.cancel();
+		await expect(dragShown(page)).toHaveCount(0);
+		// A second finger landing, as a pinch starts. It goes last, as full Chrome then holds that
+		// finger down for the rest of the page (MEA-79).
+		finger = await ontoWednesday();
+		await finger.addFinger(heading);
+		await expect(dragShown(page)).toHaveCount(0);
+		await finger.lift();
+
+		expect(page.url()).toBe(url);
+		await expect(dragShown(page)).toHaveCount(0);
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		await expect(day(page, mon).locator('.note')).toHaveText('Taco night');
+		await expect(day(page, wed).locator('.note')).toHaveText('Pizza');
+		expect(ids(db, person.householdId, mon)).toEqual([tacosId]);
+		expect(ids(db, person.householdId, wed)).toEqual([pizzaId]);
+	});
+
+	test('scrolls the page while a finger drags a day near the tab bar or the header, to a day off the screen (MEA-221)', async ({
+		page,
+		db,
+		person
+	}) => {
+		const week = nextWeek();
+		const [sun, , , , , , sat] = week;
+		// Long notes on every day, so the week is a few screens long.
+		const note = (date: string) => [date, ...Array.from({ length: 7 }, () => 'More')].join('\n');
+		const dinners = week.map((date) =>
+			addDinner(db, person.householdId, date, { type: 'leftovers', note: note(date) })
+		);
+		await open(page, `/menu?week=${sun}`);
+		await expect(day(page, sat)).not.toBeInViewport();
+		const header = await page.locator('header').boundingBox();
+		const tabs = await page.getByRole('navigation', { name: 'Main' }).boundingBox();
+		if (!header || !tabs) throw new Error('No header or tab bar');
+		const { x } = await middleOf(day(page, sun));
+		const nearTabs = { x, y: tabs.y - 10 };
+		const nearHeader = { x, y: header.y + header.height + 10 };
+
+		// Taken down to just above the tab bar, the finger scrolls the page down, and taken away
+		// from it, the page stops.
+		let finger = await press(day(page, sun));
+		await finger.hold();
+		await finger.moveTo(nearTabs);
+		await expect.poll(() => scrolled(page)).toBeGreaterThan(100);
+		await finger.moveTo({ x, y: (header.y + tabs.y) / 2 });
+		const stopped = await scrolled(page);
+		await page.waitForTimeout(300);
+		expect(await scrolled(page)).toBe(stopped);
+
+		// Back near the tab bar and held still there, the page scrolls on to its end, outlining
+		// each day as it comes under the finger.
+		await finger.moveTo(nearTabs);
+		const outlined = await noteOutlined(page);
+		await expect.poll(() => atBottom(page)).toBe(true);
+		const passed = await outlined();
+		expect(passed.length, `outlined: ${passed.join(', ')}`).toBeGreaterThan(1);
+		expect(passed).toEqual(passed.toSorted());
+		// Up onto Saturday, now on the screen, and lifted there.
+		await finger.moveTo(day(page, sat));
+		await expect(day(page, sat)).toHaveClass(/\btarget\b/);
+		await finger.lift();
+		await expect(day(page, sat).locator('.note')).toContainText(sun);
+		expect(ids(db, person.householdId, sat)).toEqual([dinners[0]]);
+		expect(ids(db, person.householdId, sun)).toEqual([dinners[6]]);
+
+		// Saturday, taken up to just under the header, scrolls the page back up to Sunday.
+		finger = await press(day(page, sat));
+		await finger.hold();
+		await finger.moveTo(nearHeader);
+		await expect.poll(() => scrolled(page)).toBe(0);
+		await finger.moveTo(day(page, sun));
+		await expect(day(page, sun)).toHaveClass(/\btarget\b/);
+		await finger.lift();
+		await expect(day(page, sun).locator('.note')).toContainText(sun);
+		expect(ids(db, person.householdId, sun)).toEqual([dinners[0]]);
+		expect(ids(db, person.householdId, sat)).toEqual([dinners[6]]);
+
+		// A drag that ends near the tab bar stops the page scrolling.
+		finger = await press(day(page, sun));
+		await finger.hold();
+		await finger.moveTo(nearTabs);
+		await expect.poll(() => scrolled(page)).toBeGreaterThan(100);
+		await finger.cancel();
+		const ended = await scrolled(page);
+		await page.waitForTimeout(300);
+		expect(await scrolled(page)).toBe(ended);
+		await expect(dragShown(page)).toHaveCount(0);
+		week.forEach((date, index) =>
+			expect(ids(db, person.householdId, date)).toEqual([dinners[index]])
+		);
+	});
+
+	test("moves nothing when someone cleared or moved the day's dinners since the week loaded", async ({
+		page,
+		db,
+		person
+	}) => {
+		const [sun, mon, , wed, thu] = nextWeek();
+		const tacosId = addDinner(db, person.householdId, mon, { note: 'Taco night' });
+		const pizzaId = addDinner(db, person.householdId, wed, { type: 'eat_out', note: 'Pizza' });
+		await open(page, `/menu?week=${sun}`);
+
+		// Someone else moves Monday's dinner to Thursday.
+		db.prepare('update dinners set date = ? where id = ?').run(thu, tacosId);
+		await drag(page, mon, wed);
+		await expect(page.getByRole('alert')).toHaveText(
+			"Someone cleared or moved that day's dinners, so nothing moved."
+		);
+		await expect(day(page, mon)).toContainText('Not planned');
+		await expect(day(page, thu).locator('.note')).toHaveText('Taco night');
+		await expect(day(page, wed).locator('.note')).toHaveText('Pizza');
+		await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sun}$`));
+		expect(ids(db, person.householdId, wed)).toEqual([pizzaId]);
+		expect(ids(db, person.householdId, thu)).toEqual([tacosId]);
+	});
+
+	test('stops dragging a day held while another week opens, so it never goes to that week', async ({
+		page,
+		db,
+		person
+	}) => {
+		const [sun, mon] = nextWeek();
+		const after = addDays(sun, 7);
+		const tacosId = addDinner(db, person.householdId, mon, { note: 'Taco night' });
+		await open(page, `/menu?week=${sun}`);
+		// The week after waits to load, so a day is held while it does.
+		const release = await holdAnswers(
+			page,
+			(url) => url.pathname === '/menu/__data.json' && url.searchParams.get('week') === after
+		);
+		await arrow(page, 'Next week').tap();
+		const finger = await press(day(page, mon));
+		await finger.hold();
+		await expect(day(page, mon)).toHaveClass(/\bsource\b/);
+
+		release();
+		await expect(weekLabel(page)).toHaveText(weekName(after));
+		await expect(dragShown(page)).toHaveCount(0);
+		await finger.moveTo(day(page, addDays(after, 3)));
+		await expect(dragShown(page)).toHaveCount(0);
+		await finger.lift();
+		await expect(page).toHaveURL(new RegExp(`/menu\\?week=${after}$`));
+		expect(ids(db, person.householdId, mon)).toEqual([tacosId]);
+		expect(ids(db, person.householdId, addDays(after, 3))).toEqual([]);
+	});
 });
 
 // Swiping the week's days sideways changes the week, like the arrows (design 7, Menu; MEA-45).

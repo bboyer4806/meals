@@ -34,8 +34,8 @@ import { notifyRequest } from '#lib/server/request-notifications.ts';
 // The week view (design 7, Menu): Sunday to Saturday, each day with its dinners: a line for each
 // day before today, and a card for today and each day after (MEA-284). ?week= can be any date in
 // the week. The weeks before and after come too, to show beside it while a swipe moves it
-// (MEA-249). Dragging a day onto another with a mouse swaps their dinners, like Move to another
-// date (2.2.2). Under it, the household's requests for dishes and restaurants, and the ones
+// (MEA-249). Dragging a day onto another swaps their dinners, like Move to another date
+// (2.2.2). Under it, the household's requests for dishes and restaurants, and the ones
 // completed, the same on every week (6.12).
 
 /** The Sunday that starts the week to show, or null when ?week= isn't a date it can show. */
