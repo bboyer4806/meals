@@ -1027,6 +1027,36 @@
 		border-top: 1px solid var(--border);
 	}
 
+	/* On a wider screen, as a computer's, the cards sit side by side, Sunday to Saturday reading
+	   left to right, then down, each as tall as the ones beside it. The days before today's lines
+	   still go across the whole week, one under another as on a phone, so they're cut off no
+	   sooner (design 7, Menu; MEA-222). */
+	@media (min-width: 48rem) {
+		.days {
+			grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+			gap: 0.5rem 1rem;
+		}
+
+		.days > li.past {
+			grid-column: 1 / -1;
+		}
+
+		/* The gap is the room above each card, so cards side by side line up, and the lines take
+		   it back, so they stay together. */
+		.days > li + li:not(.past) {
+			margin-top: 0;
+		}
+
+		.days > li.past + li.past {
+			margin-top: -0.5rem;
+		}
+
+		/* A card fills its row, so it's as tall as the one beside it. */
+		.days > li:not(.past) {
+			display: grid;
+		}
+	}
+
 	.day {
 		position: relative;
 		display: flex;

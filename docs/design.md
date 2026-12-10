@@ -1872,6 +1872,13 @@ does. Today's card stands out by more than its color: a thicker accent border, i
 in a filled accent circle, a larger image, and "Tonight" over its first dinner. It keeps them when
 nothing is planned, with a dashed accent border.
 
+On a screen wider than 48rem (768 px at the browser's usual text size), as on a computer, the
+cards sit side by side, two to a row, Sunday to Saturday reading left to right, then down, and
+cards side by side are as tall as each other, so more of the week is on screen at once for
+planning and dragging (MEA-222). The days before today stay lines across the whole week, one
+under another as on a phone, so they're cut off no sooner, and a week that has passed is all
+lines, one under another. A phone keeps one day under another.
+
 On a touch screen, swiping the days sideways changes the week as the arrows do, address included
 (MEA-45): to the left for the next week and to the right for the previous one, one week per swipe
 however far it goes. A swipe takes one finger going at
