@@ -411,6 +411,7 @@ src/lib/                  used by browser and server; no database access
   whats-new.ts            the releases listed on What's new, newest first
   default-dishes.ts       the dishes every household's Recipes starts with (6.18)
   reports.ts              the Reports page's periods, Forgotten Favorites and shares (7)
+  drag.svelte.ts          drag with a mouse or a held finger, scrolling near the edges (7)
 src/lib/server/
   config.ts               settings from the environment, checked at startup
   db/schema.ts            tables
@@ -886,8 +887,8 @@ Moving to an occupied date from the dinner page names its dinners and asks for c
   changed. Pick one to copy again." and lists the dinners as they are now.
 - **Move to another date** (addition 2.2.2) moves all of a date's dinners, and swaps them
   with the other date's if it has any; a date's dinners can't be moved separately. Tapping
-  the date at the top of its page opens it (7). On a computer, dragging a day onto another in
-  the week view does the same (7, Menu).
+  the date at the top of its page opens it (7). Dragging a day onto another in the week view
+  does the same, with a mouse or a finger (7, Menu).
 - **Add to party list** (MEA-268) puts what a dinner's dishes need, for its servings, on a party
   list (6.15), so a party can be planned as a dinner of its own beside the family's, such as one
   labeled Party. Each Cooking at home or Bringing a dish dinner with at least one dish has it, and
@@ -1912,17 +1913,31 @@ swipe, one at a time so each week comes in with its dinners. Swipes left and rig
 out. If something else opens a week or page first, as This week does, those swipes are dropped.
 While a week or page loads, the days dim once they're in place, so a slow connection shows it's on
 its way.
-With reduced motion, the days go straight into place. Tapping a day opens its dinner. With a mouse or trackpad, dragging a planned day onto another day of the week
-works like Move to another date (2.2.2, 6.9): the two days swap their dinners, and the week stays
-open. The day under the pointer is outlined while dragging; "Not planned" days can't be dragged,
-and releasing on the same day or outside the days changes nothing. Touch never drags, so tapping
-still opens a day and swiping up and down scrolls. If someone cleared or moved the dragged day's dinners
-since the week loaded, nothing moves, the week shows the menu as it is now, and it says "Someone
-cleared or moved that day's dinners, so nothing moved." until the next drag, or until an arrow,
-This week or a swipe opens a week (MEA-147). Both days dim as soon as one is dropped on the
-other and stay dimmed until the week shows them swapped, or says nothing moved; until then no day
-can be dragged, so dragging one again on a slow connection doesn't send the move twice (MEA-148).
-("Check pantry" is hidden for now; 6.8.) Under the week, on every week,
+With reduced motion, the days go straight into place. Tapping a day opens its dinner.
+
+Dragging a planned day onto another day of the week works like Move to another date (2.2.2, 6.9):
+all of its dinners, with their labels, swap with the other day's, or move there when nothing is
+planned, and the week stays open. Days before today, today and the days after drag alike, as lines,
+as cards or as cards side by side (MEA-284, MEA-222); "Not planned" days can't be dragged, but take
+a day dropped on them. A mouse or trackpad drags once it moves a few pixels, so a click without that
+still opens the day. A finger holds the day still for half a second first, as it holds a line on the
+Grocery list (MEA-309), so a tap still opens the day, and a finger that moves 10 pixels before then
+scrolls the page or swipes the week as before. Holding a day selects none of its text and shows no
+link preview, and holding one that drags opens no menu. While a day is dragged it's dimmed, the day
+under the pointer is outlined, and a finger dragging it neither scrolls the page nor swipes the
+week. Over the header or the tab bar, or within 48 px of them, the page scrolls, with a mouse as
+with a finger, faster the nearer the pointer is, so a day off the screen can be reached (MEA-221),
+and the outline moves to whichever day the scrolling brings under the pointer. Letting go on the
+same day or outside the days, a second finger, or a touch the browser takes over, as for a pinch,
+changes nothing, and a drag never opens a day. A day only goes to another day of the week that
+shows, so one held or dragged as another week opens no longer drags. With a keyboard or a screen
+reader, Move to another date on the day's page moves its dinners. If someone cleared or moved the
+dragged day's dinners since the week loaded, nothing moves, the week shows the menu as it is now,
+and it says "Someone cleared or moved that day's dinners, so nothing moved." until the next drag, or
+until an arrow, This week or a swipe opens a week (MEA-147). Both days dim as soon as one is dropped
+on the other and stay dimmed until the week shows them swapped, or says nothing moved; until then no
+day can be dragged, so dragging one again on a slow connection doesn't send the move
+twice (MEA-148). ("Check pantry" is hidden for now; 6.8.) Under the week, on every week,
 **Requests** lists the active dish and restaurant requests together, oldest first (6.12), or "No
 requests yet.", with **+ Request** beside its heading (MEA-302, replacing "Request a dish" and
 "Request a restaurant" under the list). Each request is a compact row: a square image, as a
