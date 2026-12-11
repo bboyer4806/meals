@@ -14,6 +14,22 @@ export type Release = {
 /** Newest first. */
 export const RELEASES: [Release, ...Release[]] = [
 	{
+		version: '1.24',
+		released: '2026-12-11',
+		lines: [
+			"The Menu has a new look. Days that have passed are now one short line each, and today and the days after are cards with each dinner's dishes and recipe photo, so on a phone, tonight's dinner is on the first screen even late in the week. Today says Tonight, and a day with nothing planned says + Plan.",
+			"On the Menu, the arrows now sit on either side of the week's name, such as This week, Next week or Last week, with its dates. This week shows beside Menu only when you're looking at another week.",
+			'On a computer or other wide screen, the Menu now shows today and the days after in two columns, so more of the week fits on the screen and dragging a dinner to another day takes less scrolling. Days that have passed stay one line each, across the top.',
+			"On the Menu, Requests now has one + Request button, which asks whether it's a dish or a restaurant. Each request is one short row with its photo, note and who asked, and its ⋯ button opens Edit, Complete and Remove.",
+			'On the Menu on a phone, you can now drag a day onto another day to swap their dinners. Hold the day for a moment first, as on the grocery list. With a finger or a mouse, dragging a day near the top or bottom of the screen now scrolls the page.',
+			"On a day's page, when a request's Add says the dish is already on this dinner, the message now has a Remove request button, so you can remove the request right there instead of on the Menu.",
+			"On the grocery list, a line's sheet now has a Name field, so you can fix an item's name without removing the line and adding it again. A new name renames the item everywhere, in recipes and party lists too, and can't be a name another item already has.",
+			"On the grocery list, undoing the part Got fewer checked off now adds it back to the line still to get, so Yogurt is one line of 3 cups again instead of lines of 1 and 2 cups. When you add an item that's already on the list, Meals now gives the total of all its lines, such as Already on the list: 3 cups at Walmart, and Update leaves one line.",
+			"Adding Meals to your phone's home screen now gives it the Meals tomato as its icon. On Android, Meals then opens on its own, like an app, instead of in a Chrome tab.",
+			"In Windows contrast themes, a dinner's chosen type, the tags you filter Recipes by, the current tab and the highlighted suggestion now show as selected instead of looking like the rest."
+		]
+	},
+	{
 		version: '1.23',
 		released: '2026-12-08',
 		lines: [
