@@ -270,7 +270,7 @@ test("doesn't open another household's recipe or item", async ({ page, db, perso
 	await expect(report(page, REPORTS[1]!)).toContainText('Nothing was received in this period.');
 
 	await page.goto(`/recipes/${theirDish}`);
-	await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: "That page isn't here." })).toBeVisible();
 	await page.goto(`/groceries/items?item=${theirItem}`);
-	await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: "That page isn't here." })).toBeVisible();
 });

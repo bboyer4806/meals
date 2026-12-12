@@ -49,7 +49,7 @@ test('has no way to reach the pantry check, and keeps a check already started', 
 
 	const response = await page.goto('/pantry');
 	expect(response?.status()).toBe(404);
-	await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: "That page isn't here." })).toBeVisible();
 
 	const headers = { origin: baseURL ?? '', 'x-sveltekit-action': 'true' };
 	const forms: Record<string, Record<string, string>> = {

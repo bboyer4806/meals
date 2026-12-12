@@ -353,8 +353,9 @@ lost, so is everything. Moving backups off the server later is a small change.
   its route, the status (500), and the signed-in person's and household's ids when there are any,
   then the error's message and stack, with those of any error that caused it. The log leaves out the
   query string, which can carry a sign-in code, the body, cookies and the person's email. The error
-  page says "Error ID: " and the id below its message, so someone can say which error they saw, and
-  nothing about the error itself, such as its message or stack, reaches the page. An error in an
+  page says "Error ID: " and the id below "Something went wrong. Try again." (7, "Error pages"), so
+  someone can say which error they saw, and nothing about the error itself, such as its message or
+  stack, reaches the page. An error in an
   endpoint, such as `/photos`, or in `hooks.server.ts` before a page is made, is logged the same
   way, and a JSON answer has the id, but SvelteKit's plain error page for it shows only the status
   and message. A form a page sends itself keeps its own message, without the id (6.11). Errors Meals
@@ -663,7 +664,7 @@ and proposals at it, so revoking it deletes them too.
 7. An invite or member that's already gone counts as done (MEA-69). Cancel on an invite that
    was used or cancelled after the page opened, on the Household or Admin page, and Remove on
    a member someone else removed meanwhile, show the page as it is now (6.11). A member removed
-   meanwhile can't remove anyone: their Remove shows Not found, so two members removing each
+   meanwhile can't remove anyone: their Remove is not found (404), so two members removing each
    other at once leave one of them, never an empty household (2.3, MEA-114).
 8. Members are named by their first name, the first word of the name Google gives (MEA-255):
    "Alex Smith" is "Alex". While another of the household's current members has the same first
@@ -1400,8 +1401,8 @@ header menu, More, holds Items, Grocery History, Reports, Household, What's new,
 and Sign out. It closes when one of its links is followed, with Escape or with a tap outside it, and
 that tap still goes to the page. Help sits in the header to the left of More. Every screen can be
 left with the app's own links and buttons, such as the tab bar, a ‹ link back, or Back to Meals on
-Privacy and the error page, since Meals opened from a phone's home screen has no browser Back
-button (8, MEA-223).
+Privacy and the plain error page (Error pages, below), since Meals opened from a phone's home
+screen has no browser Back button (8, MEA-223).
 
 | Screen           | Path                                 | What it does                                                                                                                         |
 | ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1489,6 +1490,19 @@ Grocery list before then records nothing, and the tour starts again from the fir
 next time. So does Done, Skip or Escape that can't reach the server, though the tour still
 closes and the page stays as it is (6.11). There's no way to replay it, and no other screen has
 a tour.
+
+**Error pages.** An error on a screen after household setup, such as a recipe that isn't there or
+is another household's, a Dinner address with a bad date, or Admin opened by a member, keeps the
+header and tab bar, which lead on from it (MEA-218). Its heading says what happened in plain
+words: "That page isn't here." for a page that isn't found (404), and "Something went wrong. Try
+again." for any other error. Below it, an error Meals expects other than a 404, such as a 400 or
+403, shows the message Meals wrote for it, such as Connect an assistant's "This connection request
+isn't valid. Start connecting again from ChatGPT or Claude.", and an unexpected error shows its
+Error ID (4.5). Neither a 404 nor an unexpected error shows SvelteKit's own message, which would
+repeat the heading ("Not found") or be technical ("Internal Error"). An address that matches no
+page, such as `/nope` or the hidden `/pantry`, a screen outside the app, such as Connect an
+assistant, and an error loading the header itself get the same words on a plain page without the
+header and tabs, with Back to Meals below them.
 
 **Grocery list.** Printing includes every store, even collapsed groups, with boxes to tick and no editing controls. The store picker and line editor can create a store when saving the line. Beside the title, Items, Grocery History and Party lists open those screens; they
 go under it together on a screen too narrow for them (MEA-247). An add bar at the top: item (with
