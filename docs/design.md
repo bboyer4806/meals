@@ -366,9 +366,9 @@ lost, so is everything. Moving backups off the server later is a small change.
   its route, the status (500), and the signed-in person's and household's ids when there are any,
   then the error's message and stack, with those of any error that caused it. The log leaves out the
   query string, which can carry a sign-in code, the body, cookies and the person's email. The error
-  page says "Error ID: " and the id below "Something went wrong. Try again." (7, "Error pages"), so
-  someone can say which error they saw, and nothing about the error itself, such as its message or
-  stack, reaches the page. An error in an
+  page says "Error ID: " and the id below "Something went wrong. Please try again." (7, "Error
+  pages"), so someone can say which error they saw, and nothing about the error itself, such as its
+  message or stack, reaches the page. An error in an
   endpoint, such as `/photos`, or in `hooks.server.ts` before a page is made, is logged the same
   way, and a JSON answer has the id, but SvelteKit's plain error page for it shows only the status
   and message. A form a page sends itself keeps its own message, without the id (6.11). Errors Meals
@@ -1514,8 +1514,8 @@ a tour.
 **Error pages.** An error on a screen after household setup, such as a recipe that isn't there or
 is another household's, a Dinner address with a bad date, or Admin opened by a member, keeps the
 header and tab bar, which lead on from it (MEA-218). Its heading says what happened in plain
-words: "That page isn't here." for a page that isn't found (404), and "Something went wrong. Try
-again." for any other error. Below it, an error Meals expects other than a 404, such as a 400 or
+words: "That page isn't here." for a page that isn't found (404), and "Something went wrong. Please
+try again." for any other error, as a form says (6.11). Below it, an error Meals expects other than a 404, such as a 400 or
 403, shows the message Meals wrote for it, such as Connect an assistant's "This connection request
 isn't valid. Start connecting again from ChatGPT or Claude.", and an unexpected error shows its
 Error ID (4.5). Neither a 404 nor an unexpected error shows SvelteKit's own message, which would
