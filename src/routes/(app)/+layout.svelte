@@ -46,6 +46,10 @@
 	}}
 />
 
+<!-- The tab bar comes after the page, so a keyboard's first Tab reaches this way to it, shown
+     only while it has focus (design 7; MEA-219). -->
+<a class="skip no-print" href="#tab-groceries">Skip to tabs</a>
+
 <header class="no-print">
 	<div class="bar">
 		<a class="brand link-tap" href="/groceries">Meals</a>
@@ -80,7 +84,12 @@
 
 <!-- Phone-style tabs at the bottom (design 7). -->
 <nav class="tabs no-print" aria-label="Main">
-	<a href="/groceries" aria-current={current('/groceries')} data-tour="groceries">
+	<a
+		id="tab-groceries"
+		href="/groceries"
+		aria-current={current('/groceries')}
+		data-tour="groceries"
+	>
 		<svg viewBox="0 0 24 24" aria-hidden="true">
 			<path d="M7 10a5 5 0 0 1 10 0" />
 			<path d="M3 10h18l-2 10H5z" />
@@ -105,6 +114,35 @@
 </nav>
 
 <style>
+	/* Skip to tabs is only for screen readers until a keyboard focuses it (MEA-219). */
+	.skip:not(:focus-visible) {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	/* Then it shows over the header's left end, where it stays when the page is scrolled, so
+	   focusing it leaves the page where it is (design 8). */
+	.skip:focus-visible {
+		position: fixed;
+		top: calc(0.5rem + env(safe-area-inset-top));
+		left: 1rem;
+		z-index: 30;
+		display: flex;
+		align-items: center;
+		min-height: var(--tap);
+		padding: 0 1rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--surface);
+		box-shadow: var(--shadow);
+		font-weight: 700;
+		text-decoration: none;
+	}
+
 	header {
 		position: sticky;
 		top: 0;

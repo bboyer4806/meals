@@ -234,8 +234,9 @@ space, however many backups have it. The app never changes a photo file (a new p
 name), so a replaced or deleted photo stays in the older backups.
 
 Dokku sends the job's output only to the cron email address, not to `dokku logs`. Check the
-Admin page instead: it shows the date of the newest complete backup, so a date that stops
-moving means backups are failing.
+Admin page instead: it shows the date of the newest complete backup and how many days old it is,
+so a date that stops moving means backups are failing. Once the newest backup is older than
+yesterday, Admin warns that backups may have stopped.
 
 The backups are on the same disk as the database, so they don't survive losing the server.
 

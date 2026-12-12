@@ -1,17 +1,21 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import {
 	UNREACHABLE,
+	addDays,
 	addInvite,
 	addNewcomer,
 	addPerson,
 	addStore,
 	adminId,
 	answerAction,
+	dayLabel,
 	dropActions,
 	expect,
 	open,
 	signInAs,
-	test
+	test,
+	today
 } from './fixtures.ts';
 
 /** Coming back to the tab or app, which reloads the page's data (Q11). */
@@ -435,7 +439,7 @@ test('names members by first name, or whole name while another has it (6.1)', as
 	await park.getByRole('button', { name: 'Remove' }).click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toContainText(
-		"Remove person Park? They won't be able to sign in until someone invites them again."
+		"Remove person Park? They won't be able to sign in until someone invites them again. Their dish and restaurant requests will be removed, but not completed ones."
 	);
 	await dialog.getByRole('button', { name: 'Remove' }).click();
 
@@ -481,7 +485,6 @@ test('lets the admin invite a household', async ({ page, db, context, baseURL })
 
 	await open(page, '/admin');
 	await expect(page.getByRole('heading', { name: 'Admin', level: 1 })).toBeVisible();
-	await expect(page.getByText('No backups yet.')).toBeVisible();
 	// Answered here, so nothing goes to Resend (the server's side is in page.server.spec.ts), with
 	// the invite saved as the action saves it.
 	const email = `household-${test.info().workerIndex}-${Date.now()}@example.com`;
@@ -498,6 +501,55 @@ test('lets the admin invite a household', async ({ page, db, context, baseURL })
 	await expect.poll(said).toEqual([sent]);
 	await expect(page.getByLabel('Email')).toHaveValue('');
 	await expect(page.getByText(email, { exact: true })).toBeVisible();
+});
+
+// Every test's Admin shows the backups, so this is the only test that makes any, and it starts
+// with none.
+test("shows the last backup's age on Admin, and warns once backups stop (MEA-217)", async ({
+	page,
+	db,
+	context,
+	baseURL
+}) => {
+	await signInAs(db, context, baseURL, adminId(db));
+	const backups = '.e2e-data/backups';
+	rmSync(backups, { recursive: true, force: true });
+	// A complete backup, in a folder named by its date in UTC as scripts/backup.js names them.
+	const utcToday = today('UTC');
+	const backUp = (date: string) => {
+		mkdirSync(`${backups}/${date}`, { recursive: true });
+		writeFileSync(`${backups}/${date}/meals.db`, '');
+	};
+	// With the year when it isn't this year.
+	const label = (date: string) =>
+		date.slice(0, 4) === utcToday.slice(0, 4)
+			? dayLabel(date)
+			: `${dayLabel(date)}, ${date.slice(0, 4)}`;
+	const line = card(page, 'Backups').getByRole('paragraph');
+
+	await open(page, '/admin');
+	await expect(line).toHaveText('No backups yet. The first one runs tonight at 03:00 server time.');
+	await expect(line).toHaveClass(/\berror\b/);
+
+	// Older than yesterday, so a night's backup was missed.
+	const twoDaysAgo = addDays(utcToday, -2);
+	backUp(twoDaysAgo);
+	await open(page, '/admin');
+	await expect(line).toHaveText(
+		`Last nightly backup: ${label(twoDaysAgo)} (2 days ago). Backups may have stopped.`
+	);
+	await expect(line).toHaveClass(/\berror\b/);
+
+	const yesterday = addDays(utcToday, -1);
+	backUp(yesterday);
+	await open(page, '/admin');
+	await expect(line).toHaveText(`Last nightly backup: ${label(yesterday)} (yesterday)`);
+	await expect(line).not.toHaveClass(/\berror\b/);
+
+	backUp(utcToday);
+	await open(page, '/admin');
+	await expect(line).toHaveText(`Last nightly backup: ${label(utcToday)} (today)`);
+	await expect(line).not.toHaveClass(/\berror\b/);
 });
 
 test("lists each household's invites waiting on Admin (MEA-112)", async ({

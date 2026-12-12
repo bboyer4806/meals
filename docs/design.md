@@ -52,7 +52,8 @@ Google and is invite-only.
 3. **Received lines stay visible until the end of the day,** checked and struck
    through. Tapping one again undoes it. This handles mis-taps in a store.
 4. **The Admin page shows the date of the last backup.** Nothing else would tell you
-   that backups had stopped.
+   that backups had stopped, so it also shows how old the backup is and warns once it's
+   older than yesterday (MEA-217).
 
 ### 2.3 Details I filled in
 
@@ -269,7 +270,9 @@ with the same `/data` mount (Q13). It:
 
 Dokku sends a scheduled job's output only to the cron email address, so failures don't show
 in `dokku logs`. The Admin page's "last nightly backup" date is how you notice: it counts
-only complete snapshots, so it stops advancing when backups fail.
+only complete snapshots, so it stops advancing when backups fail. Beside it, Admin shows how
+many days old that snapshot is, counted in UTC as the folders are named, and once it's older
+than yesterday it warns that backups may have stopped (7, Admin; MEA-217).
 
 To restore, you stop the app, copy a snapshot's database and photos back into place,
 and start it. The README will have the exact commands.
@@ -354,8 +357,9 @@ lost, so is everything. Moving backups off the server later is a small change.
   its route, the status (500), and the signed-in person's and household's ids when there are any,
   then the error's message and stack, with those of any error that caused it. The log leaves out the
   query string, which can carry a sign-in code, the body, cookies and the person's email. The error
-  page says "Error ID: " and the id below its message, so someone can say which error they saw, and
-  nothing about the error itself, such as its message or stack, reaches the page. An error in an
+  page says "Error ID: " and the id below "Something went wrong. Try again." (7, "Error pages"), so
+  someone can say which error they saw, and nothing about the error itself, such as its message or
+  stack, reaches the page. An error in an
   endpoint, such as `/photos`, or in `hooks.server.ts` before a page is made, is logged the same
   way, and a JSON answer has the id, but SvelteKit's plain error page for it shows only the status
   and message. A form a page sends itself keeps its own message, without the id (6.11). Errors Meals
@@ -627,6 +631,10 @@ and proposals at it, so revoking it deletes them too.
    in without a household isn't a member yet, so they can be invited, and the invite waits for
    them on the setup page until they join or set up a household, even when it's their only
    one. A removed member's account and sessions are deleted, and they can be invited again.
+   Remove asks first: "Remove Sam? They won't be able to sign in until someone invites them
+   again. Their dish and restaurant requests will be removed, but not completed ones." Their
+   active requests go with them, and their completed ones stay in Completed requests (6.12,
+   MEA-216).
 5. The admin invites new households from the Admin page, up to 20 waiting at a time. The
    admin's invite fails, as a member's does, if the email already belongs to a member of any
    household or already has an invite for a new household. Someone signed in without a
@@ -664,7 +672,7 @@ and proposals at it, so revoking it deletes them too.
 7. An invite or member that's already gone counts as done (MEA-69). Cancel on an invite that
    was used or cancelled after the page opened, on the Household or Admin page, and Remove on
    a member someone else removed meanwhile, show the page as it is now (6.11). A member removed
-   meanwhile can't remove anyone: their Remove shows Not found, so two members removing each
+   meanwhile can't remove anyone: their Remove is not found (404), so two members removing each
    other at once leave one of them, never an empty household (2.3, MEA-114).
 8. Members are named by their first name, the first word of the name Google gives (MEA-255):
    "Alex Smith" is "Alex". While another of the household's current members has the same first
@@ -1399,13 +1407,16 @@ apart at a glance when browsing Recipes and planning dinners (MEA-259).
 
 ## 7. Screens
 
-On a phone, tabs at the bottom switch between **Groceries**, **Menu** and **Recipes**. A
+On a phone, tabs at the bottom switch between **Groceries**, **Menu** and **Recipes**. The tabs
+come last in the page, after the screen, so on every screen with them a keyboard's first Tab
+reaches Skip to tabs. It shows only while it has focus, Enter on it goes to Groceries, the first
+tab, and printing leaves it out (MEA-219). A
 header menu, More, holds Items, Grocery History, Reports, Household, What's new, Admin (admin only)
 and Sign out. It closes when one of its links is followed, with Escape or with a tap outside it, and
 that tap still goes to the page. Help sits in the header to the left of More. Every screen can be
 left with the app's own links and buttons, such as the tab bar, a ‹ link back, or Back to Meals on
-Privacy and the error page, since Meals opened from a phone's home screen has no browser Back
-button (8, MEA-223).
+Privacy and the plain error page (Error pages, below), since Meals opened from a phone's home
+screen has no browser Back button (8, MEA-223).
 
 | Screen           | Path                                 | What it does                                                                                                                         |
 | ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1493,6 +1504,19 @@ Grocery list before then records nothing, and the tour starts again from the fir
 next time. So does Done, Skip or Escape that can't reach the server, though the tour still
 closes and the page stays as it is (6.11). There's no way to replay it, and no other screen has
 a tour.
+
+**Error pages.** An error on a screen after household setup, such as a recipe that isn't there or
+is another household's, a Dinner address with a bad date, or Admin opened by a member, keeps the
+header and tab bar, which lead on from it (MEA-218). Its heading says what happened in plain
+words: "That page isn't here." for a page that isn't found (404), and "Something went wrong. Try
+again." for any other error. Below it, an error Meals expects other than a 404, such as a 400 or
+403, shows the message Meals wrote for it, such as Connect an assistant's "This connection request
+isn't valid. Start connecting again from ChatGPT or Claude.", and an unexpected error shows its
+Error ID (4.5). Neither a 404 nor an unexpected error shows SvelteKit's own message, which would
+repeat the heading ("Not found") or be technical ("Internal Error"). An address that matches no
+page, such as `/nope` or the hidden `/pantry`, a screen outside the app, such as Connect an
+assistant, and an error loading the header itself get the same words on a plain page without the
+header and tabs, with Back to Meals below them.
 
 **Grocery list.** On a phone, its first screen holds the lines still to get and a quick way to add
 one, and what's used now and then is smaller or further down (MEA-313): on a 412 × 915 screen, a
@@ -2149,7 +2173,12 @@ release's version, which clears the dot on every device. The link doesn't preloa
 that would run the page's load and clear the dot without anyone opening it.
 
 **Admin.** Only the `ADMIN_EMAIL` account can open it (4.5). Its sections are Backups, Email, AI
-assistants, Invite a household and Households. Invite a household lists the invites for new
+assistants, Invite a household and Households. Backups shows the date of the newest complete
+nightly backup and how old it is, as "Last nightly backup: Fri, Oct 30 (4 days ago)", or "(today)"
+or "(yesterday)", with the year when it isn't this year. Both are in UTC, as the backups are named
+(4.4). A backup runs every night, so once the newest is older than yesterday, the line is in the
+error style and adds "Backups may have stopped." (MEA-217).
+Invite a household lists the invites for new
 households not yet set up, each with Cancel. Households lists each household with its members'
 emails, the emails it invited that haven't joined, as "Invited: pat@example.com, sam@example.com"
 (MEA-112), and when it started, as "Since Wed, Oct 14" (with the year when it isn't this year), its

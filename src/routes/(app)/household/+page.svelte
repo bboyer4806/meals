@@ -121,10 +121,11 @@
 				{:else}
 					<form method="POST" action="?/removeMember" use:enhance={send('members')}>
 						<input type="hidden" name="id" value={member.id} />
+						<!-- Their active requests go with them, and their completed ones stay (6.12, MEA-216). -->
 						<ConfirmButton
 							label="Remove"
 							ariaLabel={`Remove ${member.displayName}`}
-							message={`Remove ${member.displayName}? They won't be able to sign in until someone invites them again.`}
+							message={`Remove ${member.displayName}? They won't be able to sign in until someone invites them again. Their dish and restaurant requests will be removed, but not completed ones.`}
 							confirmLabel="Remove"
 							danger
 						/>
