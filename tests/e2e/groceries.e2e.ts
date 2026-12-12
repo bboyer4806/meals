@@ -1,16 +1,22 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Request } from '@playwright/test';
 import type Database from 'better-sqlite3';
 import {
 	UNREACHABLE,
 	addItem as addCatalogItem,
+	addPhotoFiles,
 	addRecipe,
 	addStore,
 	dropActions,
 	expect,
 	lineCount,
+	makeJpeg,
 	open,
+	paragraph,
 	test
 } from './fixtures.ts';
+
+/** The light theme's --muted, the color of dimmed text (app.css). */
+const MUTED = 'rgb(107, 88, 71)';
 
 function addForm(page: Page) {
 	return page.getByRole('form', { name: 'Add to the list' });
@@ -33,8 +39,26 @@ async function addAndWait(page: Page, item: Parameters<typeof addItem>[1]) {
 	await expect(addForm(page).getByRole('combobox', { name: 'Item' })).toHaveValue('');
 }
 
+/** A group's card: its store's ⋯, and its heading and lines, which fold away. */
 function group(page: Page, name: string) {
-	return page.locator('details', { has: page.getByRole('heading', { name, exact: true }) });
+	return page.locator('div.group', { has: page.getByRole('heading', { name, exact: true }) });
+}
+
+/** A store's ⋯, named with the store (MEA-290). */
+function actions(page: Page, store: string) {
+	return page.getByRole('button', { name: `Actions for ${store}`, exact: true });
+}
+
+/** The sheet a store's ⋯ opens, titled with the store's name. */
+function actionsSheet(page: Page, store: string) {
+	return page.getByRole('dialog', { name: store, exact: true });
+}
+
+/** Taps a store's ⋯, then one of its sheet's buttons, such as "Mark 2 items ordered". */
+async function markAll(page: Page, store: string, button: string) {
+	await actions(page, store).click();
+	await actionsSheet(page, store).getByRole('button', { name: button, exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
 /** Puts new items on the list to order at a store, or with no store for null. */
@@ -53,11 +77,6 @@ function addLines(
 	for (const name of names) {
 		addLine.run(householdId, addItemRow.run(householdId, name).lastInsertRowid, storeId);
 	}
-}
-
-async function confirm(page: Page, button: string) {
-	await page.getByRole('dialog').getByRole('button', { name: button, exact: true }).click();
-	await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
 /**
@@ -121,13 +140,10 @@ test('orders and receives a store, then suggests that store next time', async ({
 	const walmart = group(page, 'Walmart');
 	await expect(walmart.getByRole('button', { name: /Milk\s*2 gal/ })).toBeVisible();
 
-	await walmart.getByRole('button', { name: 'Mark all Walmart items ordered' }).click();
-	await expect(page.getByRole('dialog')).toContainText('Mark 2 Walmart items as ordered?');
-	await confirm(page, 'Mark ordered');
+	await markAll(page, 'Walmart', 'Mark 2 items ordered');
 	await expect(walmart.getByRole('heading', { name: 'Ordered' })).toBeVisible();
 
-	await walmart.getByRole('button', { name: 'Mark all Walmart items received' }).click();
-	await confirm(page, 'Mark received');
+	await markAll(page, 'Walmart', 'Mark 2 ordered items received');
 	await expect(walmart.getByRole('heading', { name: 'Received today' })).toBeVisible();
 	await expect(walmart.getByRole('button', { name: 'Undo received: Milk' })).toBeVisible();
 
@@ -143,9 +159,9 @@ test('orders and receives a store, then suggests that store next time', async ({
 	await expect(item).toHaveValue('');
 });
 
-// The list doesn't update while it's open (design 6.11), so Mark all changes only the lines its
-// question counted (6.2).
-test('marks only the lines the question counted, and says how many changed', async ({
+// The list doesn't update while it's open (design 6.11), so Mark all sends the ids of the lines its
+// button counted, and changes only those (6.2; MEA-68).
+test('marks only the lines its button counted, and says how many changed', async ({
 	page,
 	db,
 	person
@@ -156,6 +172,16 @@ test('marks only the lines the question counted, and says how many changed', asy
 	await addAndWait(page, { name: 'Bread', store: 'Walmart' });
 	const walmart = group(page, 'Walmart');
 	await expect(walmart.getByRole('button', { name: /^Bread/ })).toBeVisible();
+	const counted = db
+		.prepare('select id from grocery_needs where household_id = ? order by id')
+		.pluck()
+		.all(person.householdId);
+	/** The ids a Mark all sent, smallest first. */
+	const sentIds = async (request: Promise<Request>) =>
+		(new URLSearchParams((await request).postData() ?? '').get('ids') ?? '')
+			.split(',')
+			.map(Number)
+			.sort((a, b) => a - b);
 
 	// Meanwhile, someone else adds Eggs at Walmart from their phone.
 	const item = db
@@ -169,9 +195,9 @@ test('marks only the lines the question counted, and says how many changed', asy
 	const eggsStatus = () =>
 		db.prepare('select status from grocery_needs where id = ?').pluck().get(eggs);
 
-	await walmart.getByRole('button', { name: 'Mark all Walmart items ordered' }).click();
-	await expect(page.getByRole('dialog')).toContainText('Mark 2 Walmart items as ordered?');
-	await confirm(page, 'Mark ordered');
+	const ordered = page.waitForRequest((request) => request.url().endsWith('?/orderAll'));
+	await markAll(page, 'Walmart', 'Mark 2 items ordered');
+	expect(await sentIds(ordered)).toEqual(counted);
 	await expect(walmart.getByRole('status')).toHaveText('Marked 2 Walmart items as ordered.');
 	await expect(walmart.getByRole('button', { name: /^Eggs/ })).toBeVisible();
 	expect(eggsStatus()).toBe('to_order');
@@ -181,9 +207,9 @@ test('marks only the lines the question counted, and says how many changed', asy
 		Date.now(),
 		eggs
 	);
-	await walmart.getByRole('button', { name: 'Mark all Walmart items received' }).click();
-	await expect(page.getByRole('dialog')).toContainText('Mark 2 ordered Walmart items as received?');
-	await confirm(page, 'Mark received');
+	const received = page.waitForRequest((request) => request.url().endsWith('?/receiveAll'));
+	await markAll(page, 'Walmart', 'Mark 2 ordered items received');
+	expect(await sentIds(received)).toEqual(counted);
 	await expect(walmart.getByRole('status')).toHaveText('Marked 2 Walmart items as received.');
 	expect(eggsStatus()).toBe('ordered');
 });
@@ -218,8 +244,8 @@ test('sends the groups collapsed on this device closed', async ({
 	await noScript.addCookies(await context.cookies());
 	const sent = await noScript.newPage();
 	await sent.goto('/groceries');
-	await expect(group(sent, 'Walmart')).not.toHaveAttribute('open');
-	await expect(group(sent, 'Aldi')).toHaveAttribute('open');
+	await expect(group(sent, 'Walmart').locator('details')).not.toHaveAttribute('open');
+	await expect(group(sent, 'Aldi').locator('details')).toHaveAttribute('open');
 	await noScript.close();
 
 	// Opening the list sets the cookie again, since Safari keeps one the page sets for 7 days.
@@ -370,15 +396,19 @@ test('keeps focus and the page where they are when a slow add finishes', async (
 	expect(await scrollY()).toBe(0);
 
 	// With the add bar scrolled away, nothing takes focus, so a phone's keyboard doesn't open over
-	// the list, and the page stays scrolled down.
+	// the list, and the list stays where it is on the screen, though quantity, unit and store go
+	// from the add bar above it (MEA-289). Safari doesn't keep it there by itself, as Chrome's
+	// scroll anchoring does, so that's turned off here.
+	await page.evaluate(() => (document.documentElement.style.overflowAnchor = 'none'));
 	await addItem(page, { name: 'Zucchini' });
 	await yogurt.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-	const scrolled = await scrollY();
-	expect(scrolled).toBeGreaterThan(0);
+	expect(await scrollY()).toBeGreaterThan(0);
+	const shown = await yogurt.boundingBox();
 	add.answer();
 	await expect(item).toHaveValue('');
+	await expect(addForm(page).getByLabel('Quantity')).toHaveCount(0);
 	await expect(item).not.toBeFocused();
-	expect(await scrollY()).toBe(scrolled);
+	await expect.poll(() => yogurt.boundingBox()).toEqual(shown);
 
 	// With focus gone on to a line, it stays there, and so does the line.
 	await addItem(page, { name: 'Ziti' });
@@ -387,8 +417,9 @@ test('keeps focus and the page where they are when a slow add finishes', async (
 	const where = await yogurt.boundingBox();
 	add.answer();
 	await expect(item).toHaveValue('');
+	await expect(addForm(page).getByLabel('Quantity')).toHaveCount(0);
 	await expect(yogurt).toBeFocused();
-	expect(await yogurt.boundingBox()).toEqual(where);
+	await expect.poll(() => yogurt.boundingBox()).toEqual(where);
 });
 
 test('asks for a store when checking off a line without one, and can undo', async ({
@@ -541,29 +572,405 @@ test('puts the store under quantity and unit on a phone too narrow for it beside
 	const item = form.getByRole('combobox', { name: 'Item' });
 	const quantity = form.getByLabel('Quantity');
 	const store = form.getByLabel('Store');
+	// They show once a name is typed (MEA-289).
+	await item.fill('Milk');
 
 	// On the Pixel 7 the tests run as, it shows whole beside them.
 	expect((await where(store)).y).toBe((await where(quantity)).y);
 
 	// Beside them on a 320 px phone, it would show only the first letter of a store's name, so it
-	// goes under them, across the add bar like the item field (MEA-138).
+	// goes under them, across the add bar, from the item field's left to Add's right (MEA-138).
 	await page.setViewportSize({ width: 320, height: 640 });
 	const below = (await where(quantity)).y + (await where(quantity)).height;
 	expect((await where(store)).y).toBeGreaterThanOrEqual(below);
-	const across = await where(item);
-	expect(await where(store)).toMatchObject({ x: across.x, width: across.width });
+	const add = await where(form.getByRole('button', { name: 'Add' }));
+	const shown = await where(store);
+	expect(shown.x).toBeCloseTo((await where(item)).x, 1);
+	expect(shown.x + shown.width).toBeCloseTo(add.x + add.width, 1);
 });
 
-test('keeps the Groceries title whole on phones', async ({ page, person: _ }) => {
-	await open(page, '/groceries');
-	const title = page.getByRole('heading', { name: 'Groceries', level: 1 });
+// Items, Grocery History and Party lists, used now and then, follow the list rather than taking
+// room beside the title (design 7, Grocery list; MEA-313).
+test('puts Items, Grocery History and Party lists after the list', async ({
+	page,
+	db,
+	person
+}) => {
+	const links = page.getByRole('main').getByRole('link');
+	/** Checks every link is below `above`. */
+	const linksBelow = async (above: Locator) => {
+		const bottom = (await above.boundingBox())!.y + (await above.boundingBox())!.height;
+		for (const link of await links.all()) {
+			expect((await link.boundingBox())!.y).toBeGreaterThanOrEqual(bottom);
+		}
+	};
 
-	// Beside Items, Grocery History and Party lists, it would break mid-word on phones from 340 px
-	// wide to the Pixel 7 the tests run as, on as many as 8 lines, so they go under it and it shows
-	// on one line (MEA-283).
-	for (const width of [340, 360, 375, 390, 412]) {
-		await page.setViewportSize({ width, height: 640 });
-		expect(await lineCount(title), `${width} px`).toBe(1);
+	// After "Nothing on the list" while it's empty.
+	await open(page, '/groceries');
+	await expect(links).toHaveText(['Items', 'Grocery History', 'Party lists']);
+	await linksBelow(paragraph(page, 'Nothing on the list.'));
+
+	// After the last store's group.
+	addLines(db, person.householdId, null, ['Paper towels']);
+	addLines(db, person.householdId, addStore(db, person.householdId, 'Walmart'), ['Milk']);
+	await open(page, '/groceries');
+	await expect(links).toHaveText(['Items', 'Grocery History', 'Party lists']);
+	await linksBelow(group(page, 'Walmart'));
+	await expect(links.first()).toHaveAttribute('href', '/groceries/items');
+	await expect(links.nth(1)).toHaveAttribute('href', '/groceries/history');
+	await expect(links.nth(2)).toHaveAttribute('href', '/groceries/parties');
+});
+
+/** Where the element's edges are on the screen. */
+async function edges(locator: Locator) {
+	const box = await locator.boundingBox();
+	if (!box) throw new Error('Not shown');
+	return { top: box.y, bottom: box.y + box.height, left: box.x, right: box.x + box.width };
+}
+
+// Until something is typed or picked, the add bar is the item field with Add beside it. Quantity,
+// unit and store show under them once there's a name, filled in as before (design 6.4 and 7,
+// Grocery list; MEA-289).
+test('keeps the add bar to one row until a name is typed or picked', async ({
+	page,
+	db,
+	person
+}) => {
+	const aldi = addStore(db, person.householdId, 'Aldi');
+	addCatalogItem(db, person.householdId, 'Milk', { defaultStoreId: aldi });
+	await open(page, '/groceries');
+	const form = addForm(page);
+	const item = form.getByRole('combobox', { name: 'Item' });
+	const fields = [form.getByLabel('Quantity'), form.getByLabel('Unit'), form.getByLabel('Store')];
+	const fieldsShown = async (shown: boolean) => {
+		for (const field of fields) await expect(field).toHaveCount(shown ? 1 : 0);
+	};
+
+	// One row: Add beside the item field, level with it, and nothing else.
+	await fieldsShown(false);
+	const field = await edges(item);
+	const add = await edges(form.getByRole('button', { name: 'Add' }));
+	expect(add.top).toBeCloseTo(field.top, 0);
+	expect(add.left).toBeGreaterThan(field.right);
+
+	// Once a name is typed, the fields show under them, filled in for the item.
+	await item.fill('milk');
+	await fieldsShown(true);
+	await expect(form.getByLabel('Quantity')).toHaveValue('1');
+	await expect(form.getByLabel('Store')).toHaveValue(String(aldi));
+	expect((await edges(form.getByLabel('Quantity'))).top).toBeGreaterThanOrEqual(field.bottom);
+
+	// Emptied, or only spaces, which are no name, they go.
+	await item.fill('');
+	await fieldsShown(false);
+	await item.fill('   ');
+	await fieldsShown(false);
+
+	// A name picked from the suggestions shows them too.
+	await item.fill('mi');
+	await page.getByRole('option', { name: 'Milk' }).click();
+	await fieldsShown(true);
+	await expect(form.getByLabel('Store')).toHaveValue(String(aldi));
+
+	// After an Add, sent from the unit with Enter, they go, and focus goes to the item field for
+	// the next item, as before (MEA-135).
+	await form.getByLabel('Unit').fill('gal');
+	await form.getByLabel('Unit').press('Enter');
+	await expect(group(page, 'Aldi').getByRole('button', { name: /^Milk\s*1 gal/ })).toBeVisible();
+	await expect(item).toHaveValue('');
+	await fieldsShown(false);
+	await expect(item).toBeFocused();
+});
+
+// A store's ⋯, at the end of its heading's row, opens its Mark all. It sits beside the heading's
+// <summary>, not in it, so tapping it doesn't fold the group, and it shows on a folded group too
+// (design 7, Grocery list; MEA-290).
+test("shows ⋯ for a store with something to mark, beside its heading's name and count", async ({
+	page,
+	db,
+	person
+}) => {
+	const aldi = addStore(db, person.householdId, 'Aldi');
+	const costco = addStore(db, person.householdId, 'Costco');
+	const kroger = addStore(db, person.householdId, 'Kroger');
+	addLines(db, person.householdId, null, ['Tape']);
+	addLines(db, person.householdId, aldi, ['Bread']);
+	addLine(db, person.householdId, 'Coffee', { storeId: costco, ordered: true });
+	// Kroger has only a line received today, so nothing to mark.
+	addLines(db, person.householdId, kroger, ['Apples']);
+	db.prepare("update grocery_needs set status = 'received', received_at = ? where store_id = ?").run(
+		Date.now(),
+		kroger
+	);
+	await open(page, '/groceries');
+
+	// No store has none, as it had no Mark all, and neither has a store with nothing to mark.
+	const all = page.getByRole('button', { name: /^Actions for / });
+	expect(await all.evaluateAll((buttons) => buttons.map((button) => button.ariaLabel))).toEqual([
+		'Actions for Aldi',
+		'Actions for Costco'
+	]);
+	await expect(group(page, 'No store').getByRole('heading', { name: 'No store' })).toBeVisible();
+	await expect(group(page, 'Kroger').getByRole('heading', { name: 'Kroger' })).toBeVisible();
+
+	// The store's name, then its count, then ⋯ at the end of the row, a full-size tap target that
+	// isn't in the <summary>.
+	const aldiGroup = group(page, 'Aldi');
+	const more = actions(page, 'Aldi');
+	const name = await edges(aldiGroup.getByRole('heading', { name: 'Aldi' }));
+	const count = await edges(aldiGroup.locator('summary > span'));
+	const dots = await edges(more);
+	expect(count.left).toBeGreaterThan(name.right);
+	expect(dots.left).toBeGreaterThan(count.right);
+	expect(dots.right).toBeLessThanOrEqual((await edges(aldiGroup)).right);
+	expect(Math.min(dots.right - dots.left, dots.bottom - dots.top)).toBeGreaterThanOrEqual(44);
+	expect((dots.top + dots.bottom) / 2).toBeCloseTo((name.top + name.bottom) / 2, 0);
+	expect(await more.evaluate((button) => button.closest('summary'))).toBeNull();
+
+	// Tapping it opens the store's sheet and leaves the group open. Tapping the heading folds it.
+	const details = aldiGroup.locator('details');
+	await more.tap();
+	await expect(actionsSheet(page, 'Aldi')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(actionsSheet(page, 'Aldi')).toHaveCount(0);
+	await expect(details).toHaveAttribute('open');
+	await aldiGroup.getByRole('heading', { name: 'Aldi' }).tap();
+	await expect(details).not.toHaveAttribute('open');
+
+	// Folded, the group still shows ⋯, which opens the sheet and leaves the group folded.
+	await expect(more).toBeVisible();
+	await more.tap();
+	await expect(actionsSheet(page, 'Aldi')).toBeVisible();
+	await actionsSheet(page, 'Aldi').getByRole('button', { name: 'Close' }).click();
+	await expect(details).not.toHaveAttribute('open');
+});
+
+// A store's sheet lists only what its group has to mark, saying how many lines each marks. Tapping
+// one is the asking design 6.2 requires, so it marks them straight away (MEA-290).
+test("lists only what a store's group has to mark, and marks it with no further question", async ({
+	page,
+	db,
+	person
+}) => {
+	const aldi = addStore(db, person.householdId, 'Aldi');
+	const costco = addStore(db, person.householdId, 'Costco');
+	const walmart = addStore(db, person.householdId, 'Walmart');
+	addLines(db, person.householdId, aldi, ['Bread']);
+	addLine(db, person.householdId, 'Coffee', { storeId: costco, ordered: true });
+	addLine(db, person.householdId, 'Tea', { storeId: costco, ordered: true });
+	addLines(db, person.householdId, walmart, ['Eggs', 'Flour', 'Milk']);
+	addLine(db, person.householdId, 'Soap', { storeId: walmart, ordered: true });
+	await open(page, '/groceries');
+	const buttons = async (store: string) => {
+		await actions(page, store).click();
+		const sheet = actionsSheet(page, store);
+		// Titled with the store's name, with ✕ to close it.
+		await expect(sheet.getByRole('heading', { name: store, exact: true })).toBeVisible();
+		const texts = await sheet.getByRole('button').allTextContents();
+		await page.keyboard.press('Escape');
+		await expect(sheet).toHaveCount(0);
+		return texts.map((text) => text.trim());
+	};
+	expect(await buttons('Aldi')).toEqual(['✕', 'Mark 1 item ordered']);
+	expect(await buttons('Costco')).toEqual(['✕', 'Mark 2 ordered items received']);
+	expect(await buttons('Walmart')).toEqual([
+		'✕',
+		'Mark 3 items ordered',
+		'Mark 1 ordered item received'
+	]);
+
+	// Closing it, with ✕ or Escape, marks nothing, and focus goes back to ⋯.
+	await actions(page, 'Walmart').click();
+	await actionsSheet(page, 'Walmart').getByRole('button', { name: 'Close' }).click();
+	await expect(actions(page, 'Walmart')).toBeFocused();
+	await actions(page, 'Walmart').click();
+	await page.keyboard.press('Escape');
+	await expect(actions(page, 'Walmart')).toBeFocused();
+	const statuses = () =>
+		db
+			.prepare(
+				'select i.name, g.status from grocery_needs g join items i on i.id = g.item_id where g.household_id = ? order by i.name'
+			)
+			.all(person.householdId);
+	expect(statuses()).toEqual([
+		{ name: 'Bread', status: 'to_order' },
+		{ name: 'Coffee', status: 'ordered' },
+		{ name: 'Eggs', status: 'to_order' },
+		{ name: 'Flour', status: 'to_order' },
+		{ name: 'Milk', status: 'to_order' },
+		{ name: 'Soap', status: 'ordered' },
+		{ name: 'Tea', status: 'ordered' }
+	]);
+
+	// A tap on one marks its lines, with no question, and the group says so. Focus goes back to
+	// ⋯, which stays while there's still something to mark.
+	await markAll(page, 'Walmart', 'Mark 3 items ordered');
+	const walmartGroup = group(page, 'Walmart');
+	await expect(walmartGroup.getByRole('status')).toHaveText('Marked 3 Walmart items as ordered.');
+	await expect(actions(page, 'Walmart')).toBeFocused();
+	expect(await buttons('Walmart')).toEqual(['✕', 'Mark 4 ordered items received']);
+	await markAll(page, 'Walmart', 'Mark 4 ordered items received');
+	await expect(walmartGroup.getByRole('status')).toHaveText('Marked 4 Walmart items as received.');
+
+	// With nothing left to mark, ⋯ goes, and focus goes to the group's heading.
+	await expect(actions(page, 'Walmart')).toHaveCount(0);
+	await expect(walmartGroup.locator('summary')).toBeFocused();
+
+	// Marked from a folded group, it says so under the heading, the group still folded.
+	const costcoGroup = group(page, 'Costco');
+	await costcoGroup.getByRole('heading', { name: 'Costco' }).click();
+	await expect(costcoGroup.locator('details')).not.toHaveAttribute('open');
+	await markAll(page, 'Costco', 'Mark 2 ordered items received');
+	await expect(costcoGroup.getByRole('status')).toHaveText('Marked 2 Costco items as received.');
+	await expect(costcoGroup.getByRole('status')).toBeVisible();
+	await expect(costcoGroup.locator('details')).not.toHaveAttribute('open');
+	expect(statuses()).toEqual([
+		{ name: 'Bread', status: 'to_order' },
+		{ name: 'Coffee', status: 'received' },
+		{ name: 'Eggs', status: 'received' },
+		{ name: 'Flour', status: 'received' },
+		{ name: 'Milk', status: 'received' },
+		{ name: 'Soap', status: 'received' },
+		{ name: 'Tea', status: 'received' }
+	]);
+
+	// Grocery list help says where Mark all is.
+	await page.getByRole('banner').getByRole('button', { name: 'Help', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Help: Grocery list' })).toContainText(
+		'Tap ⋯ beside a store to mark all its items ordered'
+	);
+});
+
+// On a 320 px phone, a store's name, its count and ⋯ share the heading's row, and a long name
+// wraps before ⋯ (design 7, Grocery list; MEA-313).
+test("keeps a store's name, count and ⋯ on one row on a 320 px phone", async ({
+	page,
+	db,
+	person
+}) => {
+	addLines(db, person.householdId, addStore(db, person.householdId, "Trader Joe's"), ['Bagels']);
+	const long = 'Neighborhood Farmers Market';
+	addLines(db, person.householdId, addStore(db, person.householdId, long), ['Honey']);
+	await page.setViewportSize({ width: 320, height: 640 });
+	await open(page, '/groceries');
+	for (const store of ["Trader Joe's", long]) {
+		const summary = await edges(group(page, store).locator('summary'));
+		const name = await edges(group(page, store).getByRole('heading', { name: store }));
+		const count = await edges(group(page, store).locator('summary > span'));
+		const dots = await edges(actions(page, store));
+		// Each is in the heading's row, in that order, and nothing goes past the screen.
+		for (const part of [name, count, dots]) {
+			expect(part.top, store).toBeLessThan(summary.bottom);
+			expect(part.bottom, store).toBeGreaterThan(summary.top);
+		}
+		expect(name.right, store).toBeLessThanOrEqual(dots.left);
+		expect(count.right, store).toBeLessThanOrEqual(dots.left);
+		expect(dots.right, store).toBeLessThanOrEqual(320);
+	}
+	expect(await lineCount(group(page, long).getByRole('heading', { name: long }))).toBeGreaterThan(1);
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+		)
+	).toBe(0);
+});
+
+// A line received today is dimmed and has no image, so it takes 44 px, not 59 (design 7, Grocery
+// list; MEA-313). It's still struck through, its notes still show, and its circle still undoes it.
+test('dims a line received today and shows it without an image', async ({
+	page,
+	db,
+	person
+}) => {
+	const aldi = addStore(db, person.householdId, 'Aldi');
+	addLine(db, person.householdId, 'Milk', { storeId: aldi, note: 'blue cap' });
+	addLines(db, person.householdId, aldi, ['Bread']);
+	db.prepare("update items set notes = 'Organic' where household_id = ? and name = 'Milk'").run(
+		person.householdId
+	);
+	// Both have an image.
+	for (const name of ['Milk', 'Bread']) {
+		const key = addPhotoFiles(
+			await makeJpeg(page, { width: 800, height: 600 }),
+			await makeJpeg(page, { width: 400, height: 300 })
+		);
+		db.prepare('update items set photo_key = ? where household_id = ? and name = ?').run(
+			key,
+			person.householdId,
+			name
+		);
+	}
+	await open(page, '/groceries');
+	const aldiGroup = group(page, 'Aldi');
+	await aldiGroup.getByRole('button', { name: 'Mark received: Milk' }).click();
+	const undo = page.getByRole('button', { name: 'Undo received: Milk' });
+	await expect(undo).toBeVisible();
+	const received = aldiGroup.getByRole('listitem').filter({ has: undo });
+	const bread = aldiGroup.getByRole('listitem').filter({ hasText: 'Bread' });
+	await expect(received).toHaveCount(1);
+	await expect(bread).toHaveCount(1);
+
+	// No image or empty square, so the name starts by the circle.
+	await expect(received.locator('img')).toHaveCount(0);
+	await expect(received.locator('.empty')).toHaveCount(0);
+	await expect(bread.locator('img')).toHaveCount(1);
+	const name = received.getByText('Milk', { exact: true });
+	expect((await edges(name)).left - (await edges(undo)).right).toBeLessThan(20);
+
+	// Dimmed and struck through, its notes still showing.
+	await expect(name).toHaveCSS('text-decoration-line', 'line-through');
+	for (const text of [name, received.getByText('blue cap'), received.getByText('Organic')]) {
+		await expect(text).toBeVisible();
+		await expect(text).toHaveCSS('color', MUTED);
+	}
+	await expect(bread.getByText('Bread', { exact: true })).not.toHaveCSS('color', MUTED);
+
+	// With a one-line name and no notes, 44 px tall rather than 59, the 44 px circle and all.
+	await page.getByRole('button', { name: 'Mark received: Bread' }).click();
+	const breadUndo = page.getByRole('button', { name: 'Undo received: Bread' });
+	await expect(breadUndo).toBeVisible();
+	const oneLine = aldiGroup.getByRole('listitem').filter({ has: breadUndo }).locator('.body');
+	const height = (await edges(oneLine)).bottom - (await edges(oneLine)).top;
+	expect(height).toBeGreaterThanOrEqual(44);
+	expect(height).toBeLessThan(45);
+	const circle = await edges(breadUndo);
+	expect(circle.bottom - circle.top).toBe(44);
+	expect(circle.right - circle.left).toBe(44);
+
+	// Its circle undoes it.
+	await undo.click();
+	await expect(aldiGroup.getByRole('button', { name: 'Mark received: Milk' })).toBeVisible();
+	await expect(
+		aldiGroup.getByRole('listitem').filter({ hasText: 'Milk' }).locator('img')
+	).toHaveCount(1);
+});
+
+// On a phone, the first screen holds the lines still to get and a quick way to add one: on a
+// 412 x 915 screen, with nothing typed, a list like the mockups' shows its first 7 lines whole,
+// below the header and above the feedback button (design 7, Grocery list; MEA-313).
+test("shows the first 7 lines whole on a 412 x 915 phone's first screen", async ({
+	page,
+	db,
+	person
+}) => {
+	addLines(db, person.householdId, null, ['Birthday candles', 'Sparkling water', 'Thai basil']);
+	const costco = addStore(db, person.householdId, 'Costco');
+	addLines(db, person.householdId, costco, ['Chicken', 'Eggs', 'Milk', 'Paper towels', 'Soda']);
+	addLine(db, person.householdId, 'Coffee', { storeId: costco, ordered: true });
+	addLine(db, person.householdId, 'Toilet paper', { storeId: costco, ordered: true });
+	await page.setViewportSize({ width: 412, height: 915 });
+	await open(page, '/groceries');
+
+	expect(await page.evaluate(() => window.scrollY)).toBe(0);
+	const header = await edges(page.getByRole('banner'));
+	const feedback = await edges(page.getByRole('button', { name: 'Send feedback' }));
+	const tabs = await edges(page.getByRole('navigation', { name: 'Main' }));
+	const lines = page.getByRole('main').getByRole('listitem');
+	await expect(lines).toHaveCount(10);
+	for (let index = 0; index < 7; index += 1) {
+		const { top, bottom } = await edges(lines.nth(index));
+		expect(top, `line ${index + 1}`).toBeGreaterThanOrEqual(header.bottom);
+		expect(bottom, `line ${index + 1}`).toBeLessThanOrEqual(Math.min(feedback.top, tabs.top));
 	}
 });
 
@@ -1167,10 +1574,10 @@ test("keeps the list, an open sheet and what was typed when an action can't reac
 	await expect(dialog.getByLabel('Note')).toHaveValue('Oat milk if they are out');
 	await dialog.getByRole('button', { name: 'Close' }).click();
 
-	// Mark all says so in its store's group.
-	await aldi.getByRole('button', { name: 'Mark all Aldi items ordered' }).click();
-	await confirm(page, 'Mark ordered');
+	// Mark all says so in its store's group, with focus back on its ⋯.
+	await markAll(page, 'Aldi', 'Mark 2 items ordered');
 	await expect(aldi.getByRole('alert')).toHaveText(UNREACHABLE);
+	await expect(actions(page, 'Aldi')).toBeFocused();
 
 	// Nothing changed, and once Meals answers, the same tap goes through.
 	const toOrder = db.prepare(
@@ -1549,16 +1956,16 @@ test.describe('dragging a line to another store with a mouse', () => {
 		const walmartHeading = await middle(heading(page, 'Walmart'));
 		await page.mouse.move(walmartHeading.x, walmartHeading.y, { steps: 8 });
 		await expect(page.locator('li.dragged')).toHaveText(/Paper towels/);
-		await expect(page.locator('details.takes')).toHaveCount(1);
+		await expect(page.locator('div.group.takes')).toHaveCount(1);
 		await expect(group(page, 'Walmart')).toHaveClass(/\btakes\b/);
 		await expect(group(page, 'Walmart')).toHaveClass(/\btarget\b/);
 		const costcoHeading = await middle(heading(page, 'Costco'));
 		await page.mouse.move(costcoHeading.x, costcoHeading.y, { steps: 4 });
-		await expect(page.locator('details.target')).toHaveCount(0);
+		await expect(page.locator('div.group.target')).toHaveCount(0);
 		await page.mouse.move(walmartHeading.x, walmartHeading.y, { steps: 4 });
 		await page.mouse.up();
 		await expect(lineIn(page, 'Walmart', 'Paper towels')).toBeVisible();
-		await expect(page.locator('details.takes, details.target, li.dragged')).toHaveCount(0);
+		await expect(page.locator('div.group.takes, div.group.target, li.dragged')).toHaveCount(0);
 		expect(stored(db, person.householdId, 'Paper towels')).toMatchObject({
 			storeId: walmart,
 			usualStoreId: null,
@@ -1581,7 +1988,7 @@ test.describe('dragging a line to another store with a mouse', () => {
 		const noStore = await middle(heading(page, 'No store'));
 		await page.mouse.move(noStore.x, noStore.y, { steps: 8 });
 		await expect(page.locator('li.dragged')).toHaveText(/Milk/);
-		await expect(page.locator('details.takes, details.target')).toHaveCount(0);
+		await expect(page.locator('div.group.takes, div.group.target')).toHaveCount(0);
 		await page.mouse.up();
 		await expect(page.locator('li.dragged')).toHaveCount(0);
 		await expect(lineIn(page, 'Walmart', 'Milk')).toBeVisible();
@@ -1611,7 +2018,7 @@ test.describe('dragging a line to another store with a mouse', () => {
 			group(page, 'Walmart').getByRole('button', { name: 'Mark received: Milk' }),
 			heading(page, 'Aldi')
 		);
-		await expect(page.locator('details.takes, details.target, li.dragged')).toHaveCount(0);
+		await expect(page.locator('div.group.takes, div.group.target, li.dragged')).toHaveCount(0);
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await expect(page.getByRole('alert')).toHaveCount(0);
 		await expect(lineIn(page, 'Walmart', 'Milk')).toBeEnabled();
@@ -1712,7 +2119,7 @@ test.describe('dragging a line to another store with a finger', () => {
 		await touch(lineIn(page, 'Walmart', 'Eggs'), heading(page, 'Aldi'), 0);
 		// Held, then let go where it started, it opens nothing.
 		await touch(lineIn(page, 'Walmart', 'Eggs'), lineIn(page, 'Walmart', 'Eggs'), 800);
-		await expect(page.locator('details.takes, details.target, li.dragged')).toHaveCount(0);
+		await expect(page.locator('div.group.takes, div.group.target, li.dragged')).toHaveCount(0);
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		expect(stored(db, person.householdId, 'Eggs')).toMatchObject({ storeId: walmart });
 
@@ -1841,17 +2248,28 @@ test('creates a store while receiving or editing a line', async ({ page, db, per
 	await expect(group(page, 'Corner shop').getByRole('button', { name: 'Mark received: Coffee' })).toBeVisible();
 });
 
+// Printing leaves out the add bar, each store's ⋯ and the links after the list (design 7, Grocery
+// list; MEA-313).
 test('prints the contents of a collapsed store and keeps it closed afterwards', async ({ page, db, person }) => {
 	const store = addStore(db, person.householdId, 'Corner shop');
 	addLines(db, person.householdId, store, ['Coffee']);
 	await open(page, '/groceries');
 	const section = group(page, 'Corner shop');
+	const details = section.locator('details');
+	// Found while printing too, which hides them from the page's roles.
+	const more = page.getByRole('button', { name: 'Actions for Corner shop', includeHidden: true });
+	const links = page.getByRole('main').getByRole('link', { includeHidden: true });
 	await section.locator('summary').click();
-	await expect(section).not.toHaveAttribute('open');
+	await expect(details).not.toHaveAttribute('open');
+	await expect(more).toBeVisible();
 	await page.emulateMedia({ media: 'print' });
-	expect(await section.evaluate((el) => getComputedStyle(el, '::details-content').contentVisibility)).toBe('visible');
+	expect(await details.evaluate((el) => getComputedStyle(el, '::details-content').contentVisibility)).toBe('visible');
+	await expect(section.getByRole('button', { name: 'Mark received: Coffee' })).toBeVisible();
 	await expect(addForm(page)).toBeHidden();
-	await expect(section.locator('.group-actions')).toBeHidden();
+	await expect(more).toBeHidden();
+	await expect(links).toHaveCount(3);
+	for (const link of await links.all()) await expect(link).toBeHidden();
 	await page.emulateMedia({ media: 'screen' });
-	await expect(section).not.toHaveAttribute('open');
+	await expect(details).not.toHaveAttribute('open');
+	await expect(more).toBeVisible();
 });

@@ -1862,8 +1862,11 @@ test("shows each dish's recipe photo beside its name on each dinner, and none fo
 		expect(text.y + text.height / 2).toBeGreaterThan(picture.y);
 		expect(text.y + text.height / 2).toBeLessThan(picture.y + picture.height);
 	}
-	// A dish without a photo keeps no space for one: its name starts where the photos do.
-	const saladName = await nameBox(dishes('Adults').getByRole('link', { name: 'Caesar salad' }));
+	// A dish without a photo keeps no space for one, and has no empty square, as an item without
+	// an image does (MEA-313): its name starts where the photos do.
+	const saladLink = dishes('Adults').getByRole('link', { name: 'Caesar salad' });
+	await expect(saladLink.locator('.empty')).toHaveCount(0);
+	const saladName = await nameBox(saladLink);
 	expect(saladName.x).toBeCloseTo((await box(dishPhoto(dishes('Adults'), 'Lasagna'))).x, 0);
 });
 

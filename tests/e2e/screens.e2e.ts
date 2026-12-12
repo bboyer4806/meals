@@ -48,7 +48,7 @@ test('screens', async ({ page, db, person }) => {
 		);
 	}
 
-	// Some items have an image, and the rest show as they did before images.
+	// Some items have an image, and the rest show an empty square in its place (MEA-294).
 	const setImage = db.prepare('update items set photo_key = ? where household_id = ? and name = ?');
 	for (const [name, hue] of [
 		['Milk', 210],
@@ -73,6 +73,10 @@ test('screens', async ({ page, db, person }) => {
 	await page.getByRole('combobox', { name: 'Item' }).fill('Mi');
 	await shot('suggestions');
 	await page.getByRole('combobox', { name: 'Item' }).fill('');
+	// A store's Mark all, from its ⋯ (MEA-290).
+	await page.getByRole('button', { name: 'Actions for Walmart' }).click();
+	await shot('store-actions');
+	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: /^Dog food/ }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Got fewer' }).click();
 	await shot('edit-sheet');
