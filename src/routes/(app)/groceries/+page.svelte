@@ -73,6 +73,11 @@
 	let addForm: HTMLFormElement;
 	let itemInput: HTMLElement;
 
+	// The add bar is one row, the item field with Add beside it, until a name is typed or picked.
+	// Quantity, unit and store then show under them, filled in as below, and go again once the
+	// field is empty, as after an Add (design 7, Grocery list; MEA-289).
+	const named = $derived(itemName.trim() !== '');
+
 	// When the name matches an item, fill in the unit used last time and its store (design 6.4,
 	// Q18), but never over something the person changed since the last automatic fill.
 	const matched = $derived.by(() => {
@@ -121,6 +126,21 @@
 		if (onScreen(field)) field.focus({ preventScroll: true });
 	}
 
+	/**
+	 * Makes a change that can empty the item field, which takes quantity, unit and store away and
+	 * shortens the add bar (MEA-289). With the add bar scrolled away, the list then stays where it
+	 * is on the screen, so a line someone scrolled down to tap while an Add was on its way doesn't
+	 * move under their finger (MEA-135). Chrome keeps it there by itself; Safari doesn't.
+	 */
+	async function keepingListInPlace(change: () => void) {
+		const away = !onScreen(itemInput.querySelector('input')!);
+		const bottom = addForm.getBoundingClientRect().bottom;
+		change();
+		if (!away) return;
+		await tick();
+		window.scrollBy(0, addForm.getBoundingClientRect().bottom - bottom);
+	}
+
 	/** Whether all of `element` shows: in the window, and not under the header or the tab bar. */
 	function onScreen(element: Element) {
 		const box = element.getBoundingClientRect();
@@ -161,8 +181,10 @@
 				promptSent = sent;
 				ask(asked);
 			} else if (result.type === 'success') {
-				clearIfUnchanged(sent);
-				putFocusBack(focused);
+				await keepingListInPlace(() => {
+					clearIfUnchanged(sent);
+					putFocusBack(focused);
+				});
 			}
 		};
 	});
@@ -184,7 +206,8 @@
 				ask(next);
 			} else if (result.type === 'success') {
 				promptOpen = false;
-				if (promptSent) clearIfUnchanged(promptSent);
+				const sent = promptSent;
+				if (sent) await keepingListInPlace(() => clearIfUnchanged(sent));
 			}
 		};
 	});
@@ -365,16 +388,61 @@
 		pickOpen = true;
 	}
 
-	// A store's Mark all sends the ids of the lines its confirmation counts, since the list may
-	// be out of date (Q11), and then says how many lines it changed (6.2).
+	// A store's ⋯ opens a sheet with its Mark all (design 6.2 and 7, Grocery list; MEA-290): a
+	// button for its lines to order and one for its ordered lines, each saying how many it marks,
+	// as the page shows the group. Tapping one is the asking 6.2 requires, so it marks them with no
+	// further question. It sends the ids of the lines it counted, since the list may be out of date
+	// (Q11), and the group then says how many lines it changed.
+	let markingKey = $state('');
+	let markOpen = $state(false);
+	const marking = $derived(data.groups.find((group) => group.key === markingKey));
+
+	function openMarking(group: Group) {
+		markingKey = group.key;
+		markOpen = true;
+	}
+
+	/** Whether a group has ⋯: a store's, with lines to order or ordered. "No store" has none. */
+	function markable(group: Group) {
+		return group.storeId !== null && (group.toOrder.length > 0 || group.ordered.length > 0);
+	}
+
+	// A store's ⋯ and its group's heading keep their ids, so focus can find them after a Mark all.
+
+	function actionsId(key: string) {
+		return `actions-${key}`;
+	}
+
+	function headingId(key: string) {
+		return `heading-${key}`;
+	}
+
+	/**
+	 * Sends a store's Mark all from its sheet, which closes as it's sent, with the group's messages
+	 * as `send` puts them. The store is read as the form is sent, since the same forms stay on the
+	 * page from one store to the next. Focus then goes back to the store's ⋯, as when the sheet
+	 * closes, or to the group's heading once it has nothing left to mark and ⋯ is gone (MEA-167).
+	 */
+	const submitMarkAll: SubmitFunction = (input) => {
+		const key = markingKey;
+		markOpen = false;
+		return keepFocus(send(key), () =>
+			document.getElementById(actionsId(key)) ? actionsId(key) : headingId(key)
+		)(input);
+	};
 
 	function lineIds(lines: Line[]) {
 		return lines.map((line) => line.id).join(',');
 	}
 
+	/** "item" for one, otherwise "items". */
+	function itemWord(count: number) {
+		return count === 1 ? 'item' : 'items';
+	}
+
 	/** "Marked 7 Walmart items as ordered." */
 	function markedMessage(count: number, storeName: string, marked: 'ordered' | 'received') {
-		return `Marked ${count} ${storeName} ${count === 1 ? 'item' : 'items'} as ${marked}.`;
+		return `Marked ${count} ${storeName} ${itemWord(count)} as ${marked}.`;
 	}
 
 	// Collapsed groups are remembered on this device only, in a cookie, so the server renders them
@@ -432,7 +500,7 @@
 
 	/** The group at a point on the screen, if any. */
 	function groupAt(x: number, y: number): Group | undefined {
-		const element = document.elementFromPoint(x, y)?.closest('details.group');
+		const element = document.elementFromPoint(x, y)?.closest('.group[data-key]');
 		if (!(element instanceof HTMLElement)) return undefined;
 		return data.groups.find((group) => group.key === element.dataset.key);
 	}
@@ -453,15 +521,10 @@
 	<Tour />
 {/if}
 
-<div class="title row">
-	<h1>Groceries</h1>
-	<div class="row no-print">
-		<a class="link-tap" href="/groceries/items">Items</a>
-		<a class="link-tap" href="/groceries/history">Grocery History</a>
-		<a class="link-tap" href="/groceries/parties">Party lists</a>
-	</div>
-</div>
+<h1>Groceries</h1>
 
+<!-- Quantity, unit and store come after the item field, as they're filled in, though Add shows
+     beside it (MEA-289). -->
 <form
 	class="add card no-print"
 	method="POST"
@@ -480,30 +543,32 @@
 			bind:value={itemName}
 		/>
 	</div>
-	<div class="row wrap">
-		<label class="visually-hidden" for="quantity">Quantity</label>
-		<input
-			class="qty"
-			id="quantity"
-			name="quantity"
-			type="number"
-			inputmode="decimal"
-			step="any"
-			min="0"
-			required
-			bind:value={quantity}
-		/>
-		<label class="visually-hidden" for="unit">Unit</label>
-		<input class="unit" id="unit" name="unit" maxlength="20" placeholder="Unit" bind:value={unit} />
-		<label class="visually-hidden" for="store">Store</label>
-		<select class="store" id="store" name="store" bind:value={store}>
-			<option value="usual">Usual store</option>
-			{#each activeStores as option (option.id)}
-				<option value={String(option.id)}>{option.name}</option>
-			{/each}
-			<option value="none">No store</option>
-		</select>
-	</div>
+	{#if named}
+		<div class="fields row wrap">
+			<label class="visually-hidden" for="quantity">Quantity</label>
+			<input
+				class="qty"
+				id="quantity"
+				name="quantity"
+				type="number"
+				inputmode="decimal"
+				step="any"
+				min="0"
+				required
+				bind:value={quantity}
+			/>
+			<label class="visually-hidden" for="unit">Unit</label>
+			<input class="unit" id="unit" name="unit" maxlength="20" placeholder="Unit" bind:value={unit} />
+			<label class="visually-hidden" for="store">Store</label>
+			<select class="store" id="store" name="store" bind:value={store}>
+				<option value="usual">Usual store</option>
+				{#each activeStores as option (option.id)}
+					<option value={String(option.id)}>{option.name}</option>
+				{/each}
+				<option value="none">No store</option>
+			</select>
+		</div>
+	{/if}
 	<input type="hidden" name="resolution" value="none" />
 	<button class="primary">{sending.has('add') ? 'Adding…' : 'Add'}</button>
 	{#if form?.action === 'add' && form.error}<p class="error" role="alert">{form.error}</p>{/if}
@@ -523,79 +588,83 @@
 </form>
 
 {#each data.groups as group (group.key)}
+	{@const open = !collapsed.has(group.key)}
 	<!-- While a line is dragged, the groups it can go to are outlined, and the one under the
-	     pointer more strongly (MEA-281). -->
-	<details
+	     pointer more strongly (MEA-281). A store's ⋯ is beside its heading's <summary>, not in it,
+	     so a tap on it doesn't fold the group, and it shows while the group is folded too
+	     (MEA-290). -->
+	<div
 		class="group card"
 		class:takes={drag.dragged !== null && takes(group, drag.dragged)}
 		class:target={drag.target?.key === group.key}
 		data-key={group.key}
-		open={!collapsed.has(group.key)}
-		ontoggle={(event) => toggle(group.key, event.currentTarget.open)}
 	>
-		<summary>
-			<h2>{group.name}</h2>
-			<span class="muted">{group.toOrder.length + group.ordered.length}<span class="visually-hidden"> left to get</span></span>
-		</summary>
+		{#if markable(group)}
+			<button
+				type="button"
+				class="quiet more-actions no-print"
+				id={actionsId(group.key)}
+				aria-label="Actions for {group.name}"
+				onclick={() => openMarking(group)}
+			>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<circle cx="5" cy="12" r="2" />
+					<circle cx="12" cy="12" r="2" />
+					<circle cx="19" cy="12" r="2" />
+				</svg>
+			</button>
+		{/if}
+		<details {open} ontoggle={(event) => toggle(group.key, event.currentTarget.open)}>
+			<summary id={headingId(group.key)}>
+				<h2>{group.name}</h2>
+				<span class="muted">{group.toOrder.length + group.ordered.length}<span class="visually-hidden"> left to get</span></span>
+			</summary>
+			{#if open}{@render markMessages(group)}{/if}
 
-		{#if group.storeId !== null && (group.toOrder.length > 0 || group.ordered.length > 0)}
-			<div class="group-actions row no-print">
-				{#if group.toOrder.length > 0}
-					<form method="POST" action="?/orderAll" use:enhance={send(group.key)}>
-						<input type="hidden" name="storeId" value={group.storeId} />
-						<input type="hidden" name="ids" value={lineIds(group.toOrder)} />
-						<ConfirmButton
-							label="Mark all ordered"
-							ariaLabel={`Mark all ${group.name} items ordered`}
-							message={`Mark ${group.toOrder.length} ${group.name} ${group.toOrder.length === 1 ? 'item' : 'items'} as ordered?`}
-							confirmLabel="Mark ordered"
-						/>
-					</form>
-				{/if}
-				{#if group.ordered.length > 0}
-					<form method="POST" action="?/receiveAll" use:enhance={send(group.key)}>
-						<input type="hidden" name="storeId" value={group.storeId} />
-						<input type="hidden" name="ids" value={lineIds(group.ordered)} />
-						<ConfirmButton
-							label="Mark all received"
-							ariaLabel={`Mark all ${group.name} items received`}
-							message={`Mark ${group.ordered.length} ordered ${group.name} ${group.ordered.length === 1 ? 'item' : 'items'} as received?`}
-							confirmLabel="Mark received"
-						/>
-					</form>
-				{/if}
-			</div>
-		{/if}
-		{#if form?.action === 'group' && form.storeId === group.storeId && form.marked}
-			<p role="status">{markedMessage(form.count, group.name, form.marked)}</p>
-		{/if}
-		{#if form?.action === group.key && form.error}<p class="error" role="alert">{form.error}</p>{/if}
-
-		{#if group.toOrder.length > 0}
-			<ul class="lines">
-				{#each group.toOrder as line (line.id)}
-					{@render row(line)}
-				{/each}
-			</ul>
-		{/if}
-		{#if group.ordered.length > 0}
-			<h3 class="status ordered">Ordered</h3>
-			<ul class="lines">
-				{#each group.ordered as line (line.id)}
-					{@render row(line)}
-				{/each}
-			</ul>
-		{/if}
-		{#if group.received.length > 0}
-			<h3 class="status received">Received today</h3>
-			<ul class="lines">
-				{#each group.received as line (line.id)}
-					{@render row(line)}
-				{/each}
-			</ul>
-		{/if}
-	</details>
+			{#if group.toOrder.length > 0}
+				<ul class="lines">
+					{#each group.toOrder as line (line.id)}
+						{@render row(line)}
+					{/each}
+				</ul>
+			{/if}
+			{#if group.ordered.length > 0}
+				<h3 class="status ordered">Ordered</h3>
+				<ul class="lines">
+					{#each group.ordered as line (line.id)}
+						{@render row(line)}
+					{/each}
+				</ul>
+			{/if}
+			{#if group.received.length > 0}
+				<h3 class="status received">Received today</h3>
+				<ul class="lines">
+					{#each group.received as line (line.id)}
+						{@render row(line)}
+					{/each}
+				</ul>
+			{/if}
+		</details>
+		<!-- A folded group's content doesn't show, so what its Mark all did shows under its heading. -->
+		{#if !open}{@render markMessages(group)}{/if}
+	</div>
 {/each}
+
+<!-- Used now and then, so after the list rather than beside the title (MEA-313). Items and
+     Grocery History are in More too. -->
+<div class="links row no-print">
+	<a class="link-tap" href="/groceries/items">Items</a>
+	<a class="link-tap" href="/groceries/history">Grocery History</a>
+	<a class="link-tap" href="/groceries/parties">Party lists</a>
+</div>
+
+<!-- What a store's Mark all did, or why it couldn't (design 6.2). -->
+{#snippet markMessages(group: Group)}
+	{#if form?.action === 'group' && form.storeId === group.storeId && form.marked}
+		<p role="status">{markedMessage(form.count, group.name, form.marked)}</p>
+	{/if}
+	{#if form?.action === group.key && form.error}<p class="error" role="alert">{form.error}</p>{/if}
+{/snippet}
 
 {#snippet row(line: Line)}
 	<!-- While its circle's change is on its way, the circle shows it and the row's buttons wait, as
@@ -674,7 +743,8 @@
 {/snippet}
 
 {#snippet lineText(line: Line)}
-	<ItemThumb photoKey={line.itemPhotoKey} size={40} />
+	<!-- A line received today has no image, so it takes less room (MEA-313). -->
+	{#if line.status !== 'received'}<ItemThumb photoKey={line.itemPhotoKey} size={40} />{/if}
 	<span class="text">
 		<span class="name">{line.itemName}</span>
 		<span class="amount">{amount(line)}</span>
@@ -682,6 +752,40 @@
 		{#if line.note}<span class="notes">{line.note}</span>{/if}
 	</span>
 {/snippet}
+
+<!-- A store's Mark all, from its ⋯ (MEA-290): only what its group has to mark, each button one
+     under another, as a request's actions on the Menu are (MEA-302). -->
+<Sheet bind:open={markOpen} title={marking?.name ?? ''}>
+	{#if marking}
+		{@const group = marking}
+		<div class="mark-all">
+			{#if group.toOrder.length > 0}
+				<form method="POST" action="?/orderAll" use:enhance={submitMarkAll}>
+					<input type="hidden" name="storeId" value={group.storeId} />
+					<input type="hidden" name="ids" value={lineIds(group.toOrder)} />
+					<button>
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<path d="M2 4h3l2.6 11h10.9L21 7.5H6.2" />
+							<circle cx="9.5" cy="19.5" r="1.5" />
+							<circle cx="17" cy="19.5" r="1.5" />
+						</svg>
+						Mark {group.toOrder.length} {itemWord(group.toOrder.length)} ordered
+					</button>
+				</form>
+			{/if}
+			{#if group.ordered.length > 0}
+				<form method="POST" action="?/receiveAll" use:enhance={submitMarkAll}>
+					<input type="hidden" name="storeId" value={group.storeId} />
+					<input type="hidden" name="ids" value={lineIds(group.ordered)} />
+					<button>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+						Mark {group.ordered.length} ordered {itemWord(group.ordered.length)} received
+					</button>
+				</form>
+			{/if}
+		</div>
+	{/if}
+</Sheet>
 
 <Sheet bind:open={promptOpen} title={prompt?.itemName ?? ''}>
 	{#if promptError}<p class="error" role="alert">{promptError}</p>{/if}
@@ -896,27 +1000,22 @@
 </Sheet>
 
 <style>
-	/* The title takes the rest of the row but keeps its word whole: where there isn't room for it
-	   beside the links, they go under it together (design 7, Grocery list; MEA-247). Not .grow,
-	   which would let it shrink to a letter wide (MEA-283). */
-	.title {
-		margin-bottom: 0.5rem;
-		flex-wrap: wrap;
-		column-gap: 1rem;
-	}
-
-	.title h1 {
-		flex: 1;
-		margin: 0;
-	}
-
-	.title a {
-		font-weight: 700;
-	}
-
+	/* One row, the item field with Add beside it, until a name is typed or picked. Quantity, unit
+	   and store then show under them, across the add bar (design 7, Grocery list; MEA-289). */
 	.add {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
 		gap: 0.5rem;
+	}
+
+	.add > button {
+		grid-row: 1;
+		grid-column: 2;
+	}
+
+	.fields,
+	.add > .error {
+		grid-column: 1 / -1;
 	}
 
 	.qty {
@@ -943,15 +1042,20 @@
 		padding: 2rem 0;
 	}
 
+	/* A group's card, with its store's ⋯ over the end of its heading's row. */
 	.group {
+		position: relative;
 		padding: 0.25rem 1rem 0.75rem;
 	}
 
+	/* Its store's name, then its count, leaving room for ⋯, so a long name wraps before it
+	   (MEA-313). */
 	summary {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
 		min-height: var(--tap);
+		padding-right: var(--tap);
 		cursor: pointer;
 		list-style: none;
 	}
@@ -972,12 +1076,53 @@
 
 	summary h2 {
 		margin: 0;
-		flex: 1;
 	}
 
-	.group-actions {
+	/* ⋯, a full-size tap target, as a request's on the Menu (MEA-302). */
+	.more-actions {
+		position: absolute;
+		top: 0.25rem;
+		right: 0.5rem;
+		min-width: var(--tap);
+		padding: 0;
+	}
+
+	.more-actions svg {
+		width: 1.25rem;
+		height: 1.25rem;
+		fill: currentColor;
+	}
+
+	/* A store's Mark all buttons in its sheet, one under another, each the sheet's width, as a
+	   request's actions on the Menu (MEA-302). */
+	.mark-all {
+		display: grid;
+		gap: 0.5rem;
+	}
+
+	.mark-all button {
+		width: 100%;
+		justify-content: flex-start;
+	}
+
+	.mark-all svg {
+		width: 1.25rem;
+		height: 1.25rem;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	/* Items, Grocery History and Party lists, after the list (MEA-313). */
+	.links {
 		flex-wrap: wrap;
-		margin-bottom: 0.5rem;
+		column-gap: 1.25rem;
+	}
+
+	.links a {
+		font-weight: 700;
 	}
 
 	.status {
@@ -1114,9 +1259,14 @@
 		font-size: 0.9rem;
 	}
 
+	/* A line received today is dimmed, as a day before today is on the Menu, and struck through
+	   (MEA-313). */
+	.done .body {
+		color: var(--muted);
+	}
+
 	.done .name {
 		text-decoration: line-through;
-		color: var(--muted);
 	}
 
 	.help {
@@ -1156,7 +1306,7 @@
 		gap: 0.5rem;
 	}
 	@media print {
-		.group::details-content { content-visibility: visible; display: block; }
+		details::details-content { content-visibility: visible; display: block; }
 		summary::before { display: none; }
 		.check, .body { border: 0; background: none; }
 		.circle, .circle.checked {
