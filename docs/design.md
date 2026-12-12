@@ -1400,7 +1400,10 @@ apart at a glance when browsing Recipes and planning dinners (MEA-259).
 
 ## 7. Screens
 
-On a phone, tabs at the bottom switch between **Groceries**, **Menu** and **Recipes**. A
+On a phone, tabs at the bottom switch between **Groceries**, **Menu** and **Recipes**. The tabs
+come last in the page, after the screen, so on every screen with them a keyboard's first Tab
+reaches Skip to tabs. It shows only while it has focus, Enter on it goes to Groceries, the first
+tab, and printing leaves it out (MEA-219). A
 header menu, More, holds Items, Grocery History, Reports, Household, What's new, Admin (admin only)
 and Sign out. It closes when one of its links is followed, with Escape or with a tap outside it, and
 that tap still goes to the page. Help sits in the header to the left of More. Every screen can be
