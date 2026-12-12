@@ -9,7 +9,7 @@
 	const message = $derived(!notFound && page.status < 500 ? page.error?.message : undefined);
 </script>
 
-<h1>{notFound ? "That page isn't here." : 'Something went wrong. Try again.'}</h1>
+<h1>{notFound ? "That page isn't here." : 'Something went wrong. Please try again.'}</h1>
 {#if message}
 	<p>{message}</p>
 {/if}

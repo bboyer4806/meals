@@ -21,7 +21,7 @@ test('shows an id for an unexpected error, and nothing about what went wrong', a
 	// From the tabs, the page's script gets Menu's data from the server.
 	const tabs = page.getByRole('navigation', { name: 'Main' });
 	await tabs.getByRole('link', { name: 'Menu' }).click();
-	await expect(page.getByRole('heading', { name: 'Something went wrong. Try again.' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Something went wrong. Please try again.' })).toBeVisible();
 	await expect(page.getByText(ERROR_ID)).toBeVisible();
 	await expect(tabs).toBeVisible();
 
@@ -29,7 +29,7 @@ test('shows an id for an unexpected error, and nothing about what went wrong', a
 	// too, so this is the page without the header and tabs.
 	const response = await page.goto('/menu');
 	expect(response?.status()).toBe(500);
-	await expect(page.getByRole('heading', { name: 'Something went wrong. Try again.' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Something went wrong. Please try again.' })).toBeVisible();
 	await expect(page.getByText('Internal Error')).toHaveCount(0);
 	const errorId = page.getByText(ERROR_ID);
 	await expect(errorId).toBeVisible();
@@ -58,7 +58,7 @@ test('shows no id for errors Meals expects', async ({ page, request, person: _ }
 	// A 400, for an assistant's connection request that isn't valid (6.17). Its message, which Meals
 	// wrote for people, is still shown.
 	expect((await page.goto('/oauth/authorize'))?.status()).toBe(400);
-	await expect(page.getByRole('heading', { name: 'Something went wrong. Try again.' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Something went wrong. Please try again.' })).toBeVisible();
 	await expect(page.getByText(/^This connection request isn't valid\./)).toBeVisible();
 	await expect(page.getByText('Error ID')).toHaveCount(0);
 
