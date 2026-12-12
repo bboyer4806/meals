@@ -1424,6 +1424,14 @@ left with the app's own links and buttons, such as the tab bar, a ‹ link back,
 Privacy and the plain error page (Error pages, below), since Meals opened from a phone's home
 screen has no browser Back button (8, MEA-223).
 
+The header stays at the top of the screen as the page scrolls, and the tab bar at the bottom. On a
+short screen, at most 30rem tall (480 px at the browser's usual text size), such as a phone held
+sideways or a computer zoomed to 400%, the header scrolls away with the page instead, so the page
+gets most of the screen; the tab bar and the feedback button above it stay, and More still opens
+over the page (MEA-220). Once the header has scrolled away, dragging a line on the Grocery list or a
+day on the Menu within 48 px of the top of the screen scrolls the page up, as dragging near the
+header does.
+
 | Screen           | Path                                 | What it does                                                                                                                         |
 | ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Sign in          | `/login`                             | "Sign in with Google", and above it, after a sign-in that didn't finish, why (6.1).                                                  |
@@ -2013,7 +2021,8 @@ with the role shown under the field, so a different role is picked first. Pickin
 Suggestions leave out dishes already on this dinner. Add submits the typed name. The suggestions show in the page
 under the role and Add, about four at a time with the rest scrolling, so they never cover or
 move Add. When they'd reach the tab bar as they open, or as what's typed changes them, the page
-scrolls just far enough to show them above it, with the field still clear of the header; when
+scrolls just far enough to show them above it, with the field still clear of the header, or on a
+short screen, where the header scrolls away, of the top of the screen (MEA-220); when
 they fit, it stays put (MEA-238). A phone's keyboard counts the same way: as it opens, closes or
 changes size, and as the suggestions open or change while it's open, the page scrolls just far
 enough to show the field and the suggestions above it. When there isn't room above the tab bar or
@@ -2202,8 +2211,11 @@ Warmer and food-themed (Q39), following the phone's light or dark setting:
   scrolls to, stops clear of the header, the tab bar and the feedback button, with its focus
   ring showing, so none of them covers it (WCAG 2.4.11; MEA-168). Something a page scrolls to
   the middle of the screen, such as a saved dinner's line on the Menu, goes to the middle of
-  the part between them. The header stays on screen, so tapping, clicking or tabbing to
-  something in it leaves the page where it is.
+  the part between them. Where the header stays on screen, tapping, clicking or tabbing to
+  something in it leaves the page where it is. On a short screen, where the header scrolls away
+  with the page (7, MEA-220), what takes focus or is scrolled to stops clear of the top of the
+  screen instead, with its focus ring showing, and tabbing to something in the header scrolls
+  the page back to its top.
 - Contrast themes: a Windows contrast theme puts its own colors in place of the page's, and
   what's selected still shows. A dinner's type, Dish or Restaurant in the Menu's + Request
   (MEA-302), the tags Recipes is filtered by and the highlighted suggestion are filled in with the

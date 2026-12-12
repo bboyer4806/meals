@@ -30,6 +30,14 @@
 	--below-header: calc(var(--header-height) + 0.75rem + env(safe-area-inset-top));
 }
 
+/* On a short screen the header scrolls away with the page, so only the room for a focus ring is
+   kept at the top. The same height as in the app's layout (MEA-220). */
+@media (max-height: 30rem) {
+	:root {
+		--below-header: calc(0.75rem + env(safe-area-inset-top));
+	}
+}
+
 @media (prefers-color-scheme: dark) {
 	:root {
 		color-scheme: dark;
