@@ -1,20 +1,36 @@
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import {
+	appendFileSync,
+	cpSync,
+	existsSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { migrate } from './index.ts';
 
-/** A copy of ./drizzle with one more migration appended. */
-function foldersWith(extraSql: string): string {
+/**
+ * A copy of ./drizzle with these migrations appended in order, each created `after` ms after the
+ * newest one in ./drizzle.
+ */
+function foldersWith(...migrations: { sql: string; after: number }[]): string {
 	const folder = mkdtempSync(join(tmpdir(), 'meals-migrations-'));
 	cpSync('drizzle', folder, { recursive: true });
 	const journalPath = join(folder, 'meta', '_journal.json');
 	const journal = JSON.parse(readFileSync(journalPath, 'utf8'));
 	const last = journal.entries.at(-1);
-	journal.entries.push({ ...last, idx: last.idx + 1, when: last.when + 1, tag: '9999_extra' });
+	for (const [index, { sql, after }] of migrations.entries()) {
+		const tag = `${9990 + index}_extra`;
+		journal.entries.push({ ...last, idx: last.idx + 1 + index, when: last.when + after, tag });
+		writeFileSync(join(folder, `${tag}.sql`), sql);
+	}
 	writeFileSync(journalPath, JSON.stringify(journal));
-	writeFileSync(join(folder, '9999_extra.sql'), extraSql);
 	return folder;
 }
 
@@ -35,6 +51,28 @@ function applied(sqlite: Database.Database): number {
 	return sqlite.prepare('select count(*) from "__drizzle_migrations"').pluck().get() as number;
 }
 
+/**
+ * Runs migrate() on the database file at `path` in a process of its own, as a second app process
+ * would. Its migrations can call sleep(ms), to take long enough that another process starts
+ * migrating meanwhile.
+ */
+function migrateInProcess(path: string, folder: string) {
+	const script = [
+		"import Database from 'better-sqlite3';",
+		"import { migrate } from './src/lib/server/db/index.ts';",
+		'const sqlite = new Database(process.argv[1]);',
+		"sqlite.function('sleep', (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms));",
+		'migrate(sqlite, process.argv[2]);'
+	].join('\n');
+	return promisify(execFile)(process.execPath, [
+		'--input-type=module',
+		'--eval',
+		script,
+		path,
+		folder
+	]);
+}
+
 /** How many migrations the repo has. */
 const MIGRATIONS = JSON.parse(readFileSync('drizzle/meta/_journal.json', 'utf8')).entries.length;
 
@@ -47,6 +85,59 @@ describe('migrate', () => {
 		expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1);
 	});
 
+	it("applies each migration not yet recorded in the journal's order, even one created before the newest recorded", () => {
+		const sqlite = new Database(':memory:');
+		// Merged and deployed first.
+		const newest = { sql: 'create table newest (id integer primary key);', after: 3 };
+		migrate(sqlite, foldersWith(newest));
+		// Created before it in a parallel branch, then merged after it, keeping their times.
+		migrate(
+			sqlite,
+			foldersWith(
+				newest,
+				{ sql: 'create table older (id integer primary key);', after: 2 },
+				{ sql: 'insert into older (id) values (1);', after: 1 }
+			)
+		);
+		expect(applied(sqlite)).toBe(MIGRATIONS + 3);
+		expect(sqlite.prepare('select id from older').pluck().all()).toEqual([1]);
+	});
+
+	it('stops at a migration that has changed since the database applied it, naming it', () => {
+		const sqlite = new Database(':memory:');
+		migrate(sqlite, 'drizzle');
+		const edited = foldersWith({ sql: 'create table extra (id integer primary key);', after: 1 });
+		appendFileSync(join(edited, '0009_link-requests.sql'), '\n-- Fixed after it ran.\n');
+
+		expect(() => migrate(sqlite, edited)).toThrow(
+			'Migration 0009_link-requests has changed since this database applied it'
+		);
+
+		expect(applied(sqlite)).toBe(MIGRATIONS);
+		expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1);
+	});
+
+	it('applies a migration once when two processes migrate at once, the second finding nothing to do', async () => {
+		const dataDir = mkdtempSync(join(tmpdir(), 'meals-data-'));
+		const path = join(dataDir, 'meals.db');
+		const sqlite = new Database(path);
+		sqlite.pragma('journal_mode = WAL');
+		migrate(sqlite, 'drizzle');
+		// Slow enough that both processes start migrating while the first holds the write lock.
+		const folder = foldersWith({
+			sql: 'select sleep(1000);\n--> statement-breakpoint\ncreate table extra (id integer primary key);',
+			after: 1
+		});
+
+		await Promise.all([migrateInProcess(path, folder), migrateInProcess(path, folder)]);
+
+		expect(applied(sqlite)).toBe(MIGRATIONS + 1);
+		// The second found nothing to do, so it made no copy of its own.
+		expect(readdirSync(join(dataDir, 'backups'))).toEqual([
+			expect.stringMatching(/^pre-migrate-/)
+		]);
+	});
+
 	it('rolls back a migration that leaves a broken reference, instead of recording it', () => {
 		const sqlite = new Database(':memory:');
 		migrate(sqlite, 'drizzle');
@@ -55,9 +146,10 @@ describe('migrate', () => {
 				"insert into households (name, default_servings, time_zone, created_at) values ('A', 2, 'UTC', 0)"
 			)
 			.run();
-		const broken = foldersWith(
-			"insert into items (household_id, name, default_store_id, created_at) values (1, 'Ghost', 99, 0);"
-		);
+		const broken = foldersWith({
+			sql: "insert into items (household_id, name, default_store_id, created_at) values (1, 'Ghost', 99, 0);",
+			after: 1
+		});
 		expect(() => migrate(sqlite, broken)).toThrow(/Foreign key violations/);
 		expect(applied(sqlite)).toBe(MIGRATIONS);
 		expect(sqlite.prepare('select count(*) from items').pluck().get()).toBe(0);
@@ -75,14 +167,15 @@ describe('migrate', () => {
 		const removed = invite('b@example.com');
 		sqlite.prepare('delete from invites').run();
 		// As drizzle-kit rebuilds a table to change it.
-		const rebuilt = foldersWith(
-			[
+		const rebuilt = foldersWith({
+			sql: [
 				'create table __new_invites (id integer primary key autoincrement not null, email text not null, household_id integer, created_at integer not null);',
 				'insert into __new_invites select * from invites;',
 				'drop table invites;',
 				'alter table __new_invites rename to invites;'
-			].join('\n')
-		);
+			].join('\n'),
+			after: 1
+		});
 		migrate(sqlite, rebuilt);
 		expect(invite('c@example.com')).toBe(removed + 1);
 	});
@@ -116,7 +209,7 @@ describe('copy before migrating', () => {
 		vi.setSystemTime(new Date('2026-11-08T17:56:09.123Z'));
 		const { dataDir, sqlite } = databaseWithData();
 
-		migrate(sqlite, foldersWith("update households set name = 'Changed';"));
+		migrate(sqlite, foldersWith({ sql: "update households set name = 'Changed';", after: 1 }));
 
 		expect(names(sqlite)).toEqual(['Changed']);
 		const backups = join(dataDir, 'backups');
@@ -138,7 +231,7 @@ describe('copy before migrating', () => {
 	it('copies nothing for a database in memory', () => {
 		const sqlite = new Database(':memory:');
 		migrate(sqlite, 'drizzle');
-		migrate(sqlite, foldersWith('select 1;'));
+		migrate(sqlite, foldersWith({ sql: 'select 1;', after: 1 }));
 		expect(applied(sqlite)).toBe(MIGRATIONS + 1);
 		// Beside ':memory:' is the working folder.
 		expect(existsSync('backups')).toBe(false);
@@ -149,9 +242,9 @@ describe('copy before migrating', () => {
 		// A file where the backups folder goes.
 		writeFileSync(join(dataDir, 'backups'), '');
 
-		expect(() => migrate(sqlite, foldersWith("update households set name = 'Changed';"))).toThrow(
-			/partial-pre-migrate-/
-		);
+		expect(() =>
+			migrate(sqlite, foldersWith({ sql: "update households set name = 'Changed';", after: 1 }))
+		).toThrow(/partial-pre-migrate-/);
 
 		expect(names(sqlite)).toEqual(['Kept']);
 		expect(applied(sqlite)).toBe(MIGRATIONS);
