@@ -232,6 +232,13 @@
       "when": 1796389112526,
       "tag": "0032_canonical-time-zones",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1797106214512,
+      "tag": "0033_never-reuse-member-ids",
+      "breakpoints": true
     }
   ]
 }

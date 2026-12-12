@@ -40,7 +40,9 @@ export const households = sqliteTable(
 export const users = sqliteTable(
 	'users',
 	{
-		id: integer('id').primaryKey(),
+		// Never reused after a member is removed, so a page that still shows them can't remove a newer
+		// one (6.1).
+		id: integer('id').primaryKey({ autoIncrement: true }),
 		// Empty only until the household setup page is done.
 		householdId: integer('household_id').references(() => households.id),
 		googleSub: text('google_sub').notNull().unique(),

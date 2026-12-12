@@ -159,6 +159,23 @@ describe('households', () => {
 		expect(listMembers(householdId).map((m) => m.id)).toEqual([userId]);
 	});
 
+	it('removes nobody for a removed member once a newer one joins (6.1)', () => {
+		const { householdId, userId } = makeHousehold();
+		const join = (name: string) =>
+			db()
+				.insert(users)
+				.values({ householdId, googleSub: name, email: `${name}@example.com`, name, createdAt: 0 })
+				.returning({ id: users.id })
+				.get().id;
+		// The newest member, so no id is higher than theirs.
+		const removed = join('Robin');
+		removeMember(householdId, userId, removed);
+		const sam = join('Sam');
+		// A page that still shows Robin.
+		removeMember(householdId, userId, removed);
+		expect(listMembers(householdId).map((m) => m.id)).toEqual([userId, sam]);
+	});
+
 	it('leaves one of two members who remove each other at once (2.3, MEA-114)', () => {
 		const { householdId, userId } = makeHousehold();
 		const other = db()
