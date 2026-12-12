@@ -52,7 +52,8 @@ Google and is invite-only.
 3. **Received lines stay visible until the end of the day,** checked and struck
    through. Tapping one again undoes it. This handles mis-taps in a store.
 4. **The Admin page shows the date of the last backup.** Nothing else would tell you
-   that backups had stopped.
+   that backups had stopped, so it also shows how old the backup is and warns once it's
+   older than yesterday (MEA-217).
 
 ### 2.3 Details I filled in
 
@@ -268,7 +269,9 @@ with the same `/data` mount (Q13). It:
 
 Dokku sends a scheduled job's output only to the cron email address, so failures don't show
 in `dokku logs`. The Admin page's "last nightly backup" date is how you notice: it counts
-only complete snapshots, so it stops advancing when backups fail.
+only complete snapshots, so it stops advancing when backups fail. Beside it, Admin shows how
+many days old that snapshot is, counted in UTC as the folders are named, and once it's older
+than yesterday it warns that backups may have stopped (7, Admin; MEA-217).
 
 To restore, you stop the app, copy a snapshot's database and photos back into place,
 and start it. The README will have the exact commands.
@@ -2143,7 +2146,12 @@ release's version, which clears the dot on every device. The link doesn't preloa
 that would run the page's load and clear the dot without anyone opening it.
 
 **Admin.** Only the `ADMIN_EMAIL` account can open it (4.5). Its sections are Backups, Email, AI
-assistants, Invite a household and Households. Invite a household lists the invites for new
+assistants, Invite a household and Households. Backups shows the date of the newest complete
+nightly backup and how old it is, as "Last nightly backup: Fri, Oct 30 (4 days ago)", or "(today)"
+or "(yesterday)", with the year when it isn't this year. Both are in UTC, as the backups are named
+(4.4). A backup runs every night, so once the newest is older than yesterday, the line is in the
+error style and adds "Backups may have stopped." (MEA-217).
+Invite a household lists the invites for new
 households not yet set up, each with Cancel. Households lists each household with its members'
 emails, the emails it invited that haven't joined, as "Invited: pat@example.com, sam@example.com"
 (MEA-112), and when it started, as "Since Wed, Oct 14" (with the year when it isn't this year), its
