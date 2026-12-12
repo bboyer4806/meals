@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { z } from 'zod';
 import { dateIn, formatDateLabel } from '#lib/dates.ts';
+import { daysBetween } from '#lib/menu.ts';
 import { listProposals } from '#lib/server/ai/proposals.ts';
 import { requireAdmin } from '#lib/server/auth/guards.ts';
 import {
@@ -41,6 +42,19 @@ const TOO_MANY_INVITES =
 	`You can have ${INVITE_LIMIT} invites to start a household waiting at a time. ` +
 	'Cancel one to invite another household.';
 
+/**
+ * The newest nightly backup's date as a label, with the year when it isn't this year, and how many
+ * days old it is, or null before the first one. Backup folders are named by their date in UTC
+ * (scripts/backup.js), so the age counts from today's date in UTC, not the household's (design 4.4,
+ * MEA-217).
+ */
+function latestBackup(now: number) {
+	const date = latestBackupDate(config().DATA_DIR);
+	if (date === null) return null;
+	const today = dateIn(now, 'UTC');
+	return { label: formatDateLabel(date, { today }), daysAgo: daysBetween(date, today) };
+}
+
 export function load({ locals, url }) {
 	const admin = requireAdmin(locals);
 	// When each household started, as a date label made here, so the page shows it once rather
@@ -55,7 +69,7 @@ export function load({ locals, url }) {
 			...household,
 			since: formatDateLabel(dateIn(createdAt, timeZone), { today })
 		})),
-		latestBackup: latestBackupDate(config().DATA_DIR),
+		latestBackup: latestBackup(Date.now()),
 		// AI assistants (design 6.17).
 		mcpUrl: mcpResource(url.origin),
 		connections: listConnections().map((connection) => ({

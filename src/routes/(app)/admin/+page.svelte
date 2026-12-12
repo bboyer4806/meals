@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import ConfirmButton from '#lib/components/ConfirmButton.svelte';
-	import { formatDateLabel } from '#lib/dates.ts';
 
 	let { data, form } = $props();
 
@@ -19,6 +18,13 @@
 
 	function messageFor(action: string) {
 		return form?.action === action ? form : null;
+	}
+
+	// How old the newest backup is, from its age in days (MEA-217).
+	function age(daysAgo: number): string {
+		if (daysAgo === 0) return 'today';
+		if (daysAgo === 1) return 'yesterday';
+		return `${daysAgo} days ago`;
 	}
 
 	// Resend can take a few seconds to answer, and a second tap would send a second email.
@@ -41,7 +47,16 @@
 <section class="card">
 	<h2>Backups</h2>
 	{#if data.latestBackup}
-		<p>Last nightly backup: <strong>{formatDateLabel(data.latestBackup)}</strong></p>
+		{@const { label, daysAgo } = data.latestBackup}
+		<!-- A backup runs every night, so one older than yesterday means they may have stopped, which
+			nothing else would tell (design 4.4, MEA-217). -->
+		{#if daysAgo > 1}
+			<p class="error">
+				Last nightly backup: <strong>{label}</strong> ({age(daysAgo)}). Backups may have stopped.
+			</p>
+		{:else}
+			<p>Last nightly backup: <strong>{label}</strong> ({age(daysAgo)})</p>
+		{/if}
 	{:else}
 		<p class="error">No backups yet. The first one runs tonight at 03:00 server time.</p>
 	{/if}

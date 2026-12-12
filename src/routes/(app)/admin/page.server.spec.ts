@@ -1,6 +1,9 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { format } from 'node:util';
 import { eq } from 'drizzle-orm';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionUser } from '#lib/server/auth/session.ts';
 import { loadConfig } from '#lib/server/config.ts';
 import { INVITE_LIMIT, listInvites } from '#lib/server/data/households.ts';
@@ -23,18 +26,19 @@ const admin: SessionUser = {
 };
 
 let fetch: ReturnType<typeof vi.fn<(url: string, init: RequestInit) => Promise<Response>>>;
-
-beforeAll(() => {
-	loadConfig({ ...TEST_ENV, DATA_DIR: '/tmp' });
-});
+let dataDir: string;
 
 beforeEach(() => {
+	// Where the nightly backups are, as the server's settings say (hooks.server.ts).
+	dataDir = mkdtempSync(join(tmpdir(), 'meals-admin-'));
+	loadConfig({ ...TEST_ENV, DATA_DIR: dataDir });
 	// Resend accepts the email.
 	fetch = vi.fn(async () => Response.json({ id: '49a3999c-0ce1-4ea6-ab68' }));
 	vi.stubGlobal('fetch', fetch);
 });
 
 afterEach(() => {
+	rmSync(dataDir, { recursive: true, force: true });
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
@@ -297,6 +301,61 @@ describe("the households' Since dates", () => {
 		expect(sinceDates(tokyo)).toEqual({
 			[chicago]: 'Thu, Jan 1',
 			[tokyo]: 'Thu, Oct 15'
+		});
+	});
+});
+
+// The newest backup's date and how many days old it is, so the admin notices when backups stop
+// (design 4.4, MEA-217).
+describe('the last nightly backup', () => {
+	beforeEach(() => {
+		freshDb();
+		vi.useFakeTimers({ toFake: ['Date'] });
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	/** A complete backup made on `date`, in its folder as scripts/backup.js leaves it. */
+	function backUp(date: string): void {
+		const folder = join(dataDir, 'backups', date);
+		mkdirSync(folder, { recursive: true });
+		writeFileSync(join(folder, 'meals.db'), '');
+	}
+
+	/** Opens Admin at `instant` as an admin in Chicago, giving what it has for the newest backup. */
+	function latestBackup(instant: string) {
+		vi.setSystemTime(new Date(instant));
+		const { householdId } = makeHousehold('America/Chicago');
+		const locals = { user: { ...admin, householdId } };
+		const url = new URL('http://localhost/admin');
+		return load({ locals, url } as unknown as Parameters<typeof load>[0]).latestBackup;
+	}
+
+	it('is null before the first backup', () => {
+		expect(latestBackup('2026-12-04T12:00:00Z')).toBeNull();
+	});
+
+	it("is the newest backup's date, with how many days old it is", () => {
+		backUp('2026-11-28');
+		backUp('2026-11-30');
+		expect(latestBackup('2026-12-04T12:00:00Z')).toEqual({ label: 'Mon, Nov 30', daysAgo: 4 });
+	});
+
+	it("counts days in UTC, as backups are named, rather than in the admin's time zone", () => {
+		backUp('2026-12-04');
+		// 11:59 p.m. on Dec 4 in UTC, and 5:59 p.m. in Chicago.
+		expect(latestBackup('2026-12-04T23:59:00Z')).toEqual({ label: 'Fri, Dec 4', daysAgo: 0 });
+		// Dec 5 in UTC, and still Dec 4 in Chicago, where it's 6 p.m.
+		expect(latestBackup('2026-12-05T00:00:00Z')).toEqual({ label: 'Fri, Dec 4', daysAgo: 1 });
+	});
+
+	it('has its year when it was made in an earlier year', () => {
+		backUp('2025-12-31');
+		expect(latestBackup('2026-01-02T12:00:00Z')).toEqual({
+			label: 'Wed, Dec 31, 2025',
+			daysAgo: 2
 		});
 	});
 });
