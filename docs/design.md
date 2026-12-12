@@ -276,10 +276,20 @@ than yesterday it warns that backups may have stopped (7, Admin; MEA-217).
 To restore, you stop the app, copy a snapshot's database and photos back into place,
 and start it. The README will have the exact commands.
 
+When it starts, the app applies each migration in `drizzle/` that the database hasn't recorded, in
+the journal's order, in one transaction (MEA-227). A migration is known by the time it was
+created, kept in the journal, so one created in a parallel branch and merged after a newer one
+still applies. The transaction takes the write lock before it reads what's recorded, so a second
+app process starting at the same time waits, then finds nothing to do. A recorded migration whose
+file has changed since stops the app from starting, with an error naming it, as the change would
+never reach the database: a fix to a migration that has run goes in a new one.
+
 Before applying new migrations to a database that already has data, the app copies the database
 to `backups/pre-migrate-<time>/`, `<time>` being when it started, in UTC (MEA-97). It uses
 `VACUUM INTO`, which, like the online backup, makes a consistent copy while the old version is
-still running. The copy is built in a temporary folder and moved into place when it's complete. A
+still running. It makes the copy holding the migrations' write lock, so the copy is the database
+just as they find it, and the old version's saves wait meanwhile, as they wait for the
+migrations. The copy is built in a temporary folder and moved into place when it's complete. A
 failed copy stops the app from starting, as a failed migration does, so no migration runs without
 one. The copy holds only the database, since migrations don't change photos. The nightly job
 doesn't count or remove these copies, so they stay until removed by hand.
