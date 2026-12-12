@@ -335,7 +335,8 @@
 				<li class="dish">
 					<span class="name">
 						<a class="link-tap" href="/recipes/{dish.dishId}?servings={servings}">
-							<ItemThumb photoKey={dish.photoKey} size={40} />
+							<!-- A dish without a photo shows none, not the items' empty square (MEA-313). -->
+							{#if dish.photoKey}<ItemThumb photoKey={dish.photoKey} size={40} />{/if}
 							<span>{dish.name}</span>
 						</a>
 						{#if dish.archived}<span class="badge">Archived</span>{/if}

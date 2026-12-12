@@ -64,7 +64,8 @@ Grocery list:
 - If you add an item that is already Ordered (but not To Order), the warning offers to
   add a new To Order line instead of changing an order you already placed.
 - "Got fewer" also works for in-person shopping: you needed 3, the store had 2.
-- Bulk actions ask first ("Mark 7 Walmart items as ordered?").
+- Bulk actions ask first. A store's Mark all takes two taps: its ⋯, then a button that says how
+  many lines it marks ("Mark 7 items ordered"), which is the asking (6.2, MEA-290).
 - The unit is pre-filled with the unit used the last time that item was added.
 - The default store can't be edited directly. It only changes through use (Q17).
 - Lines in a store group are sorted by item name.
@@ -366,9 +367,9 @@ lost, so is everything. Moving backups off the server later is a small change.
   its route, the status (500), and the signed-in person's and household's ids when there are any,
   then the error's message and stack, with those of any error that caused it. The log leaves out the
   query string, which can carry a sign-in code, the body, cookies and the person's email. The error
-  page says "Error ID: " and the id below "Something went wrong. Try again." (7, "Error pages"), so
-  someone can say which error they saw, and nothing about the error itself, such as its message or
-  stack, reaches the page. An error in an
+  page says "Error ID: " and the id below "Something went wrong. Please try again." (7, "Error
+  pages"), so someone can say which error they saw, and nothing about the error itself, such as its
+  message or stack, reaches the page. An error in an
   endpoint, such as `/photos`, or in `hooks.server.ts` before a page is made, is logged the same
   way, and a JSON answer has the id, but SvelteKit's plain error page for it shows only the status
   and message. A form a page sends itself keeps its own message, without the id (6.11). Errors Meals
@@ -703,8 +704,8 @@ and proposals at it, so revoking it deletes them too.
 | From                | Action                                                     | Result                                                                                                 |
 | ------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | To Order            | Check off in a store                                       | Received. A store is required, and it becomes the item's default store.                                 |
-| To Order            | Mark ordered (one line, or "Mark all ordered" for a store) | Ordered. A store is required, and it becomes the item's default store.                                  |
-| Ordered             | Check off, or "Mark all received" for a store              | Received.                                                                                              |
+| To Order            | Mark ordered (one line, or a store's Mark all)             | Ordered. A store is required, and it becomes the item's default store.                                  |
+| Ordered             | Check off, or a store's Mark all                           | Received.                                                                                              |
 | Ordered             | Didn't come                                                | Back to To Order, keeping its store (Q20).                                                             |
 | To Order or Ordered | Got fewer (enter the amount you got)                       | A Received line for that amount, and the original is To Order with the rest (Q20). The amount must be less than the line's ("Enter an amount less than 0.2"), and when the rest rounds to nothing (6.5), the whole line is received instead (MEA-92). A store is required. If the line was To Order, the store becomes the item's default store (6.3). |
 | Received today      | Tap again                                                  | Back to Ordered if it had been ordered, otherwise To Order, with the store it had, so a store picked under "Where did you get it?" comes off again (addition 2.2.3, MEA-115). If checking it off made its store the item's default store, the default goes back to what it was, if it's still that store (6.3). Back To Order, it joins the item's oldest To Order line in the same unit (6.5), at the same store and with the same note, which keeps its unit, so undoing what Got fewer received leaves one line, as before: 3 cups, not lines of 1 and 2 (MEA-225). |
@@ -715,11 +716,14 @@ list; MEA-281) or deleted. Received lines leave the list, apart
 from "received today", and are kept as history (Q21). A line can hold quantities for party lists,
 which these changes keep up to date: Got fewer gives them what arrived first (6.15).
 
-"Mark all ordered" and "Mark all received" ask first ("Mark 7 Walmart items as ordered?"),
-then change only the lines that question counted, and only those still To Order (or Ordered) at
-that store (MEA-68). The list doesn't update while it's open (Q11), so a line added there since,
-such as Eggs from another phone, is left for next time. The group then says how many lines
-changed: "Marked 7 Walmart items as ordered."
+A store's Mark all is under its ⋯ on the grocery list (section 7, Grocery list): a sheet with a
+button for what the store's group has, each saying how many lines it marks, "Mark 7 items ordered"
+for its lines To Order and "Mark 2 ordered items received" for its Ordered lines. Tapping one is
+the asking, so it marks them with no further question, in two taps as when Mark all asked "Mark 7
+Walmart items as ordered?" (MEA-290). It changes only the lines that button counted, and only
+those still To Order (or Ordered) at that store (MEA-68). The list doesn't update while it's open
+(Q11), so a line added there since, such as Eggs from another phone, is left for next time. The
+group then says how many lines changed: "Marked 7 Walmart items as ordered."
 
 ### 6.3 Default store
 
@@ -1167,7 +1171,7 @@ shows on both.
 - **Add to Groceries** on a thing puts what it still needs on the grocery list: its quantity, less
   what's bought and what's on the grocery list for it already, so adding it again adds nothing.
   **Add all to Groceries** asks first ("Add 3 items to Groceries?"), adds what each thing it
-  counted still needs, as Mark all changes only what its question counted (6.2), and then says how
+  counted still needs, as Mark all changes only what its button counted (6.2), and then says how
   many it added. Things stay on their lists.
 - What's added joins the oldest To Order line for its item in a unit that's the same, ignoring case
   and spelling ("lbs" is "lb"), or converts to it within volume or within weight (6.5): 2 cups for
@@ -1522,8 +1526,8 @@ a tour.
 **Error pages.** An error on a screen after household setup, such as a recipe that isn't there or
 is another household's, a Dinner address with a bad date, or Admin opened by a member, keeps the
 header and tab bar, which lead on from it (MEA-218). Its heading says what happened in plain
-words: "That page isn't here." for a page that isn't found (404), and "Something went wrong. Try
-again." for any other error. Below it, an error Meals expects other than a 404, such as a 400 or
+words: "That page isn't here." for a page that isn't found (404), and "Something went wrong. Please
+try again." for any other error, as a form says (6.11). Below it, an error Meals expects other than a 404, such as a 400 or
 403, shows the message Meals wrote for it, such as Connect an assistant's "This connection request
 isn't valid. Start connecting again from ChatGPT or Claude.", and an unexpected error shows its
 Error ID (4.5). Neither a 404 nor an unexpected error shows SvelteKit's own message, which would
@@ -1532,18 +1536,35 @@ page, such as `/nope` or the hidden `/pantry`, a screen outside the app, such as
 assistant, and an error loading the header itself get the same words on a plain page without the
 header and tabs, with Back to Meals below them.
 
-**Grocery list.** Printing includes every store, even collapsed groups, with boxes to tick and no editing controls. The store picker and line editor can create a store when saving the line. Beside the title, Items, Grocery History and Party lists open those screens; they
-go under it together on a screen too narrow for them (MEA-247). An add bar at the top: item (with
-suggestions), quantity, unit, store (filled from the default; tap to change) and Add. The store
-goes under quantity and unit, across the add bar, on a screen too narrow for it to show its
-longest choice whole beside them, such as a 320 px phone (MEA-138). Below the add bar, one group
+**Grocery list.** On a phone, its first screen holds the lines still to get and a quick way to add
+one, and what's used now and then is smaller or further down (MEA-313): on a 412 × 915 screen, a
+list with 3 lines without a store and a store with 5 to order and 2 ordered shows its first 7 lines
+whole. On a computer, too, it's one column. Printing includes every store, even collapsed groups,
+with boxes to tick, and leaves out the editing controls, ⋯ and the links. The store picker and
+line editor can create a store when saving the line. Items, Grocery History and Party lists, which
+open those screens, follow the list: after the last store's group, or after "Nothing on the list"
+when it's empty. Items and Grocery History are in More too. An add bar at the top: until something
+is typed or picked, it's one row, the item field (with suggestions) with Add beside it. Once a name
+is typed or picked, quantity, unit and store (filled from the default; tap to change) show under
+them, and they go again after an Add or when the field is emptied (MEA-289). The store goes under
+quantity and unit, across the add bar, on a screen too narrow for it to show its longest choice
+whole beside them, such as a 320 px phone (MEA-138). Below the add bar, one group
 per store plus "No store". Groups can be collapsed, and the device remembers which ones are (MEA-134): a cookie
 keeps them, so the server sends them already closed, and the list doesn't move under someone
 who has started scrolling when the page's script starts. The page sets the cookie again whenever
 the list opens, since Safari keeps a cookie a page sets for at most 7 days. Each group
-lists its To Order lines, then Ordered, then Received today (struck through). Store
-groups have "Mark all ordered" and "Mark all received"; "No store" has neither. After either,
-the group says how many lines it changed (6.2). A row's circle checks it off as Received. It
+lists its To Order lines, then Ordered, then Received today, dimmed and struck through, with no
+image, so each takes less room. A group's heading shows its store's name, then how many lines
+are left to get, and for a store with lines to order or ordered, ⋯ at the end of the row; "No
+store" has none. ⋯ sits beside the heading, not in it, so tapping it doesn't fold the group, and
+it shows on a folded group too. Screen readers hear it as "Actions for Costco". On a 320 px phone,
+the name, the count and ⋯ share the row, and a long name wraps. ⋯ opens a sheet titled with the
+store's name, built like a request's actions on the Menu, with a button for each Mark all the
+group has: "Mark 5 items ordered" and "Mark 2 ordered items received" ("item" for one). Tapping
+one marks those lines with no further question, and the sheet closes (6.2, MEA-290). The group
+then says how many lines it changed, under its heading, also while it's folded. Closing the sheet
+gives focus back to ⋯, and so does a Mark all, or it goes to the group's heading when there's
+nothing left to mark and ⋯ is gone (MEA-167). A row's circle checks it off as Received. It
 fills as soon as it's tapped, and until the check-off is saved, or the row says why it wasn't, the
 row's buttons are dimmed and can't be tapped. Undoing a received line empties its circle the same
 way, and picking a store under "Where did you get it?" dims the stores until it's done (MEA-133).
@@ -1559,6 +1580,8 @@ add bar goes to the item field for the next item, without scrolling the page, if
 screen. If the add bar was scrolled away, nothing takes focus, so a phone doesn't open its keyboard
 over the list. Focus anywhere else stays where it is, and so does the page, so someone who
 scrolled down to tap a line while the Add was on its way taps that line, not the add bar (MEA-135).
+That holds as quantity, unit and store go from the add bar above: the list stays where it is on
+the screen, also in Safari, which doesn't keep it there by itself (MEA-313).
 Someone with a keyboard or a screen reader goes on from where they were after a change to a line,
 not from the top of the page (MEA-167). After a circle with focus is pressed, once its line is
 received or gone, focus goes on to the circle of the line after it, so a run of check-offs goes
@@ -1571,7 +1594,8 @@ MEA-225).
 Tapping a row opens an edit sheet: name, quantity, unit, store, note, Mark ordered, Didn't come, Got
 fewer, and Delete. When a change closes the sheet and the row can still be tapped, focus goes back
 to the row, also when the change moved it, as Mark ordered does (MEA-167). An item's notes (brand,
-size) show under its name, and its image, if it has one, beside it (Item images, below).
+size) show under its name, and its image beside it, or an empty square for an item without one
+(Item images, below).
 
 The sheet's Name starts as the item's name, and a new one renames the item as Items does
 (MEA-311): everywhere in the household, on the item's other lines and on Items, Grocery History,
@@ -1623,9 +1647,12 @@ from that link. Use the image's own link, not the page it's on." and changes not
 image the phone can't read ("This image couldn't be read. Try a JPEG or PNG."). A save that fails,
 such as for a name another item has, changes nothing, the image included, and keeps what was
 picked and typed for another try. The image shows beside the item's name on Items (48 px), the
-grocery list (40 px), the add bar's suggestions (32 px) and Grocery History (40 px). An item without
-one shows as it always has, with no placeholder. Renaming, archiving and restoring an item keep its
-image (6.10).
+grocery list (40 px), the add bar's suggestions (32 px), Grocery History (40 px) and party lists
+(40 px). An item without one shows an empty square there instead, the size its image would be,
+with the image's 8 px corners and the color it shows while it loads, as Recipes shows for a recipe
+without a photo, so the names line up (MEA-294). Screen readers skip it. A line received today on
+the grocery list shows neither (Grocery list, above), and a dish without a photo on a dinner shows
+nothing (Dinner, below). Renaming, archiving and restoring an item keep its image (6.10).
 
 **Search.** Name searches and suggestions ignore accents. Recipes, Grocery History and Items search as people type (MEA-36): the list updates
 300 ms after typing stops, and Enter, or a phone keyboard's search key, searches right away. There's

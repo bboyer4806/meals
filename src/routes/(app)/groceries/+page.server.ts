@@ -130,7 +130,8 @@ function changeLine(
 	});
 }
 
-// A store's Mark all sends the lines its confirmation counted, and changes only those (6.2).
+// A store's Mark all sends the lines its button in the store's sheet counted, and changes only
+// those (6.2).
 const markAllSchema = z.object({ storeId: id, ids: idList });
 
 export const actions = {

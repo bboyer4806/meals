@@ -14,8 +14,10 @@
 	// them right away, with its role and Add under the field (MEA-56). Its suggestions are kept
 	// above the tab bar (MEA-238) and a phone's keyboard (MEA-265). The dish request sheet
 	// offers a new dish, which requesting adds to Recipes, with the name's limit warning under the field, so they show in the
-	// sheet rather than over its Note and Request (6.12, MEA-151). The grocery list's suggestions
-	// show each item's image, if it has one (design 7, Item images).
+	// sheet rather than over its Note and Request (6.12, MEA-151). Items given with their
+	// `photoKey`, as the grocery list's and a party list's are, show each one's image, or the empty
+	// square for one without (design 7, Item images; MEA-294). Dishes, and the recipe editor's
+	// items, come without it and show neither.
 	let {
 		items,
 		exclude = [],
@@ -251,7 +253,9 @@
 					}}
 				>
 					{#if option.kind === 'item'}
-						<ItemThumb photoKey={option.item.photoKey} size={32} />
+						{#if option.item.photoKey !== undefined}
+							<ItemThumb photoKey={option.item.photoKey} size={32} />
+						{/if}
 						{option.item.name}
 					{:else}
 						Add “{typed}” as a new {noun}

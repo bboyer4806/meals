@@ -4,6 +4,7 @@ import type Database from 'better-sqlite3';
 import {
 	UNREACHABLE,
 	addItem,
+	addPartyList,
 	addPhotoFiles,
 	addStore,
 	dropActions,
@@ -256,6 +257,35 @@ async function expectBeside(image: Locator, name: Locator, size: number) {
 	expect(text.y + text.height / 2).toBeLessThan(picture.y + picture.height);
 }
 
+/** The light theme's --surface-sunk, the color an image shows while it loads (app.css). */
+const SUNK = 'rgb(243, 235, 221)';
+
+/** Where the text of a row or suggestion starts, past its image or empty square. */
+function textLeft(row: Locator): Promise<number> {
+	return row.evaluate((element) => {
+		const text = document.createRange();
+		text.selectNodeContents(element);
+		const image = element.querySelector('img, .empty');
+		if (image) text.setStartAfter(image);
+		return text.getBoundingClientRect().x;
+	});
+}
+
+/**
+ * Checks a row of an item without an image shows an empty square in its place: the image's size,
+ * 8 px corners and loading color, hidden from screen readers, with the item's name starting where
+ * it does in a row with an image, `nameLeft` (design 7, Item images; MEA-294).
+ */
+async function expectSquare(row: Locator, size: number, nameLeft: number) {
+	const square = row.locator('.empty');
+	await expect(row.locator('img')).toHaveCount(0);
+	await expect(square).toHaveAttribute('aria-hidden', 'true');
+	await expect(square).toHaveCSS('border-radius', '8px');
+	await expect(square).toHaveCSS('background-color', SUNK);
+	expect(await square.boundingBox()).toMatchObject({ width: size, height: size });
+	expect(await textLeft(row)).toBeCloseTo(nameLeft, 0);
+}
+
 /**
  * Answers Get image as the server does for a link to this image, once `held` settles, and gives
  * the links asked for. The server only fetches public addresses (design 4.5), which these tests
@@ -312,29 +342,44 @@ test('adds an image from the device and shows it beside the item throughout Groc
 	expect(imageKey(db, milk)).toBe(key);
 	expect(await storedSize(page, key)).toEqual({ width: 1600, height: 1200 });
 	await expectBeside(thumb, itemRow(page, 'Milk').getByText('Milk', { exact: true }), 48);
-	// An item without an image shows as it always has.
-	await expect(itemRow(page, 'Eggs').locator('img')).toHaveCount(0);
+	// An item without an image shows an empty square in its place (MEA-294).
+	await expectSquare(itemRow(page, 'Eggs'), 48, await textLeft(itemRow(page, 'Milk')));
 
-	// On the list, in the add bar's suggestions and in History.
+	// On the list, in the add bar's suggestions, in History and on a party list.
 	const src = `/photos/${key}-thumb.jpg`;
 	await open(page, '/groceries');
 	const line = page.getByRole('button', { name: /^Milk/ });
 	await expectBeside(line.locator('img'), line.getByText('Milk', { exact: true }), 40);
-	await expect(page.getByRole('button', { name: /^Eggs/ }).locator('img')).toHaveCount(0);
+	await expectSquare(page.getByRole('button', { name: /^Eggs/ }), 40, await textLeft(line));
 	const item = page.getByRole('combobox', { name: 'Item' });
 	await item.fill('m');
-	await expect(page.getByRole('option', { name: 'Milk' }).locator('img')).toHaveAttribute(
-		'src',
-		src
-	);
+	const milkOption = page.getByRole('option', { name: 'Milk' });
+	await expect(milkOption.locator('img')).toHaveAttribute('src', src);
+	const milkText = await textLeft(milkOption);
 	await item.fill('e');
-	await expect(page.getByRole('option', { name: 'Eggs' }).locator('img')).toHaveCount(0);
+	await expectSquare(page.getByRole('option', { name: 'Eggs' }), 32, milkText);
 	await item.fill('');
 	await page.getByRole('button', { name: 'Mark received: Milk' }).click();
 	await expect(page.getByRole('button', { name: 'Undo received: Milk' })).toBeVisible();
+	await page.getByRole('button', { name: 'Mark received: Eggs' }).click();
+	await expect(page.getByRole('button', { name: 'Undo received: Eggs' })).toBeVisible();
 	await page.goto('/groceries/history');
 	const received = page.getByRole('listitem').filter({ hasText: 'Milk' });
 	await expectBeside(received.locator('img'), received.getByText('Milk', { exact: true }), 40);
+	await expectSquare(
+		page.getByRole('listitem').filter({ hasText: 'Eggs' }),
+		40,
+		await textLeft(received)
+	);
+
+	const party = addPartyList(db, person.householdId, 'Picnic', [
+		{ item: 'Milk', quantity: 1 },
+		{ item: 'Eggs', quantity: 12 }
+	]);
+	await open(page, `/groceries/parties/${party}`);
+	const thing = (name: string) => page.getByRole('button', { name: new RegExp(`^${name}`) });
+	await expectBeside(thing('Milk').locator('img'), thing('Milk').getByText('Milk', { exact: true }), 40);
+	await expectSquare(thing('Eggs'), 40, await textLeft(thing('Milk')));
 });
 
 test('replaces and removes an image, and a failed save keeps it', async ({ page, db, person }) => {
