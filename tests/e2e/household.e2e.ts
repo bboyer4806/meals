@@ -435,7 +435,7 @@ test('names members by first name, or whole name while another has it (6.1)', as
 	await park.getByRole('button', { name: 'Remove' }).click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog).toContainText(
-		"Remove person Park? They won't be able to sign in until someone invites them again."
+		"Remove person Park? They won't be able to sign in until someone invites them again. Their dish and restaurant requests will be removed, but not completed ones."
 	);
 	await dialog.getByRole('button', { name: 'Remove' }).click();
 

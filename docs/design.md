@@ -626,6 +626,10 @@ and proposals at it, so revoking it deletes them too.
    in without a household isn't a member yet, so they can be invited, and the invite waits for
    them on the setup page until they join or set up a household, even when it's their only
    one. A removed member's account and sessions are deleted, and they can be invited again.
+   Remove asks first: "Remove Sam? They won't be able to sign in until someone invites them
+   again. Their dish and restaurant requests will be removed, but not completed ones." Their
+   active requests go with them, and their completed ones stay in Completed requests (6.12,
+   MEA-216).
 5. The admin invites new households from the Admin page, up to 20 waiting at a time. The
    admin's invite fails, as a member's does, if the email already belongs to a member of any
    household or already has an invite for a new household. Someone signed in without a
