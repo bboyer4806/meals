@@ -289,6 +289,7 @@ export function removeMember(householdId: number, actingUserId: number, memberId
 export type InviteResult =
 	| { kind: 'invited' }
 	| { kind: 'member' }
+	| { kind: 'setup-pending' }
 	| { kind: 'invited-already' }
 	| { kind: 'full' };
 
@@ -316,6 +317,8 @@ export function createInvite(householdId: number | null, email: string, now: num
 			.from(invites)
 			.where(and(owner, eq(invites.email, address)))
 			.get();
+		// Only a repeat admin invite means they can already finish setup (MEA-112, MEA-214).
+		if (invited && householdId === null && account) return { kind: 'setup-pending' };
 		if (invited) return { kind: 'invited-already' };
 		if (listInvites(householdId).length >= INVITE_LIMIT) return { kind: 'full' };
 		db().insert(invites).values({ email: address, householdId, createdAt: now }).run();
@@ -325,6 +328,17 @@ export function createInvite(householdId: number | null, email: string, now: num
 
 function inviteOwner(householdId: number | null) {
 	return householdId === null ? isNull(invites.householdId) : eq(invites.householdId, householdId);
+}
+
+/** Admin sees only email addresses for accounts still on the setup page (MEA-214). */
+export function listUnassignedEmails(): string[] {
+	return db()
+		.select({ email: users.email })
+		.from(users)
+		.where(isNull(users.householdId))
+		.orderBy(asc(users.email))
+		.all()
+		.map(({ email }) => email);
 }
 
 export function listInvites(householdId: number | null) {

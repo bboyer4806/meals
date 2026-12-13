@@ -66,8 +66,20 @@ function longEmail(name: string) {
 
 test('sends signed-out people to the sign-in page', async ({ page }) => {
 	await page.goto('/groceries');
-	await expect(page).toHaveURL(/\/login$/);
+	await expect(page).toHaveURL(/\/login\?next=%2Fgroceries$/);
 	await expect(page.getByRole('link', { name: 'Sign in with Google' })).toBeVisible();
+});
+
+test('shows the setup account, explains invites and lets it sign out (MEA-213)', async ({
+	page, db, context, baseURL
+}) => {
+	const { userId, email } = addNewcomer(db, { startInvite: true });
+	await signInAs(db, context, baseURL, userId);
+	await open(page, '/setup');
+	await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+	await expect(page.getByText(`Ask a member to invite ${email}`)).toBeVisible();
+	await page.getByRole('button', { name: 'Sign out' }).click();
+	await expect(page).toHaveURL(/\/login$/);
 });
 
 test('sets up a household on first sign-in', async ({ page, db, context, baseURL }) => {
@@ -477,6 +489,20 @@ test('wraps long email addresses on Household to fit a small phone (MEA-140)', a
 test('keeps the admin page from everyone but the admin', async ({ page, person: _ }) => {
 	const response = await page.goto('/admin');
 	expect(response?.status()).toBe(404);
+});
+
+test('shows accounts awaiting setup and explains a repeat invite (MEA-214)', async ({
+	page, db, context, baseURL
+}) => {
+	const { email } = addNewcomer(db, { startInvite: true });
+	await signInAs(db, context, baseURL, adminId(db));
+	await open(page, '/admin');
+	await expect(card(page, 'Households').getByText('Signed in, not set up yet')).toContainText(email);
+	await page.getByLabel('Email').fill(email);
+	await page.getByRole('button', { name: 'Invite', exact: true }).click();
+	await expect(card(page, 'Invite a household').getByRole('alert')).toHaveText(
+		`${email} has signed in but hasn't set up a household yet. Tell them to sign in again to finish.`
+	);
 });
 
 test('lets the admin invite a household', async ({ page, db, context, baseURL }) => {

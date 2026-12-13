@@ -38,11 +38,13 @@ const TIME_OR_TEMPERATURE = new RegExp(
 	String.raw`${RANGE}(?:-days?\b|[\s-]*(?:more\s+)?(?:[°º˚]|(?:${TIME_WORDS})\b))`,
 	'gi'
 );
+// Oven settings often omit the degree sign (6.7, MEA-212). Only whole settings from 100 to 600.
+const OVEN_SETTING = /\b(?:(?:oven|preheat)\s+to|(?:bake|roast)\s+at)\s+(?:[1-5]\d\d|600)\b/gi;
 const DIGIT = new RegExp(`[\\d${GLYPHS}]`);
 
 /** Whether a step has a number that scaling won't change, other than times and temperatures. */
 export function stepHasUnscaledAmount(step: string): boolean {
 	// Pasted text can use the fraction slash, U+2044, which reads as "/", as in parseAmount.
 	const plain = step.trim().replace(LIST_MARKER, '').replace(/\u2044/g, '/');
-	return DIGIT.test(plain.replace(TIME_OR_TEMPERATURE, ' '));
+	return DIGIT.test(plain.replace(TIME_OR_TEMPERATURE, ' ').replace(OVEN_SETTING, ' '));
 }

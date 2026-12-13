@@ -41,7 +41,7 @@
 <style>
 	h3 {
 		font-family: var(--font-body);
-		font-size: 0.85rem;
+		font-size: 0.85em;
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 		color: var(--muted);

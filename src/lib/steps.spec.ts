@@ -129,6 +129,22 @@ describe('stepHasUnscaledAmount', () => {
 		expect(stepHasUnscaledAmount('Rest the dough for a 2-day rise.')).toBe(false);
 	});
 
+	it('recognizes bare oven settings but still flags amounts (MEA-212)', () => {
+		expect(stepHasUnscaledAmount('Preheat oven to 350.')).toBe(false);
+		expect(stepHasUnscaledAmount('Bake at 350 for 25 to 30 minutes.')).toBe(false);
+		expect(stepHasUnscaledAmount('Heat the oven to 180.')).toBe(false);
+		expect(stepHasUnscaledAmount('PREHEAT TO 100, then roast at 600.')).toBe(false);
+		for (const step of [
+			'Bake at 99',
+			'Roast at 601',
+			'Bake at 350.5',
+			'Add 350 g',
+			'Bake at 350 with 2 eggs'
+		]) {
+			expect(stepHasUnscaledAmount(step), step).toBe(true);
+		}
+	});
+
 	it('only skips whole time words', () => {
 		expect(stepHasUnscaledAmount('Add 2 minced cloves of garlic.')).toBe(true);
 		expect(stepHasUnscaledAmount('Add 3 secret spices.')).toBe(true);

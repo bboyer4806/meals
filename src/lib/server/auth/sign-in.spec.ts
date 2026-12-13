@@ -90,9 +90,19 @@ describe('returnPath', () => {
 	});
 
 	it('never sends a sign-in to another site', () => {
-		for (const elsewhere of ['https://evil.example/', '//evil.example/', '/\\evil.example', 'x']) {
+		for (const elsewhere of [
+			'https://evil.example/',
+			'//evil.example/',
+			'/\\evil.example',
+			'x',
+			'//meals.example.com/path',
+			'/a/..//evil.example',
+			'/\t/evil.example',
+			'//['
+		]) {
 			expect(returnPath(elsewhere, SITE), elsewhere).toBeNull();
 		}
+		expect(returnPath('/recipes?q=' + 'a'.repeat(4000), SITE)).toBeNull();
 		expect(returnPath(null, SITE)).toBeNull();
 		expect(returnPath(undefined, SITE)).toBeNull();
 	});

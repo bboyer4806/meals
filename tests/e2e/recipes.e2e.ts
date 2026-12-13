@@ -2107,6 +2107,20 @@ const cookable = {
 	]
 };
 
+test('ingredient headings grow with the cooking text (MEA-211)', async ({ page, db, person }) => {
+	const id = addRecipe(db, person.householdId, {
+		...cookable,
+		ingredients: [{ item: 'Sugar', section: 'For the glaze' }]
+	});
+	const heading = page.getByRole('heading', { name: 'For the glaze' });
+	const size = () => heading.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+	await open(page, `/recipes/${id}`);
+	const recipeSize = await size();
+	await page.getByRole('link', { name: 'Cook' }).click();
+	await expect(page).toHaveURL(new RegExp(`/recipes/${id}/cook`));
+	expect(await size()).toBeGreaterThan(recipeSize);
+});
+
 test('checks off ingredients and steps while cooking, and keeps the screen on', async ({
 	page,
 	db,

@@ -6,7 +6,10 @@ export type HouseholdUser = SessionUser & { householdId: number };
 // Layout loads don't protect form actions, so every load and action calls one of these.
 
 export function requireUser(locals: App.Locals): SessionUser {
-	if (!locals.user) redirect(303, '/login');
+	if (!locals.user) {
+		const next = locals.loginReturn;
+		redirect(303, next ? `/login?next=${encodeURIComponent(next)}` : '/login');
+	}
 	return locals.user;
 }
 

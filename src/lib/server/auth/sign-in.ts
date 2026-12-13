@@ -18,9 +18,14 @@ export const RETURN_COOKIE = 'login_return';
  * else, so a sign-in never ends on another site.
  */
 export function returnPath(path: string | null | undefined, origin: string): string | null {
-	if (!path?.startsWith('/')) return null;
+	if (!path?.startsWith('/') || /^\/[\\/]|[\r\n\t]/.test(path)) return null;
 	const url = new URL(path, origin);
-	return url.origin === origin ? `${url.pathname}${url.search}` : null;
+	// Dot segments can turn a single leading slash into two. Leave room for cookie attributes.
+	const next = url.pathname + url.search;
+	if (url.origin !== origin || next.startsWith('//') || encodeURIComponent(next).length > 3800) {
+		return null;
+	}
+	return next;
 }
 
 /**

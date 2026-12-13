@@ -69,6 +69,15 @@ it('signs in someone a household invited and goes on to Meals (6.1)', async () =
 	});
 });
 
+it('returns a member to the opened recipe with its servings (MEA-215)', async () => {
+	createInvite(makeHousehold().householdId, SAM.email, 0);
+	vi.mocked(exchangeCode).mockResolvedValueOnce(SAM);
+	const page = '/recipes/12?servings=6';
+	const result = await callback(`${CALLBACK}?code=code&state=state`, { ...STARTED, login_return: page });
+	expect(result.to).toBe(page);
+	expect(result.deleted).toHaveBeenCalledWith('login_return', { path: '/' });
+});
+
 it('sends an uninvited account to /not-invited with its address in a cookie', async () => {
 	const { to, set } = await callback(`${CALLBACK}?code=code&state=state`, STARTED);
 	expect(to).toBe('/not-invited');

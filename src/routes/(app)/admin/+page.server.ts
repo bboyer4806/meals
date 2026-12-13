@@ -18,7 +18,8 @@ import {
 	getHousehold,
 	INVITE_LIMIT,
 	listHouseholds,
-	listInvites
+	listInvites,
+	listUnassignedEmails
 } from '#lib/server/data/households.ts';
 import { sendEmail } from '#lib/server/email.ts';
 import { emailField, id, parseForm } from '#lib/server/forms.ts';
@@ -65,6 +66,7 @@ export function load({ locals, url }) {
 	const today = dateIn(Date.now(), timeZone);
 	return {
 		invites: listInvites(null),
+		unassignedEmails: listUnassignedEmails(),
 		households: listHouseholds().map(({ createdAt, ...household }) => ({
 			...household,
 			since: formatDateLabel(dateIn(createdAt, timeZone), { today })
@@ -94,6 +96,12 @@ export const actions = {
 		const result = createInvite(null, email, Date.now());
 		if (result.kind === 'member') {
 			return fail(400, { action: 'invite', error: `${email} already has a Meals account.` });
+		}
+		if (result.kind === 'setup-pending') {
+			return fail(400, {
+				action: 'invite',
+				error: `${email} has signed in but hasn't set up a household yet. Tell them to sign in again to finish.`
+			});
 		}
 		if (result.kind === 'invited-already') {
 			return fail(400, {

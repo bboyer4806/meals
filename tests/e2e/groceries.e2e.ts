@@ -2197,7 +2197,7 @@ test('shows the sign-in page after going Back from signing out', async ({ page, 
 	await expect(page).toHaveURL(/\/login$/);
 
 	await page.goBack();
-	await expect(page).toHaveURL(/\/login$/);
+	await expect(page).toHaveURL(/\/login\?next=%2Fgroceries$/);
 	await expect(page.getByRole('link', { name: 'Sign in with Google' })).toBeVisible();
 });
 
