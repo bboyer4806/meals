@@ -6,8 +6,10 @@ import { on } from 'svelte/events';
 // did. A finger holds still for a moment first, so a tap still does what it did and a swipe still
 // scrolls; holding it selects no text and opens no menu, and while it drags, the page doesn't
 // scroll under it. Over the header or the tab bar, or within EDGE pixels of them, the page
-// scrolls, faster the nearer the pointer is, so a place off the screen can be reached. A second
-// finger, or a touch the browser takes over, as for a pinch, ends it, moving nothing.
+// scrolls, faster the nearer the pointer is, so a place off the screen can be reached. Once the
+// header has scrolled away, as it does on a short screen, within EDGE pixels of the top of the
+// screen does too (MEA-220). A second finger, or a touch the browser takes over, as for a pinch,
+// ends it, moving nothing.
 
 const DRAG_DISTANCE = 5;
 const HOLD_MS = 500;
@@ -174,11 +176,13 @@ export class Drag<T, Target> {
 }
 
 /**
- * How far a frame scrolls the page for a drag at `y`: up near the header and down near the tab
- * bar, faster the nearer it is, and not at all elsewhere.
+ * How far a frame scrolls the page for a drag at `y`: up near the header, or near the top of the
+ * screen once the header has scrolled away, as it does on a short screen (MEA-220), and down near
+ * the tab bar, faster the nearer it is, and not at all elsewhere.
  */
 function scrollStep(y: number): number {
-	const top = document.querySelector('header')!.getBoundingClientRect().bottom + EDGE;
+	const header = document.querySelector('header')!.getBoundingClientRect();
+	const top = Math.max(header.bottom, 0) + EDGE;
 	const bottom = document.querySelector('nav.tabs')!.getBoundingClientRect().top - EDGE;
 	const past = y < top ? y - top : y > bottom ? y - bottom : 0;
 	return Math.max(-1, Math.min(1, past / EDGE)) * SCROLL_SPEED;
