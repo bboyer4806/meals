@@ -208,6 +208,9 @@
 	let announcement = $state('');
 
 	function added(sent: string) {
+		// Off the page by the time the add finished, as when the person left it meanwhile, so
+		// there's nothing left to announce, clear or focus (MEA-231).
+		if (removed) return;
 		announcement = `Added ${normalizeName(sent)}.`;
 		role = defaultRole(dishes.length);
 		if (name === sent) name = '';
@@ -284,7 +287,9 @@
 					restoreOpen = true;
 					return;
 				}
-				await update({ reset: false });
+				// Landing on the action's address would take someone who left the page meanwhile
+				// back to it. They stay where they went (design 7, Dinner; MEA-231).
+				await update({ navigate: false, reset: false });
 				if (result.type === 'success') added(sent);
 			} finally {
 				adding = false;
@@ -305,7 +310,8 @@
 					await reload(notAdded(sentName, message));
 					return;
 				}
-				await update({ reset: false });
+				// As with an add, someone who left the page meanwhile stays where they went.
+				await update({ navigate: false, reset: false });
 				if (result.type === 'success') {
 					restoreOpen = false;
 					// Once the sheet has closed and given focus back.

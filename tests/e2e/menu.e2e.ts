@@ -2978,6 +2978,8 @@ test('goes to the week without asking about a picked dish still on its way at Sa
 	const date = addDays(today(), 1);
 	const dinnerId = addDinner(db, person.householdId, date, { note: 'Taco night' });
 	const adds = countAdds(page);
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
 	const questions: string[] = [];
 	page.on('dialog', (dialog) => {
 		questions.push(dialog.message());
@@ -3004,6 +3006,58 @@ test('goes to the week without asking about a picked dish still on its way at Sa
 	await expect.poll(() => dinnerDishes(db, dinnerId)).toEqual([{ name: 'Rice', role: 'main' }]);
 	expect(dinnerRow(db, person.householdId, date)?.note).toBe('Taco night at 6');
 	expect(questions).toEqual([]);
+	// Once the add has finished, the page stays on the week, which shows the dish, and throws
+	// nothing (MEA-231).
+	await expect(day(page, date)).toContainText('Rice');
+	await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sundayOf(date)}$`));
+	expect(errors).toEqual([]);
+});
+
+test('stays on the week when Back leaves a restored dish still on its way (MEA-231)', async ({
+	page,
+	db,
+	person
+}) => {
+	addRecipe(db, person.householdId, { name: 'Banana bread', archived: true });
+	const date = addDays(today(), 1);
+	const dinnerId = addDinner(db, person.householdId, date);
+	const week = new RegExp(`/menu\\?week=${sundayOf(date)}$`);
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	// Holds the restore back, as a slow connection might.
+	let release!: () => void;
+	const released = new Promise<void>((resolve) => (release = resolve));
+	await page.route(
+		(url) => url.search === '?/restoreDish',
+		async (route) => {
+			await released;
+			await route.continue();
+		}
+	);
+
+	await open(page, `/menu?week=${sundayOf(date)}`);
+	await day(page, date).click();
+	await dishField(page).fill('banana bread');
+	await page.getByRole('option', { name: 'Add “banana bread” as a new dish' }).click();
+	const restoring = page.waitForRequest(
+		(request) => new URL(request.url()).search === '?/restoreDish'
+	);
+	await page
+		.getByRole('dialog', { name: 'Banana bread' })
+		.getByRole('button', { name: 'Restore it and add' })
+		.click();
+	await restoring;
+	await page.goBack();
+	await expect(day(page, date)).toContainText('No dishes yet');
+	release();
+	await expect
+		.poll(() => dinnerDishes(db, dinnerId))
+		.toEqual([{ name: 'Banana bread', role: 'main' }]);
+	// Once the restore has finished, the page stays on the week, which shows the dish, and throws
+	// nothing.
+	await expect(day(page, date)).toContainText('Banana bread');
+	await expect(page).toHaveURL(week);
+	expect(errors).toEqual([]);
 });
 
 test('asks once before leaving a day with several dinners, naming each with something typed (MEA-126)', async ({
