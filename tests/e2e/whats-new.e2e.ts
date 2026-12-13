@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, open, signInAs, test } from './fixtures.ts';
 
-// What's new (design 7). 1.24 was released on 2026-12-11, three days after 1.23.
+// What's new (design 7). 1.25 was released on 2026-12-13, two days after 1.24.
 
 function setCreatedAt(db: import('better-sqlite3').Database, userId: number, ms: number) {
 	db.prepare('update users set created_at = ? where id = ?').run(ms, userId);
@@ -29,8 +29,8 @@ test('lists the releases from More, newest first', async ({ page, person: _ }) =
 	await link(page).click();
 
 	await expect(page.getByRole('heading', { name: "What's new", level: 1 })).toBeVisible();
-	await expect(page.getByRole('heading', { level: 2 })).toHaveText(['1.24', '1.23', '1.22', '1.21', '1.20', '1.19', '1.18', '1.17', '1.16', '1.15', '1.14', '1.13', '1.12', '1.11', '1.10', '1.9', '1.8', '1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1']);
-	const [v124, v123, v122, v121, v120, v119, v118, v117, v116, v115, v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11] = [
+	await expect(page.getByRole('heading', { level: 2 })).toHaveText(['1.25', '1.24', '1.23', '1.22', '1.21', '1.20', '1.19', '1.18', '1.17', '1.16', '1.15', '1.14', '1.13', '1.12', '1.11', '1.10', '1.9', '1.8', '1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1']);
+	const [v125, v124, v123, v122, v121, v120, v119, v118, v117, v116, v115, v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11] = [
 		page.locator('section').nth(0),
 		page.locator('section').nth(1),
 		page.locator('section').nth(2),
@@ -54,8 +54,22 @@ test('lists the releases from More, newest first', async ({ page, person: _ }) =
 		page.locator('section').nth(20),
 		page.locator('section').nth(21),
 		page.locator('section').nth(22),
-		page.locator('section').nth(23)
+		page.locator('section').nth(23),
+		page.locator('section').nth(24)
 	];
+	await expect(v125.getByText('Released December 13, 2026')).toBeVisible();
+	await expect(v125.getByRole('listitem')).toHaveText([
+		"The grocery list has a new look, so on a phone more of what's left to get fits on the first screen. The add bar is one row, the item and Add, until you type or pick an item, and then quantity, unit and store show under it. Items, Grocery History and Party lists are now at the end of the list, and Items and Grocery History are in More too.",
+		"On the grocery list, a store's Mark all is now under the ⋯ beside its name. Tap ⋯, then the button that says how many items it marks, such as Mark 5 items ordered or Mark 2 ordered items received.",
+		"An item without a photo now shows an empty square where its photo would be, on the grocery list, Items, Grocery History, party lists and the add bar's suggestions, so the names line up. On the grocery list, lines received today are dimmed and show no photo, so they take less room.",
+		"On a day's page, leaving while a dish is still being added now keeps you where you went, such as the week, with the dish added, instead of taking you back to the day's page.",
+		'On Household, removing a member now says first that their dish and restaurant requests will be removed too, except completed ones.',
+		'On Household, Remove on a member someone else already removed no longer removes a person who joined since. The page shows the members as they are now.',
+		"When a page isn't there, such as an old link to a recipe that's been removed, or something goes wrong, Meals now keeps the header and tabs so you can go on from there, and says what happened in plain words: That page isn't here, or Something went wrong. Please try again.",
+		'On a short screen, such as a phone held sideways or a computer zoomed to 400%, the header now scrolls away with the page, so the page gets most of the screen. The tabs and the Send feedback button stay.',
+		'With a keyboard, the first Tab on a screen now reaches Skip to tabs, and Enter on it goes straight to the Groceries tab, instead of tabbing through the whole page.',
+		"On Admin, the last nightly backup now says how old it is, such as 4 days ago, with its year when it isn't this year, and says backups may have stopped once it's older than yesterday."
+	]);
 	await expect(v124.getByText('Released December 11, 2026')).toBeVisible();
 	await expect(v124.getByRole('listitem')).toHaveText([
 		"The Menu has a new look. Days that have passed are now one short line each, and today and the days after are cards with each dinner's dishes and recipe photo, so on a phone, tonight's dinner is on the first screen even late in the week. Today says Tonight, and a day with nothing planned says + Plan.",
@@ -347,14 +361,14 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	browser,
 	baseURL
 }) => {
-	// Two members of the household who joined before 1.24 and have seen 1.23, released three days before.
+	// Two members of the household who joined before 1.25 and have seen 1.24, released two days before.
 	const joined = Date.UTC(2026, 9, 1, 17);
 	setCreatedAt(db, person.userId, joined);
-	db.prepare("update users set whats_new_seen = '1.23' where id = ?").run(person.userId);
+	db.prepare("update users set whats_new_seen = '1.24' where id = ?").run(person.userId);
 	const memberId = Number(
 		db
 			.prepare(
-				"insert into users (household_id, google_sub, email, name, created_at, tour_seen, whats_new_seen) values (?, ?, ?, 'Robin', ?, 0, '1.23')"
+				"insert into users (household_id, google_sub, email, name, created_at, tour_seen, whats_new_seen) values (?, ?, ?, 'Robin', ?, 0, '1.24')"
 			)
 			.run(
 				person.householdId,
@@ -370,7 +384,7 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	await link(page).click();
 	await expect(page.getByRole('heading', { name: "What's new", level: 1 })).toBeVisible();
 	await expect(more(page).locator('.dot')).toHaveCount(0);
-	expect(seen(db, person.userId)).toBe('1.24');
+	expect(seen(db, person.userId)).toBe('1.25');
 
 	// Opening it cleared only their own dot.
 	const other = await browser.newContext();
@@ -378,7 +392,7 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	const phone = await other.newPage();
 	await phone.goto('/groceries');
 	await expect(more(phone).locator('.dot')).toBeVisible();
-	expect(seen(db, memberId)).toBe('1.23');
+	expect(seen(db, memberId)).toBe('1.24');
 	await other.close();
 });
 
@@ -387,7 +401,7 @@ test('shows no dot to someone who joined after the newest release', async ({
 	db,
 	person
 }) => {
-	setCreatedAt(db, person.userId, Date.UTC(2026, 11, 11, 17));
+	setCreatedAt(db, person.userId, Date.UTC(2026, 11, 13, 17));
 	await open(page, '/groceries');
 	await expect(page.getByRole('heading', { name: 'Groceries', level: 1 })).toBeVisible();
 	await expect(more(page).locator('.dot')).toHaveCount(0);

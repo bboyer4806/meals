@@ -14,6 +14,22 @@ export type Release = {
 /** Newest first. */
 export const RELEASES: [Release, ...Release[]] = [
 	{
+		version: '1.25',
+		released: '2026-12-13',
+		lines: [
+			"The grocery list has a new look, so on a phone more of what's left to get fits on the first screen. The add bar is one row, the item and Add, until you type or pick an item, and then quantity, unit and store show under it. Items, Grocery History and Party lists are now at the end of the list, and Items and Grocery History are in More too.",
+			"On the grocery list, a store's Mark all is now under the ⋯ beside its name. Tap ⋯, then the button that says how many items it marks, such as Mark 5 items ordered or Mark 2 ordered items received.",
+			"An item without a photo now shows an empty square where its photo would be, on the grocery list, Items, Grocery History, party lists and the add bar's suggestions, so the names line up. On the grocery list, lines received today are dimmed and show no photo, so they take less room.",
+			"On a day's page, leaving while a dish is still being added now keeps you where you went, such as the week, with the dish added, instead of taking you back to the day's page.",
+			'On Household, removing a member now says first that their dish and restaurant requests will be removed too, except completed ones.',
+			'On Household, Remove on a member someone else already removed no longer removes a person who joined since. The page shows the members as they are now.',
+			"When a page isn't there, such as an old link to a recipe that's been removed, or something goes wrong, Meals now keeps the header and tabs so you can go on from there, and says what happened in plain words: That page isn't here, or Something went wrong. Please try again.",
+			'On a short screen, such as a phone held sideways or a computer zoomed to 400%, the header now scrolls away with the page, so the page gets most of the screen. The tabs and the Send feedback button stay.',
+			'With a keyboard, the first Tab on a screen now reaches Skip to tabs, and Enter on it goes straight to the Groceries tab, instead of tabbing through the whole page.',
+			"On Admin, the last nightly backup now says how old it is, such as 4 days ago, with its year when it isn't this year, and says backups may have stopped once it's older than yesterday."
+		]
+	},
+	{
 		version: '1.24',
 		released: '2026-12-11',
 		lines: [
