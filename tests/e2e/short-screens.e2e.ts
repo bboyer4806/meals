@@ -114,19 +114,19 @@ for (const screen of screens) {
 			}
 			expect(highest).toBeLessThan(headerBottom);
 
-			// With the header partly scrolled away, Shift+Tab from the page's first link up to More
-			// takes the page back to its top, so More shows whole, with its focus ring.
+			// With the header partly scrolled away, Shift+Tab from the Item field, the page's first
+			// control, up to More takes the page back to its top, so More shows whole, with its focus
+			// ring.
 			await page.evaluate(() => window.scrollTo(0, 20));
 			await page
-				.getByRole('main')
-				.getByRole('link', { name: 'Items' })
+				.getByRole('combobox', { name: 'Item' })
 				.evaluate((element: HTMLElement) => element.focus({ preventScroll: true }));
 			await page.keyboard.press('Shift+Tab');
 			await expect(more(page)).toBeFocused();
 			expect(await scrollY(page)).toBe(0);
 		});
 
-		// Its links take a tap or a click rather than what's under them, such as the Item field.
+		// Its links take a tap or a click rather than what's under them on the page.
 		test('opens the More menu over the page', async ({ page, person: _ }) => {
 			await open(page, '/groceries');
 			await more(page).click();
