@@ -831,3 +831,65 @@ describe('canonical-time-zones', () => {
 		expect(applied(sqlite)).toBe(before);
 	});
 });
+
+// The change that stops reusing the ids of removed members (6.1, MEA-230).
+describe('never-reuse-member-ids', () => {
+	it('keeps every member with their id and what points at them, and never gives a removed id again', () => {
+		const sqlite = new Database(':memory:');
+		migrate(sqlite, foldersBefore('0033_never-reuse-member-ids'));
+		const run = (statement: string, ...values: unknown[]) =>
+			Number(sqlite.prepare(statement).run(...values).lastInsertRowid);
+		const household = run(
+			"insert into households (name, default_servings, time_zone, created_at) values ('H', 4, 'UTC', 0)"
+		);
+		const chili = run(
+			"insert into dishes (household_id, name, servings, created_at, updated_at) values (?, 'Chili', 2, 0, 0)",
+			household
+		);
+		const join = (name: string) =>
+			run(
+				'insert into users (household_id, google_sub, email, name, created_at) values (?, ?, ?, ?, 0)',
+				household,
+				`sub-${name}`,
+				`${name}@example.com`,
+				name
+			);
+		// A session, a request, a rating and an AI connection point at each member.
+		const pointAt = (userId: number) => {
+			run('insert into sessions (id, user_id, expires_at) values (?, ?, 0)', `s-${userId}`, userId);
+			run(
+				"insert into dish_requests (household_id, user_id, kind, name, created_at) values (?, ?, 'restaurant', 'Diner', 0)",
+				household,
+				userId
+			);
+			run(
+				'insert into dish_ratings (household_id, dish_id, user_id, stars) values (?, ?, ?, 4)',
+				household,
+				chili,
+				userId
+			);
+			run(
+				"insert into ai_connections (client_id, platform, redirect_uris, created_at, user_id, authorized_at) values (?, 'claude', '[]', 0, ?, 0)",
+				`client-${userId}`,
+				userId
+			);
+		};
+		pointAt(join('Sam'));
+		const kim = join('Kim');
+		pointAt(kim);
+		const rows = () =>
+			['users', 'sessions', 'dish_requests', 'dish_ratings', 'ai_connections'].map((table) =>
+				sqlite.prepare(`select * from ${table} order by id`).all()
+			);
+		const before = rows();
+
+		migrate(sqlite, 'drizzle');
+
+		// Later migrations may add columns, which these rows didn't have.
+		expect(rows()).toMatchObject(before);
+		// Kim is the newest member. Removing them empties who rated first, as removeMember does.
+		sqlite.prepare('update dish_ratings set user_id = null where user_id = ?').run(kim);
+		sqlite.prepare('delete from users where id = ?').run(kim);
+		expect(join('Pat')).toBe(kim + 1);
+	});
+});

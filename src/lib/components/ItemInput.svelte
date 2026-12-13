@@ -303,10 +303,12 @@
 		overflow-y: auto;
 	}
 
-	/* Scrolled to as the suggestions open, the field stays clear of the sticky header and the
-	   suggestions end just above the tab bar (MEA-238). */
+	/* Scrolled to as the suggestions open, the field stays clear of the sticky header, by the room
+	   html keeps for it, and the suggestions end just above the tab bar (MEA-238). On a short
+	   screen, where the header scrolls away, the field can go up into the header's room
+	   (MEA-220). */
 	.above-tabs {
-		scroll-margin: calc(4rem + env(safe-area-inset-top)) 0
+		scroll-margin: var(--below-header) 0
 			calc(var(--tabs-height) + env(safe-area-inset-bottom) + 0.5rem);
 	}
 

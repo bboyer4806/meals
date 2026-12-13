@@ -160,6 +160,21 @@
 		scroll-margin: calc(-1 * var(--below-header)) 0 var(--below-header);
 	}
 
+	/* On a short screen, such as a phone held sideways or a computer zoomed to 400%, the header
+	   scrolls away with the page, which then gets most of the screen; the tab bar stays (design
+	   7; MEA-220). Relative rather than static, so it keeps its z-index and the More menu still
+	   opens over the page. What's in the header is then scrolled to like the rest of the page.
+	   The same height as in app.css. */
+	@media (max-height: 30rem) {
+		header {
+			position: relative;
+		}
+
+		header :global(:not(dialog, dialog *)) {
+			scroll-margin: 0;
+		}
+	}
+
 	.bar {
 		max-width: 40rem;
 		margin: 0 auto;

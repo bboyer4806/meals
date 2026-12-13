@@ -2678,6 +2678,27 @@ test('scrolls the dish suggestions above the tab bar as they open, only when and
 	expect(await suggestionsAt(recipesTab)).toBe(false);
 });
 
+// On a phone held sideways the header scrolls away with the page (design 7; MEA-220), so the field
+// goes up into its room, leaving more for the suggestions.
+test('gives the dish suggestions the room the header leaves on a short screen (MEA-220)', async ({
+	page,
+	db,
+	person
+}) => {
+	await page.setViewportSize({ width: 863, height: 360 });
+	const date = addLowDishField(db, person.householdId);
+	await open(page, `/menu/${date}`);
+	const headerBottom = (await edges(page.getByRole('banner'))).bottom;
+	const tabsTop = (await edges(page.getByRole('navigation', { name: 'Main' }))).top;
+
+	await dishField(page).fill('Cr');
+	await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(6);
+	await expectDishesShownAbove(page, tabsTop);
+	const field = await edges(dishField(page));
+	expect(field.top).toBeGreaterThan(0);
+	expect(field.top).toBeLessThan(headerBottom);
+});
+
 test.describe('the dish suggestions on a computer', () => {
 	test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 720 } });
 
@@ -7540,6 +7561,41 @@ test.describe('dragging days in the week', () => {
 		expect(ids(db, person.householdId, sun)).toEqual([dinners[0]]);
 		expect(ids(db, person.householdId, sat)).toEqual([dinners[6]]);
 		await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sun}$`));
+	});
+
+	// On a short screen the header scrolls away with the page (design 7; MEA-220).
+	test('scrolls the page while a day is dragged near the top of a short screen, once the header has scrolled away (MEA-220)', async ({
+		page,
+		db,
+		person
+	}) => {
+		// A computer's 1280 by 800 window zoomed to 200%.
+		await page.setViewportSize({ width: 640, height: 400 });
+		const week = nextWeek();
+		const [sun, , , , , , sat] = week;
+		const dinners = week.map((date) =>
+			addDinner(db, person.householdId, date, { type: 'leftovers', note: date })
+		);
+		await open(page, `/menu?week=${sun}`);
+		await day(page, sat).scrollIntoViewIfNeeded();
+		await expect(day(page, sun)).not.toBeInViewport();
+		// The header is well above the screen, and so is the room under it where a drag scrolls.
+		expect((await page.locator('header').boundingBox())!.y).toBeLessThan(-200);
+
+		// Up to just under the top of the screen, where the page scrolls back to its top, then onto
+		// Sunday.
+		const from = await center(page, sat);
+		await page.mouse.move(from.x, from.y);
+		await page.mouse.down();
+		await page.mouse.move(from.x, 10, { steps: 8 });
+		await expect.poll(() => scrolled(page)).toBe(0);
+		const back = await center(page, sun);
+		await page.mouse.move(back.x, back.y, { steps: 4 });
+		await expect(day(page, sun)).toHaveClass(/\btarget\b/);
+		await page.mouse.up();
+		await expect(day(page, sun).locator('.note')).toContainText(sat);
+		expect(ids(db, person.householdId, sun)).toEqual([dinners[6]]);
+		expect(ids(db, person.householdId, sat)).toEqual([dinners[0]]);
 	});
 });
 
