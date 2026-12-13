@@ -2100,7 +2100,8 @@ and at the end of a day's line (MEA-284). Leaving
 with something typed
 asks first: "Leave without saving? What you typed may be lost." A name in the dish field that
 isn't added counts, since Save doesn't add it, and the question names it: "Leave without adding
-Garlic bread?" (MEA-127). A dish on its way to the dinner doesn't. It asks once for all the date's
+Garlic bread?" (MEA-127). A dish on its way to the dinner doesn't, and once it's added the person
+stays where they went (MEA-231). It asks once for all the date's
 dinners. On a date with more than one, it names each dinner with something typed, by the label its
 heading shows, so after Save under one dinner, going to the week doesn't seem to ask about the
 dinner just saved: "Adults has a note you haven't saved. Leave anyway?" Typing in the servings, label
