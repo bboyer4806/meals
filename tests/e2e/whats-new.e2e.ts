@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, open, signInAs, test } from './fixtures.ts';
 
-// What's new (design 7). 1.25 was released on 2026-12-13, two days after 1.24.
+// What's new (design 7). 1.26 was released on 2026-12-14, one day after 1.25.
 
 function setCreatedAt(db: import('better-sqlite3').Database, userId: number, ms: number) {
 	db.prepare('update users set created_at = ? where id = ?').run(ms, userId);
@@ -29,8 +29,8 @@ test('lists the releases from More, newest first', async ({ page, person: _ }) =
 	await link(page).click();
 
 	await expect(page.getByRole('heading', { name: "What's new", level: 1 })).toBeVisible();
-	await expect(page.getByRole('heading', { level: 2 })).toHaveText(['1.25', '1.24', '1.23', '1.22', '1.21', '1.20', '1.19', '1.18', '1.17', '1.16', '1.15', '1.14', '1.13', '1.12', '1.11', '1.10', '1.9', '1.8', '1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1']);
-	const [v125, v124, v123, v122, v121, v120, v119, v118, v117, v116, v115, v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11] = [
+	await expect(page.getByRole('heading', { level: 2 })).toHaveText(['1.26', '1.25', '1.24', '1.23', '1.22', '1.21', '1.20', '1.19', '1.18', '1.17', '1.16', '1.15', '1.14', '1.13', '1.12', '1.11', '1.10', '1.9', '1.8', '1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1']);
+	const [v126, v125, v124, v123, v122, v121, v120, v119, v118, v117, v116, v115, v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11] = [
 		page.locator('section').nth(0),
 		page.locator('section').nth(1),
 		page.locator('section').nth(2),
@@ -55,8 +55,17 @@ test('lists the releases from More, newest first', async ({ page, person: _ }) =
 		page.locator('section').nth(21),
 		page.locator('section').nth(22),
 		page.locator('section').nth(23),
-		page.locator('section').nth(24)
+		page.locator('section').nth(24),
+		page.locator('section').nth(25)
 	];
+	await expect(v126.getByText('Released December 14, 2026')).toBeVisible();
+	await expect(v126.getByRole('listitem')).toHaveText([
+		'Opening a Meals link while signed out, such as a recipe someone sent you, now takes you to that page once you sign in, instead of the grocery list.',
+		"On a scaled recipe, a step such as Preheat oven to 350 or Bake at 350 for 25 to 30 minutes no longer says amounts in this step aren't scaled when the degree sign is left out.",
+		"In the cooking view, ingredient section headings such as For the glaze now grow with the larger text, so it's easier to see which ingredients go together.",
+		'The Welcome page you see before joining or setting up a household now shows the Google account you signed in with and has Sign out. It also says that to join a household that already uses Meals, you can ask a member to invite that address.',
+		"On Admin, Households now lists people who signed in but haven't set up a household yet, by email address. Inviting one of them again says to have them sign in again to finish."
+	]);
 	await expect(v125.getByText('Released December 13, 2026')).toBeVisible();
 	await expect(v125.getByRole('listitem')).toHaveText([
 		"The grocery list has a new look, so on a phone more of what's left to get fits on the first screen. The add bar is one row, the item and Add, until you type or pick an item, and then quantity, unit and store show under it. Items, Grocery History and Party lists are now at the end of the list, and Items and Grocery History are in More too.",
@@ -361,14 +370,14 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	browser,
 	baseURL
 }) => {
-	// Two members of the household who joined before 1.25 and have seen 1.24, released two days before.
+	// Two members of the household who joined before 1.26 and have seen 1.25, released one day before.
 	const joined = Date.UTC(2026, 9, 1, 17);
 	setCreatedAt(db, person.userId, joined);
-	db.prepare("update users set whats_new_seen = '1.24' where id = ?").run(person.userId);
+	db.prepare("update users set whats_new_seen = '1.25' where id = ?").run(person.userId);
 	const memberId = Number(
 		db
 			.prepare(
-				"insert into users (household_id, google_sub, email, name, created_at, tour_seen, whats_new_seen) values (?, ?, ?, 'Robin', ?, 0, '1.24')"
+				"insert into users (household_id, google_sub, email, name, created_at, tour_seen, whats_new_seen) values (?, ?, ?, 'Robin', ?, 0, '1.25')"
 			)
 			.run(
 				person.householdId,
@@ -384,7 +393,7 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	await link(page).click();
 	await expect(page.getByRole('heading', { name: "What's new", level: 1 })).toBeVisible();
 	await expect(more(page).locator('.dot')).toHaveCount(0);
-	expect(seen(db, person.userId)).toBe('1.25');
+	expect(seen(db, person.userId)).toBe('1.26');
 
 	// Opening it cleared only their own dot.
 	const other = await browser.newContext();
@@ -392,7 +401,7 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	const phone = await other.newPage();
 	await phone.goto('/groceries');
 	await expect(more(phone).locator('.dot')).toBeVisible();
-	expect(seen(db, memberId)).toBe('1.24');
+	expect(seen(db, memberId)).toBe('1.25');
 	await other.close();
 });
 
@@ -401,7 +410,7 @@ test('shows no dot to someone who joined after the newest release', async ({
 	db,
 	person
 }) => {
-	setCreatedAt(db, person.userId, Date.UTC(2026, 11, 13, 17));
+	setCreatedAt(db, person.userId, Date.UTC(2026, 11, 14, 17));
 	await open(page, '/groceries');
 	await expect(page.getByRole('heading', { name: 'Groceries', level: 1 })).toBeVisible();
 	await expect(more(page).locator('.dot')).toHaveCount(0);
