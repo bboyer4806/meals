@@ -14,6 +14,17 @@ export type Release = {
 /** Newest first. */
 export const RELEASES: [Release, ...Release[]] = [
 	{
+		version: '1.26',
+		released: '2026-12-14',
+		lines: [
+			'Opening a Meals link while signed out, such as a recipe someone sent you, now takes you to that page once you sign in, instead of the grocery list.',
+			"On a scaled recipe, a step such as Preheat oven to 350 or Bake at 350 for 25 to 30 minutes no longer says amounts in this step aren't scaled when the degree sign is left out.",
+			"In the cooking view, ingredient section headings such as For the glaze now grow with the larger text, so it's easier to see which ingredients go together.",
+			'The Welcome page you see before joining or setting up a household now shows the Google account you signed in with and has Sign out. It also says that to join a household that already uses Meals, you can ask a member to invite that address.',
+			"On Admin, Households now lists people who signed in but haven't set up a household yet, by email address. Inviting one of them again says to have them sign in again to finish."
+		]
+	},
+	{
 		version: '1.25',
 		released: '2026-12-13',
 		lines: [
