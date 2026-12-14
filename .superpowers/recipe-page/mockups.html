@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Recipe page mockups</title>
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/nunito/index.css" />
+<link rel="stylesheet" href="../../node_modules/@fontsource-variable/fraunces/index.css" />
+<link rel="stylesheet" href="../../src/app.css" />
+<style>
+	/* The board the phones sit on. */
+	body {
+		background: #e7e0d5;
+		margin: 0;
+	}
+	.board {
+		display: flex;
+		gap: 40px;
+		align-items: flex-start;
+		padding: 32px 40px 40px;
+		width: max-content;
+	}
+	.col {
+		width: 448px;
+	}
+	.label {
+		font: 700 1.35rem/1.25 var(--font-heading);
+		margin: 0 0 4px;
+	}
+	.sublabel {
+		font-size: 0.95rem;
+		color: var(--muted);
+		margin: 0 0 14px;
+		min-height: 3em;
+	}
+	.phone {
+		position: relative;
+		width: 448px;
+		background: var(--bg);
+		border-radius: 22px;
+		overflow: hidden;
+		box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
+		outline: 1px solid #cdbfab;
+	}
+	.phone.first {
+		height: 843px;
+	}
+	.phone.full main {
+		padding-bottom: 2rem;
+	}
+
+	/* The app's header, tab bar and feedback button (routes/(app)/+layout.svelte). */
+	.m-header {
+		background: var(--bg);
+		border-bottom: 1px solid var(--border);
+	}
+	.m-header .bar {
+		padding: 0.25rem 1rem;
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		min-height: var(--header-height);
+	}
+	.brand {
+		font-family: var(--font-heading);
+		font-size: 1.5rem;
+		font-weight: 700;
+		color: var(--accent);
+		text-decoration: none;
+	}
+	.household {
+		flex: 1;
+		color: var(--muted);
+	}
+	.hdr-btn {
+		font-weight: 700;
+		min-height: var(--tap);
+		display: flex;
+		align-items: center;
+		padding: 0 0.75rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--surface);
+	}
+	.m-tabs {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		display: flex;
+		justify-content: center;
+		background: var(--surface);
+		border-top: 1px solid var(--border);
+		z-index: 5;
+	}
+	.m-tabs a {
+		flex: 1;
+		max-width: 10rem;
+		min-height: var(--tabs-height);
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0.125rem;
+		color: var(--muted);
+		font-size: 0.85rem;
+		font-weight: 700;
+		text-decoration: none;
+	}
+	.m-tabs a.current {
+		color: var(--accent);
+		border-top: 3px solid var(--accent);
+		padding-bottom: 3px;
+	}
+	.icon {
+		width: 24px;
+		height: 24px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.m-feedback {
+		position: absolute;
+		right: 1rem;
+		bottom: calc(var(--tabs-height) + 0.75rem);
+		z-index: 5;
+		width: var(--feedback-size);
+		height: var(--feedback-size);
+		min-height: 0;
+		padding: 0;
+		border-radius: 50%;
+		color: var(--accent);
+		box-shadow: var(--shadow);
+	}
+	.fold {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 787px;
+		border-top: 2px dashed #1f6feb;
+		z-index: 6;
+	}
+	.fold span {
+		position: absolute;
+		right: 8px;
+		top: -1.7rem;
+		background: #1f6feb;
+		color: #fff;
+		font-size: 0.75rem;
+		font-weight: 700;
+		padding: 0.1rem 0.5rem;
+		border-radius: 6px;
+	}
+
+	/* Today's recipe page (routes/(app)/recipes/[id]/+page.svelte). */
+	.back {
+		font-weight: 700;
+	}
+	.photo {
+		display: block;
+		width: 100%;
+		aspect-ratio: 4 / 3;
+		object-fit: cover;
+		border-radius: var(--radius);
+		margin-bottom: 1rem;
+		background: var(--surface-sunk);
+	}
+	.rating {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 0.75rem;
+		margin-bottom: 0.5rem;
+	}
+	.stars {
+		display: flex;
+	}
+	.star {
+		width: var(--tap);
+		padding: 0;
+		border: none;
+		background: none;
+		font-size: 1.6rem;
+		line-height: 1;
+		color: var(--accent);
+	}
+	.average {
+		font-weight: 700;
+	}
+	.ratings {
+		display: grid;
+		grid-template-columns: auto auto;
+		justify-content: start;
+		gap: 0.1rem 0.75rem;
+		margin: 0 0 0.5rem;
+		padding: 0;
+		list-style: none;
+	}
+	.ratings li {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+		align-items: baseline;
+	}
+	.rated {
+		color: var(--accent);
+		white-space: nowrap;
+	}
+	.request {
+		display: flex;
+		align-items: center;
+		min-height: var(--tap);
+		margin-bottom: 0.5rem;
+	}
+	.times,
+	.nutrition {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1.25rem;
+		margin: 0 0 0.75rem;
+	}
+	.times div,
+	.nutrition div {
+		display: flex;
+		gap: 0.35rem;
+	}
+	dt {
+		color: var(--muted);
+	}
+	dd {
+		margin: 0;
+		font-weight: 700;
+	}
+	.servings {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 0.5rem 0;
+	}
+	.adjust {
+		width: var(--tap);
+		padding: 0;
+		border-radius: 50%;
+		font-size: 1.4rem;
+		line-height: 1;
+	}
+	.count {
+		min-width: 7rem;
+		text-align: center;
+		font-weight: 700;
+	}
+	.actions {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+		gap: 0.5rem;
+		margin: 0.75rem 0 1rem;
+	}
+	.ing h3 {
+		font-family: var(--font-body);
+		font-size: 0.85rem;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: var(--muted);
+		margin: 0.75rem 0 0.25rem;
+	}
+	.ing {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.ing li {
+		padding: 0.35rem 0;
+		border-top: 1px solid var(--border);
+	}
+	.ing li:first-child {
+		border-top: none;
+	}
+	.steps {
+		margin: 0;
+		padding-left: 1.5rem;
+	}
+	.steps li {
+		padding: 0.35rem 0;
+	}
+	.steps li::marker {
+		font-weight: 700;
+		color: var(--accent);
+	}
+	.notes {
+		margin: 0;
+	}
+	.nutrition {
+		margin: 0;
+	}
+	.archive {
+		margin-top: 1.5rem;
+		padding-top: 1rem;
+		border-top: 1px solid var(--border);
+	}
+
+	/* Shared by the new designs. */
+	.photo.wide {
+		aspect-ratio: 16 / 9;
+	}
+	.title-row {
+		display: flex;
+		align-items: flex-start;
+		gap: 0.5rem;
+	}
+	.title-row h1 {
+		flex: 1;
+		margin-top: 0.3rem;
+	}
+	.summary {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 0.6rem;
+		margin: 0 0 0.35rem;
+	}
+	.avg {
+		color: var(--accent);
+		font-weight: 700;
+	}
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1rem;
+		margin: 0 0 0.75rem;
+	}
+	.facts div {
+		display: flex;
+		gap: 0.35rem;
+	}
+	.card-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.25rem 0.5rem;
+		margin-bottom: 0.25rem;
+	}
+	.card-head h2 {
+		margin: 0;
+	}
+	.card-head .servings {
+		margin: 0;
+		gap: 0.25rem;
+	}
+	.card-head .count {
+		min-width: 6.5rem;
+	}
+	.details-row + .details-row {
+		margin-top: 0.75rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--border);
+	}
+	.details-row h3 {
+		font-family: var(--font-body);
+		font-size: 0.85rem;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: var(--muted);
+		margin: 0 0 0.25rem;
+	}
+	.details-row p {
+		margin: 0;
+	}
+	.details-row a {
+		display: inline;
+	}
+
+	/* A: one toolbar. */
+	.toolbar {
+		display: grid;
+		grid-template-columns: repeat(5, 1fr);
+		gap: 0.4rem;
+		margin: 0.25rem 0 1rem;
+	}
+	.tool {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 0.2rem;
+		min-height: 4rem;
+		padding: 0.5rem 0.2rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--surface);
+		color: var(--text);
+		font: inherit;
+		font-size: 0.85rem;
+		font-weight: 700;
+		text-decoration: none;
+	}
+	.tool .icon {
+		color: var(--accent);
+	}
+	.tool.main {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--on-accent);
+	}
+	.tool.main .icon {
+		color: var(--on-accent);
+	}
+	.end {
+		margin-top: 1.5rem;
+		padding-top: 1rem;
+		border-top: 1px solid var(--border);
+	}
+	.backdrop {
+		position: absolute;
+		inset: 0;
+		background: rgb(0 0 0 / 0.45);
+		z-index: 7;
+	}
+	.sheet {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 8;
+		background: var(--surface);
+		border-radius: 18px 18px 0 0;
+		padding: 0.75rem 1rem 1.25rem;
+		box-shadow: var(--shadow);
+	}
+	.sheet .head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 0.25rem;
+	}
+	.sheet .head h2 {
+		margin: 0;
+	}
+	.sheet .head button {
+		min-width: var(--tap);
+	}
+	.sheet-label {
+		font-weight: 700;
+		margin: 0.5rem 0 0;
+	}
+	.big-stars .star {
+		font-size: 2rem;
+		width: 3rem;
+		height: 3rem;
+	}
+	.everyone {
+		margin-top: 0.75rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--border);
+	}
+	.everyone .sheet-label {
+		margin: 0 0 0.25rem;
+	}
+
+	/* B: sections. */
+	.main-actions {
+		display: grid;
+		grid-template-columns: 2fr 1fr;
+		gap: 0.5rem;
+		margin: 0.25rem 0 1rem;
+	}
+	.your {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 0.75rem;
+	}
+	.end-actions {
+		display: flex;
+		gap: 0.5rem;
+		margin-top: 1.5rem;
+		padding-top: 1rem;
+		border-top: 1px solid var(--border);
+	}
+</style>
+</head>
+<body>
+<div id="first-screen" class="board"></div>
+<div id="whole-page" class="board"></div>
+
+<script>
+	const PHOTO = '../../default-dish-photos/beef-stew.jpg';
+	const TAGS = ['Comfort food', 'Winter', 'Make ahead'];
+	const INGREDIENTS = [
+		['2 lb', 'Beef chuck', 'cut in 1½-inch cubes'],
+		['3 tbsp', 'Flour', ''],
+		['2 tbsp', 'Olive oil', ''],
+		['1', 'Onion', 'chopped'],
+		['3 cloves', 'Garlic', 'minced'],
+		['2 tbsp', 'Tomato paste', ''],
+		['4 cups', 'Beef broth', ''],
+		['1 cup', 'Red wine', ''],
+		['4', 'Carrots', 'in chunks'],
+		['1½ lb', 'Potatoes', 'cubed'],
+		['2', 'Bay leaves', ''],
+		['1 tsp', 'Dried thyme', ''],
+		['1 cup', 'Frozen peas', '']
+	];
+	const STEPS = [
+		'Toss the beef with the flour, 1 tsp salt and ½ tsp pepper.',
+		'Brown the beef in the oil in batches over medium-high heat. Set it aside.',
+		'Cook the onion until soft, about 5 minutes. Stir in the garlic and tomato paste for 1 minute.',
+		'Add the wine, broth, bay leaves, thyme and beef. Cover and simmer for 1½ hours.',
+		'Add the carrots and potatoes and simmer 30 minutes more, until tender.',
+		'Stir in the peas for 5 minutes. Season to taste.'
+	];
+
+	const ICONS = {
+		groceries:
+			'<path d="M7 10a5 5 0 0 1 10 0" /><path d="M3 10h18l-2 10H5z" /><path d="M9.5 14v3M14.5 14v3" />',
+		menu: '<rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" />',
+		recipes:
+			'<path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3z" /><path d="M21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z" />',
+		feedback: '<path d="M4 5h16v11H9l-5 4z" /><path d="M8 9h8M8 12h5" />',
+		cook: '<path d="M5 11h14v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" /><path d="M3 11h18" /><path d="M9 4v3M12 3v4M15 4v3" />',
+		request:
+			'<rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /><path d="M12 13v5M9.5 15.5h5" />',
+		rate: '<path d="M12 3l2.8 5.8 6.2.8-4.5 4.3 1.1 6.1L12 17l-5.6 3 1.1-6.1L3 9.6l6.2-.8z" />',
+		print: '<path d="M6 9V3h12v6" /><rect x="3" y="9" width="18" height="8" rx="2" /><path d="M7 14h10v7H7z" />',
+		edit: '<path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" />'
+	};
+	const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+
+	const header = () => `
+		<header class="m-header"><div class="bar">
+			<a class="brand">Meals</a><span class="household">Our household</span>
+			<span class="hdr-btn">Help</span><span class="hdr-btn">More</span>
+		</div></header>`;
+	const tabs = () => `
+		<button class="m-feedback">${icon('feedback')}</button>
+		<nav class="m-tabs">
+			<a>${icon('groceries')}Groceries</a><a>${icon('menu')}Menu</a>
+			<a class="current">${icon('recipes')}Recipes</a>
+		</nav>`;
+
+	const tagChips = () =>
+		`<ul class="chips">${TAGS.map((tag) => `<li><a class="chip">${tag}</a></li>`).join('')}</ul>`;
+	const ingredientList = () =>
+		`<ul class="ing">${INGREDIENTS.map(
+			([amount, item, note]) =>
+				`<li><strong>${amount}</strong> ${item}${note ? `<span class="muted">, ${note}</span>` : ''}</li>`
+		).join('')}</ul>`;
+	const stepList = () => `<ol class="steps">${STEPS.map((step) => `<li>${step}</li>`).join('')}</ol>`;
+	const times = (cls) => `
+		<dl class="${cls}">
+			<div><dt>Prep</dt><dd>30 min</dd></div>
+			<div><dt>Cook</dt><dd>2 hr</dd></div>
+			<div><dt>Total</dt><dd>2 hr 30 min</dd></div>
+		</dl>`;
+	const nutrition = () => `
+		<dl class="nutrition">
+			<div><dt>Calories</dt><dd>520</dd></div><div><dt>Protein</dt><dd>38 g</dd></div>
+			<div><dt>Carbs</dt><dd>42 g</dd></div><div><dt>Fat</dt><dd>20 g</dd></div>
+		</dl>`;
+	const servings = () => `
+		<div class="servings">
+			<button class="adjust">−</button><span class="count">6 servings</span><button class="adjust">+</button>
+		</div>`;
+	const stars = (filled, cls = '') =>
+		`<div class="stars ${cls}">${[1, 2, 3, 4, 5]
+			.map((n) => `<button class="star">${n <= filled ? '★' : '☆'}</button>`)
+			.join('')}</div>`;
+	const everyone = () => `
+		<ul class="ratings">
+			<li><span>Alex</span><span class="rated">★★★★★</span></li>
+			<li><span>Sam</span><span class="rated">★★★★☆</span></li>
+		</ul>`;
+	const triedBox = () =>
+		`<label class="check-off"><input type="checkbox" checked /><span>Tried it</span></label>`;
+	const notesCard = () => `
+		<section class="card"><h2>Notes</h2>
+			<p class="notes">Better the next day. Freezes well for up to 3 months.</p></section>`;
+	const detailsCard = () => `
+		<section class="card"><h2>Details</h2>
+			<div class="details-row"><h3>Source</h3>
+				<p><a>https://www.example.com/beef-stew</a> (we use less wine)</p></div>
+			<div class="details-row"><h3>Nutrition per serving</h3>${nutrition()}</div>
+		</section>`;
+	const ingredientsCard = () => `
+		<section class="card">
+			<div class="card-head"><h2>Ingredients</h2>${servings()}</div>
+			${ingredientList()}
+		</section>`;
+
+	// Today, as routes/(app)/recipes/[id]/+page.svelte draws it.
+	const today = () => `
+		<a class="link-tap back">‹ Recipes</a>
+		<img class="photo" src="${PHOTO}" alt="" />
+		<h1>Beef Stew</h1>
+		${tagChips()}
+		${triedBox()}
+		<div class="rating">${stars(5)}<span class="average">★ 4.5 (2)</span></div>
+		${everyone()}
+		<div class="request"><button>Request</button></div>
+		${times('times')}
+		${servings()}
+		<div class="actions">
+			<a class="button primary">Cook</a><button>Print</button><a class="button">Edit</a>
+		</div>
+		<section class="card"><h2>Ingredients</h2>${ingredientList()}</section>
+		<section class="card"><h2>Steps</h2>${stepList()}</section>
+		${notesCard()}
+		<p class="source">Source: <a>https://www.example.com/beef-stew</a> (we use less wine)</p>
+		<section class="card"><h2>Nutrition per serving</h2>${nutrition()}</section>
+		<div class="archive"><button>Archive</button></div>`;
+
+	// The top both new designs share: a shorter photo, then what the dish is.
+	const dishTop = (titleExtra = '') => `
+		<a class="link-tap back">‹ Recipes</a>
+		<img class="photo wide" src="${PHOTO}" alt="" />
+		<div class="title-row"><h1>Beef Stew</h1>${titleExtra}</div>
+		<div class="summary"><span class="avg">★ 4.5 (2)</span><span class="badge">Tried</span></div>
+		${times('facts')}
+		${tagChips()}`;
+
+	// A: every action in one toolbar under the name; Rate opens a sheet.
+	const designA = () => `
+		${dishTop()}
+		<div class="toolbar">
+			<a class="tool main">${icon('cook')}Cook</a>
+			<button class="tool">${icon('request')}Request</button>
+			<button class="tool">${icon('rate')}Rate</button>
+			<button class="tool">${icon('print')}Print</button>
+			<a class="tool">${icon('edit')}Edit</a>
+		</div>
+		${ingredientsCard()}
+		<section class="card"><h2>Steps</h2>${stepList()}</section>
+		${notesCard()}
+		${detailsCard()}
+		<div class="end"><button>Archive</button></div>`;
+	const rateSheet = () => `
+		<div class="backdrop"></div>
+		<div class="sheet">
+			<div class="head"><h2>Ratings</h2><button class="quiet">✕</button></div>
+			${triedBox()}
+			<p class="sheet-label">Your rating</p>
+			${stars(5, 'big-stars')}
+			<div class="everyone">
+				<p class="sheet-label">Everyone <span class="avg">★ 4.5 (2)</span></p>
+				${everyone()}
+			</div>
+		</div>`;
+
+	// B: no toolbar; each action sits in the section it belongs to.
+	const designB = () => `
+		${dishTop('<button class="quiet">Edit</button>')}
+		<div class="main-actions"><a class="button primary">Cook</a><button>Request</button></div>
+		${ingredientsCard()}
+		<section class="card"><h2>Steps</h2>${stepList()}</section>
+		${notesCard()}
+		${detailsCard()}
+		<section class="card"><h2>Ratings</h2>
+			${triedBox()}
+			<div class="your"><span class="sheet-label" style="margin:0">Your rating</span>${stars(5)}</div>
+			<div class="everyone"><p class="sheet-label">Everyone <span class="avg">★ 4.5 (2)</span></p>${everyone()}</div>
+		</section>
+		<div class="end-actions"><button>Print</button><button>Archive</button></div>`;
+
+	const phone = (content, mode, extra = '') => `
+		<div class="phone ${mode}">
+			${header()}
+			<main class="page">${content}</main>
+			${mode === 'first' ? tabs() : '<div class="fold"><span>End of the first screen</span></div>'}
+			${extra}
+		</div>`;
+	const column = (label, sublabel, body) =>
+		`<div class="col"><p class="label">${label}</p><p class="sublabel">${sublabel}</p>${body}</div>`;
+
+	document.getElementById('first-screen').innerHTML = [
+		column('Today', 'Tags, Tried it, stars, ratings, Request, times, servings and three buttons, all before the ingredients.', phone(today(), 'first')),
+		column('A. One toolbar', 'Every everyday action in one row under the name. Rate opens a sheet.', phone(designA(), 'first')),
+		column('B. Sections', 'No toolbar. Each action sits with what it acts on; ratings get their own card at the end.', phone(designB(), 'first'))
+	].join('');
+
+	document.getElementById('whole-page').innerHTML = [
+		column('A. The whole page', 'Recipe only below the toolbar. Archive alone at the end.', phone(designA(), 'full')),
+		column('A. Rate, tapped', 'Tried it, your stars and everyone’s ratings in one sheet.', phone(designA(), 'first', rateSheet())),
+		column('B. The whole page', 'Ratings, Print and Archive after the recipe.', phone(designB(), 'full'))
+	].join('');
+</script>
+</body>
+</html>
