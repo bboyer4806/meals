@@ -478,11 +478,45 @@
 		padding-top: 1rem;
 		border-top: 1px solid var(--border);
 	}
+
+	/* B as chosen, in each of its states. */
+	.household {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.archived-row {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		margin-bottom: 0.75rem;
+	}
+	.do-row {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 0.25rem 0 1rem;
+	}
+	.do-row .cook {
+		flex: 1;
+	}
+	.scaled {
+		font-size: 0.9rem;
+		margin: 0 0 0.25rem;
+	}
+	.your-label {
+		font-weight: 700;
+	}
+	.fold-below span {
+		top: 0.4rem;
+	}
 </style>
 </head>
 <body>
 <div id="first-screen" class="board"></div>
 <div id="whole-page" class="board"></div>
+<div id="b-states" class="board"></div>
 
 <script>
 	const PHOTO = '../../default-dish-photos/beef-stew.jpg';
@@ -682,6 +716,103 @@
 		column('A. The whole page', 'Recipe only below the toolbar. Archive alone at the end.', phone(designA(), 'full')),
 		column('A. Rate, tapped', 'Tried it, your stars and everyone’s ratings in one sheet.', phone(designA(), 'first', rateSheet())),
 		column('B. The whole page', 'Ratings, Print and Archive after the recipe.', phone(designB(), 'full'))
+	].join('');
+
+	// B as chosen, with each state the page can be in.
+	const SCALED_INGREDIENTS = [
+		['4 lb', 'Beef chuck', 'cut in 1½-inch cubes'],
+		['1/3 cup', 'Flour', ''],
+		['1/4 cup', 'Olive oil', ''],
+		['2', 'Onion', 'chopped'],
+		['6 cloves', 'Garlic', 'minced'],
+		['1/4 cup', 'Tomato paste', ''],
+		['8 cups', 'Beef broth', ''],
+		['2 cups', 'Red wine', ''],
+		['8', 'Carrots', 'in chunks'],
+		['3 lb', 'Potatoes', 'cubed'],
+		['4', 'Bay leaves', ''],
+		['2 tsp', 'Dried thyme', ''],
+		['2 cups', 'Frozen peas', '']
+	];
+	const finalB = ({
+		name = 'Beef Stew',
+		photo = PHOTO,
+		archived = false,
+		requested = false,
+		tried = true,
+		rated = true,
+		ownStars = 5,
+		hasRecipe = true,
+		withDetails = true,
+		count = 6
+	} = {}) => {
+		const scaled = count !== 6;
+		const rows = (scaled ? SCALED_INGREDIENTS : INGREDIENTS)
+			.map(([amount, item, note]) => `<li><strong>${amount}</strong> ${item}${note ? `<span class="muted">, ${note}</span>` : ''}</li>`)
+			.join('');
+		const summary =
+			rated || tried
+				? `<div class="summary">${rated ? '<span class="avg">★ 4.5 (2)</span>' : ''}${tried ? '<span class="badge">Tried</span>' : ''}</div>`
+				: '';
+		const doRow =
+			hasRecipe || !archived
+				? `<div class="do-row">${hasRecipe ? '<a class="button primary cook">Cook</a>' : ''}${
+						archived ? '' : requested ? '<span class="badge">Requested</span>' : '<button>Request</button>'
+					}</div>`
+				: '';
+		const recipe = hasRecipe
+			? `<section class="card">
+					<div class="card-head"><h2>Ingredients</h2>
+						<div class="servings"><button class="adjust">−</button><span class="count">${count} servings</span><button class="adjust">+</button></div>
+					</div>
+					${scaled ? '<p class="scaled muted">Scaled from 6 servings.</p>' : ''}
+					<ul class="ing">${rows}</ul>
+				</section>
+				<section class="card"><h2>Steps</h2>${stepList()}</section>
+				${notesCard()}`
+			: '<section class="card"><p class="notes">No recipe yet.</p></section>';
+		const ratingsCard = `
+			<section class="card"><h2>Ratings</h2>
+				<label class="check-off"><input type="checkbox" ${tried ? 'checked' : ''} /><span>Tried it</span></label>
+				<div class="your"><span class="your-label">Your rating</span>${stars(ownStars)}</div>
+				${rated ? `<div class="everyone"><p class="sheet-label">Everyone <span class="avg">★ 4.5 (2)</span></p>${everyone()}</div>` : ''}
+			</section>`;
+		const endRow =
+			hasRecipe || !archived
+				? `<div class="end-actions">${hasRecipe ? '<button>Print</button>' : ''}${archived ? '' : '<button>Archive</button>'}</div>`
+				: '';
+		return `
+			<a class="link-tap back">‹ Recipes</a>
+			${photo ? `<img class="photo wide" src="${photo}" alt="" />` : ''}
+			<div class="title-row"><h1>${name}</h1><button class="quiet">Edit</button></div>
+			${archived ? '<div class="archived-row"><span class="badge">Archived</span><button>Restore</button></div>' : ''}
+			${summary}
+			${hasRecipe ? times('facts') : ''}
+			${hasRecipe ? tagChips() : ''}
+			${doRow}
+			${recipe}
+			${withDetails && hasRecipe ? detailsCard() : ''}
+			${ratingsCard}
+			${endRow}`;
+	};
+	const sizedPhone = (content, { width = 448, height = 843, full = false } = {}) => `
+		<div class="phone ${full ? 'full' : 'first'}" style="width:${width}px;${full ? '' : `height:${height}px`}">
+			${header()}
+			<main class="page">${content}</main>
+			${full ? `<div class="fold fold-below" style="top:${height - 56}px"><span>End of the first screen</span></div>` : tabs()}
+		</div>`;
+	const sizedColumn = (width, label, sublabel, body) =>
+		`<div class="col" style="width:${width}px"><p class="label">${label}</p><p class="sublabel">${sublabel}</p>${body}</div>`;
+
+	document.getElementById('b-states').innerHTML = [
+		sizedColumn(448, 'Requested, nobody has rated', 'Requested takes Request’s place. With no ratings and not tried, there’s no line under the name.',
+			sizedPhone(finalB({ requested: true, tried: false, rated: false, ownStars: 0 }))),
+		sizedColumn(448, 'Archived', 'Archived and Restore under the name. No Request, and no Archive at the end.',
+			sizedPhone(finalB({ archived: true }))),
+		sizedColumn(448, 'No recipe yet', 'A dish by name only, such as a default dish. Edit beside the name adds the recipe.',
+			sizedPhone(finalB({ name: 'Chicken Alfredo', photo: '../../default-dish-photos/chicken-alfredo.jpg', tried: false, rated: false, ownStars: 0, hasRecipe: false }))),
+		sizedColumn(320, '320 px phone, 12 servings', 'The servings control wraps under Ingredients; “Scaled from” under it.',
+			sizedPhone(finalB({ count: 12 }), { width: 320, height: 640, full: true }))
 	].join('');
 </script>
 </body>
