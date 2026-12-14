@@ -84,6 +84,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 			deleteSessionCookie(event.cookies, event.url);
 		}
 	}
+	// Keep the original page for all its guards, never a submitted action (6.1, MEA-215).
+	if (!event.locals.user && event.request.method === 'GET') {
+		event.locals.loginReturn = event.url.pathname + event.url.search;
+	}
 	const response = await resolve(event);
 	// Back must not show a stored copy of a page (6.11). Photos set their own cache and keep it.
 	if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'no-store');

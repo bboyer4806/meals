@@ -16,6 +16,14 @@
 
 <main class="page">
 	<h1>Welcome, {data.name}</h1>
+	<form class="row" method="POST" action="/logout">
+		<span class="grow">Signed in as <strong>{data.email}</strong></span>
+		<button class="quiet">Sign out</button>
+	</form>
+	<p>
+		Joining a household that already uses Meals? Ask a member to invite {data.email}, then reload
+		this page and choose Join.
+	</p>
 	<FormError {form} />
 	{#if data.invites.length > 0}
 		<p>
@@ -67,7 +75,7 @@
 			<button class="primary">Create household</button>
 		</form>
 	{:else if data.invites.length === 0}
-		<p>There's no invite waiting for <strong>{data.email}</strong> anymore.</p>
+		<p>There's no invite waiting for this account anymore.</p>
 		<p>
 			Ask someone to invite this address again, or sign in with the Google account you were invited
 			with.
@@ -75,3 +83,9 @@
 		<a class="button primary" href="/login/google" data-sveltekit-reload>Use another account</a>
 	{/if}
 </main>
+
+<style>
+	main {
+		overflow-wrap: anywhere;
+	}
+</style>

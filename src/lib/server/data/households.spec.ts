@@ -43,6 +43,7 @@ import {
 	INVITE_LIMIT,
 	joinHousehold,
 	listHouseholds,
+	listUnassignedEmails,
 	listHouseholdsWithoutDefaultDishPhotos,
 	listInvites,
 	listMembers,
@@ -677,6 +678,8 @@ describe('invites', () => {
 		const dana = signedInWithout('dana@example.com');
 		expect(createInvite(householdId, 'Dana@Example.com', 0)).toEqual({ kind: 'invited' });
 		expect(createInvite(null, 'dana@example.com', 0)).toEqual({ kind: 'invited' });
+		expect(createInvite(null, 'Dana@example.com', 0)).toEqual({ kind: 'setup-pending' });
+		expect(listUnassignedEmails()).toEqual(['dana@example.com']);
 		expect(listMembers(householdId).map((m) => m.id)).not.toContain(dana);
 		const [invite] = listInvites(householdId);
 		expect(setupChoices(dana, ADMIN)).toEqual({

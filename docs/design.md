@@ -376,7 +376,8 @@ lost, so is everything. Moving backups off the server later is a small change.
   expects, such as a 400, 403 or 404, are neither logged nor given an id. Errors go nowhere else: no
   ticket, email or monitoring service.
 - **Admin** is only the `ADMIN_EMAIL` account. On Admin it sees household names, member emails
-  and the emails each household invited (MEA-112), not household data. Through ChatGPT or
+  and the emails each household invited (MEA-112), plus the email addresses of people still
+  setting up (MEA-214). It shows no household data. Through ChatGPT or
   Claude, once it connects them, it reads every household's data and changes what it approves
   (6.17).
 - **AI assistants** (MEA-266, 6.17). ChatGPT and Claude connect with OAuth 2.1: they register
@@ -623,7 +624,9 @@ and proposals at it, so revoking it deletes them too.
      them can check the address.
 
    The setup page asks someone signed in without a household which household to join
-   (MEA-112). It lists each household that invited them, by name, with Join, and for someone
+   (MEA-112). It shows their signed-in email and Sign out. Someone joining an existing
+   household can ask a member to invite that address, reload the page and choose Join
+   (MEA-213). It lists each household that invited them, by name, with Join, and for someone
    with an invite for a new household, or the admin, the form to set one up (household name,
    usual servings, time zone). Nobody else can set up a household. Invites from several
    households can wait there at once, and the person joins none of them, not even the first to
@@ -696,8 +699,10 @@ and proposals at it, so revoking it deletes them too.
 9. A page an AI assistant sends the admin to, its connection page or a proposal (6.17), sends
    someone signed out straight to Google's sign-in, and back to that page, query and all, once
    signed in (MEA-266). The page is kept in a cookie for the 10 minutes a sign-in may take, and
-   only a page on this site counts. Every other page still sends someone signed out to the sign-in
-   page, and on to the grocery list.
+   only a page on this site counts. Other protected pages first show the Meals sign-in page.
+   Its Google link carries the opened path and query through the same cookie, so a member
+   returns to the page they opened (MEA-215). A submitted form supplies no return address.
+   Missing or unsafe addresses lead to the grocery list. Setup and invite checks still apply.
 
 ### 6.2 Grocery line statuses
 
@@ -827,7 +832,8 @@ for any line leaving To Order.
 When a recipe is scaled, a step is marked "amounts in this step aren't scaled" if it
 contains a number. Numbers that are times or temperatures don't count: those followed by
 °, degrees, minutes, min, hours, hr, seconds or sec, including ranges like "25 to 30
-minutes" (Q34, change 2.1.3).
+minutes" (Q34, change 2.1.3). A whole number from 100 through 600 immediately after "oven to",
+"preheat to", "bake at" or "roast at" also counts as a temperature, regardless of case (MEA-212).
 
 ### 6.8 Pantry checklist
 
@@ -2199,7 +2205,10 @@ or "(yesterday)", with the year when it isn't this year. Both are in UTC, as the
 (4.4). A backup runs every night, so once the newest is older than yesterday, the line is in the
 error style and adds "Backups may have stopped." (MEA-217).
 Invite a household lists the invites for new
-households not yet set up, each with Cancel. Households lists each household with its members'
+households not yet set up, each with Cancel. If the person has signed in, repeating that invite
+tells the admin to have them sign in again to finish setup. Households lists the email addresses
+of everyone signed in without a household under "Signed in, not set up yet" (MEA-214), including
+those with no pending invite. It also lists each household with its members'
 emails, the emails it invited that haven't joined, as "Invited: pat@example.com, sam@example.com"
 (MEA-112), and when it started, as "Since Wed, Oct 14" (with the year when it isn't this year), its
 date in the admin's own household's time zone (MEA-163).

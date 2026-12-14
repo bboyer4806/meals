@@ -9,6 +9,7 @@ declare global {
 
 		interface Locals {
 			user: SessionUser | null;
+			loginReturn?: string;
 		}
 
 		interface PageState {

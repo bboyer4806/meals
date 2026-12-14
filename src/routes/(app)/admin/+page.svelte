@@ -165,9 +165,12 @@
 	{/if}
 </section>
 
-<section class="card">
+<section class="card households">
 	<h2>Households</h2>
-	<ul class="list households">
+	{#if data.unassignedEmails.length}
+		<p class="muted">Signed in, not set up yet: {data.unassignedEmails.join(', ')}</p>
+	{/if}
+	<ul class="list">
 		{#each data.households as household (household.id)}
 			<li>
 				<strong>{household.name}</strong>
