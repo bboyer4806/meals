@@ -51,7 +51,9 @@
 				return;
 			}
 			if (result.type === 'success') open = false;
-			await update({ reset: false });
+			// Landing on the action's address would take someone who left the page meanwhile back
+			// to it. They stay where they went (design 7, Dinner; MEA-315).
+			await update({ navigate: false, reset: false });
 			if (result.type === 'success') onadded();
 		};
 	};

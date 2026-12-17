@@ -111,7 +111,7 @@
 	async function finishRow(
 		dishId: number,
 		result: ActionResult,
-		update: () => Promise<void>
+		update: (options: { navigate: boolean; reset: boolean }) => Promise<void>
 	): Promise<boolean> {
 		try {
 			const message = failureIn(result, GONE);
@@ -120,12 +120,14 @@
 				return await reload(message);
 			}
 			rowError = null;
-			await update();
+			// Landing on the action's address would take someone who left the page meanwhile back
+			// to it. They stay where they went (design 7, Dinner; MEA-315).
+			await update({ navigate: false, reset: false });
 		} finally {
 			busy.delete(dishId);
 		}
 		await tick();
-		return true;
+		return !removed;
 	}
 
 	/**
@@ -160,7 +162,7 @@
 			const hadFocus = select !== null && select === document.activeElement;
 			const index = dishes.findIndex((dish) => dish.dishId === dishId);
 			return async ({ result, update }) => {
-				if (!(await finishRow(dishId, result, () => update({ reset: false })))) return;
+				if (!(await finishRow(dishId, result, update))) return;
 				const dish = dishes.find((candidate) => candidate.dishId === dishId);
 				// The saved role, also when the change didn't go through.
 				if (select && dish) select.value = dish.role;
@@ -177,7 +179,7 @@
 			const hadFocus = formElement.contains(document.activeElement);
 			const index = dishes.findIndex((dish) => dish.dishId === dishId);
 			return async ({ result, update }) => {
-				if (!(await finishRow(dishId, result, () => update({ reset: false })))) return;
+				if (!(await finishRow(dishId, result, update))) return;
 				if (hadFocus) focusRow(dishId, index, 'remove');
 			};
 		};
