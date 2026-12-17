@@ -3081,6 +3081,266 @@ test('stays on the week when Back leaves a restored dish still on its way (MEA-2
 	expect(errors).toEqual([]);
 });
 
+// The date page's other changes that finish after the person left the page leave them where they
+// went too, which shows the change once it's made (design 7, Dinner; MEA-315).
+
+/**
+ * Makes a change on a date's page with its request held back, as on a slow connection, then
+ * leaves the page and, once where the person went shows, lets the request through. The server
+ * makes the change only then.
+ */
+async function changeThenLeave(
+	page: Page,
+	action: string,
+	change: () => Promise<unknown>,
+	leave: () => Promise<unknown>
+): Promise<void> {
+	const held = (url: URL) => url.search === `?/${action}`;
+	let release!: () => void;
+	const released = new Promise<void>((resolve) => (release = resolve));
+	await page.route(held, async (route) => {
+		await released;
+		await route.continue();
+	});
+	const sent = page.waitForRequest((request) => held(new URL(request.url())));
+	await change();
+	await sent;
+	await leave();
+	release();
+}
+
+/** Leaves a date's page by ‹ Week of, and waits for the week to show the date with `shows`. */
+async function toWeek(page: Page, date: string, shows: string): Promise<void> {
+	await page.getByRole('link', { name: /^‹ Week of/ }).click();
+	await expect(day(page, date)).toContainText(shows);
+}
+
+test("stays on the week when a dish's role or Remove finishes after leaving (MEA-315)", async ({
+	page,
+	db,
+	person
+}) => {
+	const tacos = addRecipe(db, person.householdId, { name: 'Tacos' });
+	const rice = addRecipe(db, person.householdId, { name: 'Rice' });
+	const date = addDays(today(), 1);
+	const dinnerId = addDinner(db, person.householdId, date, {
+		dishes: [
+			[tacos, 'main'],
+			[rice, 'side']
+		]
+	});
+	const week = new RegExp(`/menu\\?week=${sundayOf(date)}$`);
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+
+	await open(page, `/menu?week=${sundayOf(date)}`);
+	await day(page, date).click();
+	await changeThenLeave(
+		page,
+		'role',
+		() => page.getByLabel('Role for Rice').selectOption('dessert'),
+		() => toWeek(page, date, 'with Rice')
+	);
+	await expect(day(page, date)).toContainText('Dessert: Rice');
+	await expect(page).toHaveURL(week);
+	expect(dinnerDishes(db, dinnerId)).toEqual([
+		{ name: 'Tacos', role: 'main' },
+		{ name: 'Rice', role: 'dessert' }
+	]);
+
+	await day(page, date).click();
+	await changeThenLeave(
+		page,
+		'removeDish',
+		() => page.getByRole('button', { name: 'Remove Tacos' }).click(),
+		() => toWeek(page, date, 'Tacos')
+	);
+	// Rice leads the dinner once Tacos is off it.
+	await expect(day(page, date).locator('.lead')).toHaveText('Rice');
+	await expect(page).toHaveURL(week);
+	expect(dinnerDishes(db, dinnerId)).toEqual([{ name: 'Rice', role: 'dessert' }]);
+	expect(errors).toEqual([]);
+});
+
+test('stays on the week when the type or Clear finishes after leaving (MEA-315)', async ({
+	page,
+	db,
+	person
+}) => {
+	const date = addDays(today(), 1);
+	addDinner(db, person.householdId, date);
+	const week = new RegExp(`/menu\\?week=${sundayOf(date)}$`);
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+
+	await open(page, `/menu?week=${sundayOf(date)}`);
+	await day(page, date).click();
+	await changeThenLeave(
+		page,
+		'type',
+		() => typeButton(page, 'Leftovers').click(),
+		() => toWeek(page, date, 'No dishes yet')
+	);
+	await expect(day(page, date)).toContainText('Leftovers');
+	await expect(page).toHaveURL(week);
+	expect(dinnerRow(db, person.householdId, date)?.type).toBe('leftovers');
+
+	await day(page, date).click();
+	await changeThenLeave(
+		page,
+		'clear',
+		async () => {
+			await page.getByRole('button', { name: 'Clear' }).click();
+			await page.getByRole('dialog', { name: 'Clear' }).getByRole('button', { name: 'Clear' }).click();
+		},
+		() => toWeek(page, date, 'Leftovers')
+	);
+	await expect(day(page, date)).toContainText('Not planned');
+	await expect(page).toHaveURL(week);
+	expect(dinnerRow(db, person.householdId, date)).toBeUndefined();
+	expect(errors).toEqual([]);
+});
+
+test('stays on the week when Copy a dinner or Add a dinner finishes after Back (MEA-315)', async ({
+	page,
+	db,
+	person
+}) => {
+	const rice = addRecipe(db, person.householdId, { name: 'Rice' });
+	addDinner(db, person.householdId, addDays(today(), -1), { dishes: [[rice, 'main']] });
+	const date = addDays(today(), 1);
+	const dinnerId = addDinner(db, person.householdId, date);
+	const week = new RegExp(`/menu\\?week=${sundayOf(date)}$`);
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	// Each sheet stays open until its change is made, so Back leaves the page.
+	const back = async (shows: string) => {
+		await page.goBack();
+		await expect(day(page, date)).toContainText(shows);
+	};
+
+	await open(page, `/menu?week=${sundayOf(date)}`);
+	await day(page, date).click();
+	await changeThenLeave(
+		page,
+		'copy',
+		async () => {
+			await page.getByRole('button', { name: 'Copy a dinner' }).click();
+			await page
+				.getByRole('dialog', { name: 'Copy a dinner' })
+				.getByRole('button', { name: /^Rice/ })
+				.click();
+		},
+		() => back('No dishes yet')
+	);
+	await expect(day(page, date)).toContainText('Rice');
+	await expect(page).toHaveURL(week);
+	expect(dinnerDishes(db, dinnerId)).toEqual([{ name: 'Rice', role: 'main' }]);
+
+	await day(page, date).click();
+	await changeThenLeave(
+		page,
+		'addDinner',
+		async () => {
+			await page.getByRole('button', { name: 'Add a dinner' }).click();
+			const sheet = page.getByRole('dialog', { name: 'Add a dinner' });
+			await sheet.getByLabel('Label for the dinner already planned').fill('Adults');
+			await sheet.getByLabel('Label for the new dinner').fill('Kids');
+			await sheet.getByRole('button', { name: 'Add dinner' }).click();
+		},
+		() => back('Rice')
+	);
+	await expect(day(page, date)).toContainText('Kids');
+	await expect(page).toHaveURL(week);
+	expect(dinnerRows(db, person.householdId, date).map((dinner) => dinner.label)).toEqual([
+		'Adults',
+		'Kids'
+	]);
+	expect(errors).toEqual([]);
+});
+
+test('stays on Party lists when Add to party list finishes after leaving (MEA-315)', async ({
+	page,
+	db,
+	person
+}) => {
+	const burgers = addRecipe(db, person.householdId, {
+		name: 'Burgers',
+		ingredients: [{ item: 'Buns', amount: 4 }]
+	});
+	const date = addDays(today(), 1);
+	addDinner(db, person.householdId, date, { dishes: [[burgers, 'main']] });
+	const name = `Party ${weekday(date)} ${monthDay(date)}`;
+	const sheet = page.getByRole('dialog', { name: 'Add to party list' });
+	const tabs = page.getByRole('navigation', { name: 'Main' });
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+
+	await open(page, `/menu/${date}`);
+	await changeThenLeave(
+		page,
+		'addToNewPartyList',
+		async () => {
+			await page.getByRole('button', { name: 'Add to party list' }).click();
+			await sheet.getByRole('button', { name: 'Add to new list' }).click();
+		},
+		// The sheet stays open until the list is made, so the person closes it first.
+		async () => {
+			await sheet.getByRole('button', { name: 'Close' }).click();
+			await tabs.getByRole('link', { name: 'Groceries' }).click();
+			await page.getByRole('link', { name: 'Party lists' }).click();
+			await expect(page.getByText('No party lists yet.')).toBeVisible();
+		}
+	);
+	await expect(page.getByRole('link', { name })).toBeVisible();
+	await expect(page).toHaveURL(/\/groceries\/parties$/);
+	expect(errors).toEqual([]);
+});
+
+test("stays on the week when a request's Add or Remove request finishes after leaving (MEA-315)", async ({
+	page,
+	db,
+	person
+}) => {
+	const lasagna = addRecipe(db, person.householdId, { name: 'Lasagna' });
+	const gumbo = addRecipe(db, person.householdId, { name: 'Gumbo' });
+	const date = addDays(today(), 1);
+	addDinner(db, person.householdId, date, { dishes: [[lasagna, 'main']] });
+	askFor(db, person, 'Gumbo', { dishId: gumbo, at: 1 });
+	askFor(db, person, 'Lasagna', { dishId: lasagna, at: 2 });
+	const section = requestsSection(page);
+	const week = new RegExp(`/menu\\?week=${sundayOf(date)}$`);
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+
+	await open(page, `/menu?week=${sundayOf(date)}`);
+	await day(page, date).click();
+	await changeThenLeave(
+		page,
+		'promoteDishRequest',
+		() => section.getByRole('button', { name: 'Add Gumbo' }).click(),
+		() => toWeek(page, date, 'Lasagna')
+	);
+	await expect(day(page, date)).toContainText('Gumbo');
+	await expect(section.getByRole('listitem')).toHaveText([/^Lasagna/]);
+	await expect(page).toHaveURL(week);
+
+	// Remove request, which Add offers when the dish is already on the dinner (MEA-198).
+	await day(page, date).click();
+	await section.getByRole('button', { name: 'Add Lasagna' }).click();
+	await expect(section.getByRole('alert')).toHaveText('Lasagna is already on this dinner');
+	await changeThenLeave(
+		page,
+		'removeRequest',
+		() => section.getByRole('button', { name: 'Remove request' }).click(),
+		() => toWeek(page, date, 'Gumbo')
+	);
+	await expect(section.getByText('No requests yet.')).toBeVisible();
+	await expect(page).toHaveURL(week);
+	expect(requestIds(db, person.householdId)).toEqual([]);
+	expect(errors).toEqual([]);
+});
+
 test('asks once before leaving a day with several dinners, naming each with something typed (MEA-126)', async ({
 	page,
 	db,

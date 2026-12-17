@@ -2088,7 +2088,11 @@ Menu, and leaves the dinners, and anything typed in them, as they are. When Add 
 the dish is already on that dinner, Remove request beside the message, or under it when they don't
 fit, removes the request and leaves them as they are too (6.12, MEA-198). The type,
 dishes, copying, moving, clearing and adding a request save as soon as they're made, and keep
-anything typed in the servings, restaurant and note for Save. A type picked fills in at once, and
+anything typed in the servings, restaurant and note for Save. When one of them, or Add a dinner,
+Add to party list or Remove request, is still on its way as the person leaves the page, by ‹ Week
+of, a tab, Back or a swipe, it finishes without taking them back to the date. They stay where they
+went, which reloads, so the week shows the change (MEA-231, MEA-315). Moving still opens the new
+date. A type picked fills in at once, and
 the other types are dimmed and can't be tapped until it's saved. When it can't be, the page says
 why, and the types show what's saved (MEA-145). On a date with no dinner, what's
 done while the change that plans it is still on its way, such as picking a dish or tapping Save
@@ -2106,8 +2110,7 @@ and at the end of a day's line (MEA-284). Leaving
 with something typed
 asks first: "Leave without saving? What you typed may be lost." A name in the dish field that
 isn't added counts, since Save doesn't add it, and the question names it: "Leave without adding
-Garlic bread?" (MEA-127). A dish on its way to the dinner doesn't, and once it's added the person
-stays where they went (MEA-231). It asks once for all the date's
+Garlic bread?" (MEA-127). A dish on its way to the dinner doesn't. It asks once for all the date's
 dinners. On a date with more than one, it names each dinner with something typed, by the label its
 heading shows, so after Save under one dinner, going to the week doesn't seem to ask about the
 dinner just saved: "Adults has a note you haven't saved. Leave anyway?" Typing in the servings, label

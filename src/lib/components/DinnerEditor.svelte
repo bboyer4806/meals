@@ -209,7 +209,9 @@
 					// put on this date.
 					await reloadDinner();
 				} else {
-					await update({ reset: false });
+					// Landing on the action's address would take someone who left the page
+					// meanwhile back to it. They stay where they went (design 7, Dinner; MEA-315).
+					await update({ navigate: false, reset: false });
 				}
 			} finally {
 				savingType = null;
@@ -226,9 +228,16 @@
 	// typed for the cleared dinner.
 	const submitClear: SubmitFunction = () => {
 		return async ({ result, update }) => {
-			// When someone put another dinner on this date meanwhile, it isn't cleared, and the
-			// page shows it under the message.
-			await update({ reset: false, refreshAll: true });
+			if (result.type === 'failure') {
+				// Someone put another dinner on this date meanwhile, so this one isn't cleared, and
+				// the page shows that dinner under the message. update() would show the message on
+				// the page someone who left meanwhile went to.
+				await reloadDinner();
+				onlost(failureMessage(result.data));
+				return;
+			}
+			// As with the type, someone who left the page meanwhile stays where they went.
+			await update({ navigate: false, reset: false });
 			if (result.type !== 'success') return;
 			await tick();
 			details?.reset();

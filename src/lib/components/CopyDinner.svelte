@@ -130,12 +130,14 @@
 				await confirm(null);
 				return;
 			}
+			// Landing on the action's address would take someone who left the page meanwhile back
+			// to it. They stay where they went (design 7, Dinner; MEA-315).
 			if (result.type !== 'success') {
-				await update({ reset: false });
+				await update({ navigate: false, reset: false });
 				return;
 			}
 			open = false;
-			await update({ reset: false });
+			await update({ navigate: false, reset: false });
 			// SvelteKit moves focus to the top of the page after a form succeeds. The sheet's
 			// button gets it back, as when the sheet closes.
 			await tick();
