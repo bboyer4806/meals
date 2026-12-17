@@ -5,7 +5,6 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { afterNavigate, goto, onNavigate, refreshAll } from '$app/navigation';
 	import { navigating } from '$app/state';
-	import RequestDetails from '#lib/components/RequestDetails.svelte';
 	import EditRequest from '#lib/components/EditRequest.svelte';
 	import ItemInput from '#lib/components/ItemInput.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
@@ -746,26 +745,8 @@
 	{/if}
 </section>
 
-<!-- Folded away each time the page opens, until its heading is tapped (6.12). -->
-<details class="card completed">
-	<summary><h2>Completed requests</h2></summary>
-	{#if data.completed.length > 0}
-		<ul class="list">
-			{#each data.completed as request (request.id)}
-				<li class="request">
-					<div class="what">
-						<RequestDetails {request} />
-						<span class="muted">
-							Completed {formatDateLabel(request.completedOn, { today: data.today })}
-						</span>
-					</div>
-				</li>
-			{/each}
-		</ul>
-	{:else}
-		<p class="muted">No completed requests yet.</p>
-	{/if}
-</details>
+<!-- A page of its own, so the Menu doesn't grow as more requests are completed (6.12, MEA-316). -->
+<a class="link-tap completed-link" href="/menu/completed">Completed requests</a>
 
 <!-- + Request asks whether it's a dish or a restaurant, then shows that one's fields under the
      question, each keeping what was typed in it (MEA-302). -->
@@ -1449,57 +1430,10 @@
 		stroke-linejoin: round;
 	}
 
-	/* Edit, Complete and Remove beside the request, or under it, on the right, when they don't
-	   fit. */
-	.request {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		column-gap: 0.5rem;
+	/* Bold, as the Grocery list's links to its other pages are (MEA-313). */
+	.completed-link {
+		font-weight: 700;
 	}
-
-	.what {
-		flex: 1 1 10rem;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-	}
-
-
-	/* Like a store's group on the grocery list, with the arrow turning as it opens. */
-	.completed {
-		padding-block: 0.25rem;
-		overflow-wrap: anywhere;
-	}
-
-	.completed summary {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		min-height: var(--tap);
-		cursor: pointer;
-		list-style: none;
-	}
-
-	.completed summary::-webkit-details-marker {
-		display: none;
-	}
-
-	.completed summary::before {
-		content: '▸';
-		color: var(--muted);
-		transition: transform 0.15s;
-	}
-
-	.completed[open] > summary::before {
-		transform: rotate(90deg);
-	}
-
-	.completed h2 {
-		margin: 0;
-	}
-
-
 
 	/* Takes no room while empty. */
 	.limit {
