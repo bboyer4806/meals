@@ -12,6 +12,7 @@
 	import { formatDateLabel } from '#lib/dates.ts';
 	import { Drag } from '#lib/drag.svelte.ts';
 	import { DINNER_TYPE_LABELS, REQUEST_NAME_MAX, REQUEST_NOTE_MAX } from '#lib/menu.ts';
+	import { swipeDirection } from '#lib/swipe.ts';
 
 	let { data } = $props();
 
@@ -220,10 +221,10 @@
 
 	// Swiping the week's days sideways changes the week, like Previous and Next (design 7, Menu):
 	// to the left for the next week, to the right for the previous one, one week per swipe however
-	// far it goes. It takes one finger going at least SWIPE_DISTANCE pixels across, and at least
-	// twice as far across as up or down, so taps, pinches, scrolling and slanted swipes change
-	// nothing. Nothing here stops the browser scrolling, and a swipe moves too far to be a tap, so
-	// the browser sends no click and the day it started on doesn't open.
+	// far it goes. It takes one finger going far enough across, and at least twice as far across as
+	// up or down (#lib/swipe.ts), so taps, pinches, scrolling and slanted swipes change nothing.
+	// Nothing here stops the browser scrolling, and a swipe moves too far to be a tap, so the
+	// browser sends no click and the day it started on doesn't open.
 	//
 	// The days follow a finger that sets off across rather than up or down, with the weeks before
 	// and after beside them, and when it lifts they slide on into the week it opens, or back into
@@ -234,7 +235,6 @@
 	// its turn: once they're in place and that week shows, they slide on from it, one week at a
 	// time, since only the weeks beside the one shown have their dinners loaded.
 
-	const SWIPE_DISTANCE = 60;
 	// How far a finger goes before it's clear whether it's moving the days or scrolling the page.
 	const SWIPE_SLOP = 10;
 	const SLIDE_MS = 250;
@@ -320,13 +320,12 @@
 		const start = letGo();
 		const end = event.changedTouches[0];
 		if (!start || !end) return;
-		const across = end.clientX - start.x;
-		const down = end.clientY - start.y;
-		if (Math.abs(across) < SWIPE_DISTANCE || Math.abs(across) < 2 * Math.abs(down)) {
+		const direction = swipeDirection(end.clientX - start.x, end.clientY - start.y);
+		if (direction === null) {
 			slideBack();
 			return;
 		}
-		queued += across < 0 ? 1 : -1;
+		queued += direction === 'left' ? 1 : -1;
 		slideOn();
 	}
 

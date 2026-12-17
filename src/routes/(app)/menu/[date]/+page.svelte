@@ -2,6 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
 	import { beforeNavigate, goto } from '$app/navigation';
+	import { navigating, page } from '$app/state';
 	import { fieldsOf, reconcileEditors, type DinnerDraft } from '#lib/dinner-draft.ts';
 	import { dinnerChanges } from '#lib/dinner-changes.ts';
 	import AddDinner from '#lib/components/AddDinner.svelte';
@@ -10,7 +11,8 @@
 	import MoveDinner from '#lib/components/MoveDinner.svelte';
 	import Snapshot from '#lib/components/Snapshot.svelte';
 	import { formatDateLabel } from '#lib/dates.ts';
-	import { MAX_DINNERS, hasDishes, leaveQuestion, weekStart } from '#lib/menu.ts';
+	import { MAX_DINNERS, addDays, hasDishes, isDate, leaveQuestion, weekStart } from '#lib/menu.ts';
+	import { swipes } from '#lib/swipe.ts';
 	import { normalizeName } from '#lib/text.ts';
 
 	// A date's dinners (design 7, Dinner; 6.9), each with its own editor, in the order they were
@@ -465,6 +467,19 @@
 		if (!canLeave()) return navigation.cancel();
 		for (const slot of slots) editors[slot.key]?.leaving();
 	});
+
+	// Swiping the page sideways opens the next or previous date, as the week's days change the
+	// week (design 7, Dinner; MEA-314): to the left for the next date, to the right for the
+	// previous one. It opens as a link would, so leaving with something typed asks first, above.
+	// A swipe made while a date opens counts from that date, so two quick swipes go two dates on,
+	// as on the week (MEA-149).
+	const startSwipe = swipes((direction) => {
+		const { to } = navigating;
+		const opening = to?.route.id === page.route.id ? to.params?.date : undefined;
+		const date = addDays(opening ?? data.date, direction === 'left' ? 1 : -1);
+		// There's no date before year 0 or after year 9999.
+		if (isDate(date)) void goto(`/menu/${date}`);
+	});
 </script>
 
 <svelte:head>
@@ -477,103 +492,107 @@
 <!-- What's typed in each dinner's forms, kept for when the page loads again (MEA-202, MEA-256). -->
 <Snapshot id="dinners" {capture} {restore} />
 
-<!-- Rebuilt for each date, so nothing typed for one date shows up on another. -->
-{#key data.date}
-	<a class="link-tap week" href="/menu?week={weekStart(data.date)}">‹ Week of {weekLabel(data.date)}</a>
+<!-- A swipe anywhere on the date's page opens the next or previous date (MEA-314). It stands
+     in for ‹ Week of and tapping a day there, so it's no control of its own. -->
+<div role="presentation" ontouchstart={startSwipe}>
+	<!-- Rebuilt for each date, so nothing typed for one date shows up on another. -->
+	{#key data.date}
+		<a class="link-tap week" href="/menu?week={weekStart(data.date)}">‹ Week of {weekLabel(data.date)}</a>
 
-	<!-- A planned date opens Move to another date (2.2.2, 7). -->
-	<div class="title">
-		<h1 tabindex="-1" bind:this={title}>
-			{#if dinners.length > 0}
-				<button
-					type="button"
-					class="quiet date"
-					aria-label="{dateLabel}. Move to another date"
-					onclick={() => mover?.show()}
-				>
-					<!-- No space before the icon, so the heading's text is the date alone. -->
-					{dateLabel}<svg viewBox="0 0 24 24" aria-hidden="true"
-						><rect x="3" y="5" width="18" height="16" rx="2" /><path
-							d="M3 10h18M8 3v4M16 3v4"
-						/></svg
+		<!-- A planned date opens Move to another date (2.2.2, 7). -->
+		<div class="title">
+			<h1 tabindex="-1" bind:this={title}>
+				{#if dinners.length > 0}
+					<button
+						type="button"
+						class="quiet date"
+						aria-label="{dateLabel}. Move to another date"
+						onclick={() => mover?.show()}
 					>
-				</button>
-			{:else}
-				{dateLabel}
-			{/if}
-		</h1>
-		{#if data.date === data.today}<span class="badge today">Today</span>{/if}
-	</div>
-
-	{#if problems.length > 0 || moved.length > 0}
-		<div class="error notice" role="alert" tabindex="-1" bind:this={noticeElement}>
-			{#each problems as message (message)}
-				<p>{message}</p>
-			{/each}
-			<!-- What was typed for a dinner someone moved goes with Open, until then (MEA-256). -->
-			{#each moved as group (group.date)}
-				{@const to = formatDateLabel(group.date, { today: data.today })}
-				{@const several = group.drafts.length > 1}
-				<p>
-					Someone moved {several ? 'these dinners' : 'this dinner'} to {to}. What you typed goes
-					with {several ? 'them' : 'it'}.
-				</p>
-				<button type="button" onclick={() => openMoved(group)}>Open {to}</button>
-			{/each}
+						<!-- No space before the icon, so the heading's text is the date alone. -->
+						{dateLabel}<svg viewBox="0 0 24 24" aria-hidden="true"
+							><rect x="3" y="5" width="18" height="16" rx="2" /><path
+								d="M3 10h18M8 3v4M16 3v4"
+							/></svg
+						>
+					</button>
+				{:else}
+					{dateLabel}
+				{/if}
+			</h1>
+			{#if data.date === data.today}<span class="badge today">Today</span>{/if}
 		</div>
-	{/if}
 
-	{#if dinners.length === 0}
-		<p class="muted unplanned" tabindex="-1" bind:this={unplanned}>Not planned yet.</p>
-	{/if}
+		{#if problems.length > 0 || moved.length > 0}
+			<div class="error notice" role="alert" tabindex="-1" bind:this={noticeElement}>
+				{#each problems as message (message)}
+					<p>{message}</p>
+				{/each}
+				<!-- What was typed for a dinner someone moved goes with Open, until then (MEA-256). -->
+				{#each moved as group (group.date)}
+					{@const to = formatDateLabel(group.date, { today: data.today })}
+					{@const several = group.drafts.length > 1}
+					<p>
+						Someone moved {several ? 'these dinners' : 'this dinner'} to {to}. What you typed goes
+						with {several ? 'them' : 'it'}.
+					</p>
+					<button type="button" onclick={() => openMoved(group)}>Open {to}</button>
+				{/each}
+			</div>
+		{/if}
 
-	{#each slots as slot (slot.key)}
-		<DinnerEditor
-			dinner={slot.dinner}
-			editing={slot.editing}
-			draft={slot.draft}
-			{labeled}
-			suggestions={data.dishes}
-			partyLists={data.partyLists}
-			today={data.today}
-			onlost={showNotice}
+		{#if dinners.length === 0}
+			<p class="muted unplanned" tabindex="-1" bind:this={unplanned}>Not planned yet.</p>
+		{/if}
+
+		{#each slots as slot (slot.key)}
+			<DinnerEditor
+				dinner={slot.dinner}
+				editing={slot.editing}
+				draft={slot.draft}
+				{labeled}
+				suggestions={data.dishes}
+				partyLists={data.partyLists}
+				today={data.today}
+				onlost={showNotice}
+				{send}
+				oncleared={cleared}
+				bind:this={editors[slot.key]}
+			/>
+		{/each}
+
+		{#if data.swap?.names}<p role="status">{data.swap.names} moved to {formatDateLabel(data.swap.from, { today: data.today })}.</p>{/if}
+		{#if dinners.length > 0 && dinners.length < MAX_DINNERS}
+			<div class="add">
+				<AddDinner count={dinners.length} {send} onadded={added} />
+			</div>
+		{:else if dinners.length >= MAX_DINNERS}
+			<p class="muted">This day already has {MAX_DINNERS} dinners. Clear one to add another.</p>
+		{/if}
+
+		<DayRequests
+			requests={data.requests}
+			{dinners}
+			dishes={data.dishes}
 			{send}
-			oncleared={cleared}
-			bind:this={editors[slot.key]}
+			onadded={requestAdded}
 		/>
-	{/each}
 
-	{#if data.swap?.names}<p role="status">{data.swap.names} moved to {formatDateLabel(data.swap.from, { today: data.today })}.</p>{/if}
-	{#if dinners.length > 0 && dinners.length < MAX_DINNERS}
-		<div class="add">
-			<AddDinner count={dinners.length} {send} onadded={added} />
-		</div>
-	{:else if dinners.length >= MAX_DINNERS}
-		<p class="muted">This day already has {MAX_DINNERS} dinners. Clear one to add another.</p>
-	{/if}
-
-	<DayRequests
-		requests={data.requests}
-		{dinners}
-		dishes={data.dishes}
-		{send}
-		onadded={requestAdded}
-	/>
-
-	{#if dinners[0]}
-		<MoveDinner
-			date={data.date}
-			today={data.today}
-			count={dinners.length}
-			dinnerId={dinners[0].id}
-			{canLeave}
-			{keepAsking}
-			onlost={showNotice}
-			{send}
-			bind:this={mover}
-		/>
-	{/if}
-{/key}
+		{#if dinners[0]}
+			<MoveDinner
+				date={data.date}
+				today={data.today}
+				count={dinners.length}
+				dinnerId={dinners[0].id}
+				{canLeave}
+				{keepAsking}
+				onlost={showNotice}
+				{send}
+				bind:this={mover}
+			/>
+		{/if}
+	{/key}
+</div>
 
 <style>
 	.week {

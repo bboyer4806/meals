@@ -2143,6 +2143,17 @@ this dinner" in place of "Someone cleared this dinner". The page's own Clear or 
 called someone else's, also when it was still on its way as the phone dropped the app, or Back
 returns to the date it moved from: what it took off the page goes without a word.
 
+On a touch screen, swiping the date's page sideways opens the next or previous date, as swiping
+the week's days changes the week (MEA-314): to the left for the next date and to the right for the
+previous one, one date per swipe however far it goes. It's the week's swipe, one finger going at
+least 60 pixels across and twice as far across as up or down, so a short, slanted or two-finger
+swipe, or scrolling, changes nothing, and a swipe never taps what it crosses, such as ‹ Week of or
+a dish. Swiping the header, the tab bar or a sheet, such as Move to another date, doesn't change
+the date. The page doesn't follow the finger: once it lifts, the date opens as tapping that day on
+the week opens it, with a Back step and the page at its top, and leaving with something typed asks
+first, as above. A swipe made while a date opens counts from that date, so two quick swipes go two
+dates on, as on the week (MEA-149).
+
 **Reports.** Five reports show a household its habits from what Meals already keeps, the Menu and
 Grocery History, so nobody tracks anything new (MEA-14). More opens it. They're stacked on one page
 in this order: Most Frequently Planned Dishes, Most Frequently Purchased Groceries, Most Popular
