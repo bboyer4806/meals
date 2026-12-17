@@ -154,7 +154,7 @@ export const HELP: Record<HelpRouteId, Help> = {
 			"Copy a dinner reuses the dishes of a dinner you've had before.",
 			'Tap the date at the top to move this dinner to another day. If that day has a dinner, the two swap.',
 			"Requests are at the bottom. Add puts a requested dish or restaurant on this day, with its note, and moves the request to Completed requests on the Menu. Edit changes a request's name or note.",
-			'Clear removes the dinner. ‹ Week of goes back to the week.'
+			'Clear removes the dinner. ‹ Week of goes back to the week. Swipe left or right for the next or previous day.'
 		]
 	},
 	'/(app)/reports': {

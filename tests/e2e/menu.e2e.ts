@@ -8103,50 +8103,51 @@ test.describe('dragging days in the week with a finger', () => {
 	});
 });
 
+/** A finger's way, from where it presses to where it lifts. */
+type Stroke = { from: { x: number; y: number }; to: { x: number; y: number } };
+
+/** Fingers pressed at their starts, moved to their ends together in steps, then lifted. */
+async function touch(page: Page, ...fingers: Stroke[]) {
+	const at = (step: number) =>
+		fingers.map(({ from, to }, id) => ({
+			id,
+			x: from.x + ((to.x - from.x) * step) / 8,
+			y: from.y + ((to.y - from.y) * step) / 8
+		}));
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+	for (let step = 1; step <= 8; step += 1) {
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step) });
+	}
+	await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	await cdp.detach();
+}
+
+/**
+ * A finger's way across the middle of what's there: `across` pixels to the right (negative
+ * is to the left) and `down` pixels down (negative is up).
+ */
+async function stroke(on: Locator, across: number, down = 0): Promise<Stroke> {
+	const box = await on.boundingBox();
+	if (!box) throw new Error('Nothing there to swipe');
+	const x = box.x + box.width / 2;
+	const y = box.y + box.height / 2;
+	return {
+		from: { x: x - across / 2, y: y - down / 2 },
+		to: { x: x + across / 2, y: y + down / 2 }
+	};
+}
+
+/** One finger across the middle of what's there, as `stroke` describes. */
+async function swipe(on: Locator, across: number, down = 0) {
+	await touch(on.page(), await stroke(on, across, down));
+}
+
 // Swiping the week's days sideways changes the week, like the arrows (design 7, Menu; MEA-45).
 // These send real touch input, as a phone does; page.mouse would send a mouse pointer even on the
 // Pixel 7. Their dinners are Leftovers, whose notes show on a day before today's line as on a card
 // (MEA-284).
 test.describe('swiping between weeks', () => {
-	type Stroke = { from: { x: number; y: number }; to: { x: number; y: number } };
-
-	/** Fingers pressed at their starts, moved to their ends together in steps, then lifted. */
-	async function touch(page: Page, ...fingers: Stroke[]) {
-		const at = (step: number) =>
-			fingers.map(({ from, to }, id) => ({
-				id,
-				x: from.x + ((to.x - from.x) * step) / 8,
-				y: from.y + ((to.y - from.y) * step) / 8
-			}));
-		const cdp = await page.context().newCDPSession(page);
-		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
-		for (let step = 1; step <= 8; step += 1) {
-			await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step) });
-		}
-		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-		await cdp.detach();
-	}
-
-	/**
-	 * A finger's way across the middle of what's there: `across` pixels to the right (negative
-	 * is to the left) and `down` pixels down (negative is up).
-	 */
-	async function stroke(on: Locator, across: number, down = 0): Promise<Stroke> {
-		const box = await on.boundingBox();
-		if (!box) throw new Error('Nothing there to swipe');
-		const x = box.x + box.width / 2;
-		const y = box.y + box.height / 2;
-		return {
-			from: { x: x - across / 2, y: y - down / 2 },
-			to: { x: x + across / 2, y: y + down / 2 }
-		};
-	}
-
-	/** One finger across the middle of what's there, as `stroke` describes. */
-	async function swipe(on: Locator, across: number, down = 0) {
-		await touch(on.page(), await stroke(on, across, down));
-	}
-
 	/**
 	 * The week from that Sunday is showing: its address, name and days, and on each day the note
 	 * of its dinner, or "Not planned".
@@ -8747,5 +8748,198 @@ test.describe('swiping between weeks', () => {
 			release();
 			await showsWeek(page, next);
 		});
+	});
+});
+
+// Swiping a date's page sideways opens the next or previous date, as swiping the week's days
+// changes the week (design 7, Dinner; MEA-314). These send real touch input too.
+test.describe('swiping between dates', () => {
+	const heading = (page: Page) => page.getByRole('heading', { level: 1 });
+	const note = (page: Page) => page.getByLabel('Note', { exact: true });
+
+	/**
+	 * The date's page is showing: its address, its date at the top and its week, and the note of
+	 * its dinner, or "Not planned yet." with none.
+	 */
+	async function showsDate(page: Page, date: string, dinnerNote?: string) {
+		await expect(page).toHaveURL(new RegExp(`/menu/${date}$`));
+		await expect(heading(page)).toHaveText(
+			new RegExp(`^${weekday(date)}[a-z]*, ${monthDay(date)}(, \\d{4})?$`)
+		);
+		await expect(
+			page.getByRole('link', { name: `‹ Week of ${monthDay(sundayOf(date))}` })
+		).toBeVisible();
+		if (dinnerNote === undefined) await expect(page.getByText('Not planned yet.')).toBeVisible();
+		else await expect(note(page)).toHaveValue(dinnerNote);
+	}
+
+	/** A finger's way from the middle of what's there, `across` pixels to the right. */
+	async function strokeFrom(on: Locator, across: number): Promise<Stroke> {
+		const box = await on.boundingBox();
+		if (!box) throw new Error('Nothing there to swipe');
+		const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+		return { from: start, to: { x: start.x + across, y: start.y } };
+	}
+
+	/** The dates whose dinners the page loads. */
+	function dateLoads(page: Page) {
+		const loads: string[] = [];
+		page.on('request', (request) => {
+			const date = /^\/menu\/([^/]+)\/__data\.json$/.exec(new URL(request.url()).pathname)?.[1];
+			if (date) loads.push(date);
+		});
+		return loads;
+	}
+
+	test('opens the next date for each swipe left and the previous one for each swipe right, each with a Back step', async ({
+		page,
+		db,
+		person
+	}) => {
+		const saturday = addDays(sundayOf(today()), 6);
+		const [friday, sunday] = [addDays(saturday, -1), addDays(saturday, 1)];
+		addDinner(db, person.householdId, saturday, { type: 'leftovers', note: 'Pizza' });
+		addDinner(db, person.householdId, sunday, { type: 'leftovers', note: 'Soup' });
+		await open(page, `/menu/${saturday}`);
+
+		// One date however far the swipe goes, into the next week.
+		await swipe(note(page), -300);
+		await showsDate(page, sunday, 'Soup');
+		// From ‹ Week of, which it doesn't tap, so the week doesn't open.
+		await touch(page, await strokeFrom(page.getByRole('link', { name: /^‹ Week of/ }), 80));
+		await showsDate(page, saturday, 'Pizza');
+		await swipe(types(page), 200);
+		await showsDate(page, friday);
+
+		await page.goBack();
+		await showsDate(page, saturday, 'Pizza');
+		await page.goBack();
+		await showsDate(page, sunday, 'Soup');
+		await page.goBack();
+		await showsDate(page, saturday, 'Pizza');
+
+		// Dinner help tells people about it.
+		await page.getByRole('banner').getByRole('button', { name: 'Help', exact: true }).tap();
+		await expect(page.getByRole('dialog', { name: 'Help: Dinner' })).toContainText(
+			'Swipe left or right for the next or previous day.'
+		);
+	});
+
+	test('opens the date at the top of the page', async ({ page, person: _ }) => {
+		// A screen short enough for the page to scroll, though not so short that the header
+		// scrolls away (MEA-220).
+		await page.setViewportSize({ width: 412, height: 560 });
+		const date = addDays(today(), 1);
+		await open(page, `/menu/${date}`);
+		const requests = page.getByRole('heading', { name: 'Requests', exact: true });
+		await requests.scrollIntoViewIfNeeded();
+		await expect.poll(() => scrolled(page)).toBeGreaterThan(0);
+
+		await swipe(requests, -200);
+		await showsDate(page, addDays(date, 1));
+		await expect.poll(() => scrolled(page)).toBe(0);
+	});
+
+	test('keeps the date for short, slanted and two-finger swipes, scrolling, and swipes off the page or in a sheet', async ({
+		page,
+		db,
+		person
+	}) => {
+		await page.setViewportSize({ width: 412, height: 560 });
+		const date = addDays(today(), 1);
+		addDinner(db, person.householdId, date, { type: 'leftovers', note: 'Pizza' });
+		await open(page, `/menu/${date}`);
+		// The dates the page loads, to show that none was.
+		const loads = dateLoads(page);
+
+		// Less than 60 pixels across.
+		await swipe(note(page), -50);
+		// More than half as far down as across.
+		await swipe(note(page), -160, 100);
+		// Up the screen, which scrolls the page as before, even straying 70 pixels sideways.
+		await swipe(types(page), 70, -300);
+		await expect.poll(() => scrolled(page)).toBeGreaterThan(0);
+		// Across the header and the tab bar.
+		await swipe(page.getByRole('banner'), -200);
+		await swipe(page.getByRole('navigation', { name: 'Main' }), -200);
+		// In a sheet, which stays open.
+		await dateButton(page).tap();
+		const sheet = page.getByRole('dialog', { name: 'Move to another date' });
+		await slidUp(sheet);
+		await swipe(sheet, -200);
+		await expect(sheet).toBeVisible();
+		await sheet.getByRole('button', { name: 'Cancel' }).tap();
+		await expect(sheet).toBeHidden();
+		await expect(page).toHaveURL(new RegExp(`/menu/${date}$`));
+		expect(loads).toEqual([]);
+
+		// With a second finger, off the page, as in a pinch. It goes last because full Chrome's
+		// touch emulation, unlike the headless shell CI runs, then holds the second finger down for
+		// the rest of the page (MEA-79).
+		await touch(
+			page,
+			await stroke(note(page), -200),
+			await stroke(page.getByRole('banner'), -200)
+		);
+		await showsDate(page, date, 'Pizza');
+		expect(loads).toEqual([]);
+	});
+
+	test('asks before leaving with something typed, and stays when told to', async ({
+		page,
+		db,
+		person
+	}) => {
+		const date = addDays(today(), 1);
+		addDinner(db, person.householdId, date, { type: 'leftovers', note: 'Pizza' });
+		await open(page, `/menu/${date}`);
+		await note(page).fill('Pizza and salad');
+		const questions: string[] = [];
+		const stay = (dialog: Dialog) => {
+			questions.push(dialog.message());
+			void dialog.dismiss();
+		};
+		page.on('dialog', stay);
+
+		await swipe(types(page), -200);
+		await expect.poll(() => questions).toEqual([LEAVE]);
+		await expect(page).toHaveURL(new RegExp(`/menu/${date}$`));
+		await expect(note(page)).toHaveValue('Pizza and salad');
+
+		// Told to go, it goes.
+		page.off('dialog', stay);
+		page.once('dialog', (dialog) => {
+			questions.push(dialog.message());
+			void dialog.accept();
+		});
+		await swipe(types(page), -200);
+		await showsDate(page, addDays(date, 1));
+		expect(questions).toEqual([LEAVE, LEAVE]);
+	});
+
+	test('goes two dates on for two swipes, the second made while the first date loads (MEA-149)', async ({
+		page,
+		db,
+		person
+	}) => {
+		const date = addDays(today(), 1);
+		const [next, after] = [addDays(date, 1), addDays(date, 2)];
+		addDinner(db, person.householdId, after, { type: 'leftovers', note: 'Soup' });
+		await open(page, `/menu/${date}`);
+		const release = await holdAnswers(
+			page,
+			(url) => url.pathname === `/menu/${next}/__data.json`
+		);
+		const loads = dateLoads(page);
+
+		await swipe(types(page), -200);
+		await expect.poll(() => loads).toEqual([next]);
+		await swipe(types(page), -200);
+		await showsDate(page, after, 'Soup');
+		release();
+
+		// The date between never showed, so Back goes to the date swiped from.
+		await page.goBack();
+		await showsDate(page, date);
 	});
 });
