@@ -2,6 +2,7 @@
 	import { onDestroy, tick } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
+	import { stillShowing } from '../dinner-changes.ts';
 	import { partyListNameFor } from '../menu.ts';
 	import type { Dinner } from '../server/data/dinners.ts';
 	import type { DinnerIngredientsAdded } from '../server/data/party-lists.ts';
@@ -83,14 +84,17 @@
 		busy = true;
 		problem = '';
 		const sentFor = dinner.id;
+		const showing = stillShowing();
 		return async ({ result, update }) => {
 			try {
 				if (result.type === 'failure' || (result.type === 'error' && result.status === 404)) {
 					// Someone may have changed the dinner or the party lists since the page showed them,
 					// so it shows them as they are now. When that takes the dinner off this form, the
-					// page says what happened instead.
+					// page says what happened instead, unless it's another date's page now, after a
+					// swipe, Back or Forward (MEA-319).
 					await refreshAll();
 					await tick();
+					if (!showing()) return;
 					const here = !removed && dinner.id === sentFor;
 					const message =
 						result.type === 'failure'

@@ -3979,6 +3979,7 @@ test('refuses to clear or move a dinner someone moved onto the date after the pa
 	await page.getByRole('button', { name: 'Clear' }).click();
 	await page.getByRole('dialog', { name: 'Clear' }).getByRole('button', { name: 'Clear' }).click();
 	await expect(page.getByRole('alert')).toHaveText(CHANGED);
+	await expect(page.getByRole('alert')).toBeFocused();
 	// The page shows the dinner that's there now.
 	await expect(dishLinks(page)).toHaveText(['Roast']);
 	await expect(note).toHaveValue("Grandma's birthday");
@@ -7339,6 +7340,8 @@ test('plans two dinners on a day, each with its own label, dishes, Save and Clea
 	await expect(clear).toContainText('Clear Adults? Its dishes stay in your recipes.');
 	await clear.getByRole('button', { name: 'Clear' }).click();
 	await expect(page.getByRole('region', { name: 'Adults' })).toHaveCount(0);
+	// Focus goes to the date's heading, since a dinner is left.
+	await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 	await expect(page.getByRole('heading', { name: 'Kids' })).toHaveCount(0);
 	await expect(page.getByLabel('Label', { exact: true })).toHaveCount(0);
 	await expect(dishLinks(page)).toHaveText(['Mac and cheese']);
@@ -9070,5 +9073,120 @@ test.describe('swiping between dates', () => {
 		// The date between never showed, so Back goes to the date swiped from.
 		await page.goBack();
 		await showsDate(page, date);
+	});
+
+	// A change still on its way as the person swipes, or goes Back or Forward, to another date
+	// finishes without a message or focus on that date's page (design 7, Dinner; MEA-319).
+
+	/** Taps Clear and confirms it. */
+	async function clear(page: Page) {
+		await page.getByRole('button', { name: 'Clear' }).click();
+		await page.getByRole('dialog', { name: 'Clear' }).getByRole('button', { name: 'Clear' }).click();
+	}
+
+	/**
+	 * Makes a change on the date's page with its request held back, then leaves for `to` and
+	 * focuses its Note. Lets the request through, and waits until the answer has been handled:
+	 * the page has reloaded after it.
+	 */
+	async function changeThenGoTo(
+		page: Page,
+		action: string,
+		change: () => Promise<unknown>,
+		to: string,
+		leave: () => Promise<unknown>
+	): Promise<void> {
+		let reloaded!: Promise<unknown>;
+		await changeThenLeave(page, action, change, async () => {
+			await leave();
+			await note(page).focus();
+			reloaded = page.waitForResponse(
+				(response) => new URL(response.url()).pathname === `/menu/${to}/__data.json`
+			);
+		});
+		await reloaded;
+	}
+
+	test("keeps a refused Clear's message off the next date (MEA-319)", async ({
+		page,
+		db,
+		person
+	}) => {
+		const date = addDays(today(), 1);
+		const next = addDays(date, 1);
+		const pizza = addDinner(db, person.householdId, date, { type: 'leftovers', note: 'Pizza' });
+		const roast = addDinner(db, person.householdId, addDays(date, 3), {
+			type: 'leftovers',
+			note: 'Roast'
+		});
+		addDinner(db, person.householdId, next, { type: 'leftovers', note: 'Soup' });
+		await open(page, `/menu/${date}`);
+		await showsDate(page, date, 'Pizza');
+
+		// Someone moves the roast onto the date after the page opened, so Clear is refused.
+		swap(db, roast, pizza);
+		await changeThenGoTo(page, 'clear', () => clear(page), next, async () => {
+			await swipe(types(page), -200);
+			await showsDate(page, next, 'Soup');
+		});
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		await expect(note(page)).toBeFocused();
+		expect(dinnerRow(db, person.householdId, date)?.id).toBe(roast);
+
+		// Back on the date, the roast shows, with no message.
+		await swipe(types(page), 200);
+		await showsDate(page, date, 'Roast');
+		await expect(page.getByRole('alert')).toHaveCount(0);
+	});
+
+	test('keeps focus on the next date when Clear goes through after the swipe (MEA-319)', async ({
+		page,
+		db,
+		person
+	}) => {
+		const date = addDays(today(), 1);
+		const next = addDays(date, 1);
+		addDinner(db, person.householdId, date, { type: 'leftovers', note: 'Pizza' });
+		await open(page, `/menu/${date}`);
+
+		await changeThenGoTo(page, 'clear', () => clear(page), next, async () => {
+			await swipe(types(page), -200);
+			await showsDate(page, next);
+		});
+		expect(dinnerRow(db, person.householdId, date)).toBeUndefined();
+		await expect(note(page)).toBeFocused();
+	});
+
+	test("keeps a refused dish add's message off the date Back goes to (MEA-319)", async ({
+		page,
+		db,
+		person
+	}) => {
+		const before = addDays(today(), 1);
+		const date = addDays(before, 1);
+		addDinner(db, person.householdId, before, { type: 'leftovers', note: 'Soup' });
+		const tacos = addDinner(db, person.householdId, date, { note: 'Tacos' });
+		await open(page, `/menu/${before}`);
+		await swipe(types(page), -200);
+		await showsDate(page, date, 'Tacos');
+
+		// Someone switches the dinner to Eating out after the page opened, so Rice isn't added.
+		db.prepare("update dinners set type = 'eat_out' where id = ?").run(tacos);
+		await changeThenGoTo(
+			page,
+			'addDish',
+			async () => {
+				await dishField(page).fill('Rice');
+				await addButton(page).click();
+			},
+			before,
+			async () => {
+				await page.goBack();
+				await showsDate(page, before, 'Soup');
+			}
+		);
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		await expect(note(page)).toBeFocused();
+		expect(dinnerDishes(db, tacos)).toEqual([]);
 	});
 });
