@@ -540,10 +540,10 @@ describe('requests (6.12)', () => {
 		expect(listRequests(householdId)).toEqual([]);
 		expect(listRequests(other.householdId)).toHaveLength(1);
 		// It doesn't go in the completed history.
-		expect(week().completed).toEqual([]);
+		expect(listCompletedRequests(householdId)).toEqual([]);
 	});
 
-	it('are completed into the history, newest first, dated in the household time zone, on every week', async () => {
+	it("are completed into the history, newest first, which isn't on any week (MEA-316)", async () => {
 		addRequest(householdId, userId, { name: 'Soup', note: 'With crackers' }, NOW);
 		addRestaurantRequest(householdId, userId, { name: 'Olive Garden', note: null }, NOW);
 		addRequest(householdId, userId, { name: 'Pie', note: null }, NOW);
@@ -552,14 +552,15 @@ describe('requests (6.12)', () => {
 		expect(await post('completeRequest', { id: String(olive!.id), userId: '999' })).toBeUndefined();
 		vi.spyOn(Date, 'now').mockReturnValue(NOW + 60_000);
 		expect(await post('completeRequest', { id: String(soup!.id) })).toBeUndefined();
+		expect(listCompletedRequests(householdId)).toEqual([
+			{ ...soup, completedAt: NOW + 60_000 },
+			{ ...olive, completedAt: NOW }
+		]);
 		for (const param of [undefined, '2027-03-10']) {
 			const data = week(param);
 			expect(data.requests.map((request) => request.name)).toEqual(['Pie']);
-			// Sat Oct 3 in Chicago, though already Oct 4 in UTC.
-			expect(data.completed).toEqual([
-				{ ...soup, completedAt: NOW + 60_000, completedOn: '2026-10-03' },
-				{ ...olive, completedAt: NOW, completedOn: '2026-10-03' }
-			]);
+			// Completed requests has a page of its own (MEA-316).
+			expect(data).not.toHaveProperty('completed');
 		}
 	});
 
@@ -582,7 +583,7 @@ describe('requests (6.12)', () => {
 				expect(await post(action, { id: String(request!.id) })).toMatchObject({ status: 404 });
 			}
 		}
-		expect(week().completed).toMatchObject([{ name: 'Soup', completedAt: NOW }]);
+		expect(listCompletedRequests(householdId)).toMatchObject([{ name: 'Soup', completedAt: NOW }]);
 		expect(listRequests(other.householdId)).toHaveLength(1);
 		expect(listCompletedRequests(other.householdId)).toEqual([]);
 	});
@@ -907,7 +908,7 @@ describe('request edits (6.12, MEA-251)', () => {
 			).toMatchObject({ status: 404 });
 		}
 		expect(listRequests(other.householdId)).toMatchObject([{ name: 'Curry', note: null }]);
-		expect(week().completed).toMatchObject([{ name: 'Soup', note: null }]);
+		expect(listCompletedRequests(householdId)).toMatchObject([{ name: 'Soup', note: null }]);
 		expect(week().requests).toEqual([]);
 		expect(week().dishes.map((dish) => dish.name)).toEqual(['Pie', 'Soup']);
 	});

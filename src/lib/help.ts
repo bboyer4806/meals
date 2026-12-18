@@ -157,6 +157,16 @@ export const HELP: Record<HelpRouteId, Help> = {
 			'Clear removes the dinner. ‹ Week of goes back to the week. Swipe left or right for the next or previous day.'
 		]
 	},
+	'/(app)/menu/completed': {
+		title: 'Completed requests',
+		points: [
+			'Requests your household has completed, newest first, each with who asked and the date it was completed.',
+			'A request comes here when someone taps Complete on it on the Menu, or adds it to a day.',
+			'Tap a dish to open its recipe.',
+			'Completed requests stay as they were. To ask for one again, add a new request on the Menu.',
+			'‹ Menu goes back to this week.'
+		]
+	},
 	'/(app)/reports': {
 		title: 'Reports',
 		points: [

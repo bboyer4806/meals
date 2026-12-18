@@ -22,7 +22,6 @@ import {
 	addRequest,
 	addRestaurantRequest,
 	completeRequest,
-	listCompletedRequests,
 	listRequests,
 	removeRequest,
 	restoreAndAddRequest
@@ -35,8 +34,8 @@ import { notifyRequest } from '#lib/server/request-notifications.ts';
 // day before today, and a card for today and each day after (MEA-284). ?week= can be any date in
 // the week. The weeks before and after come too, to show beside it while a swipe moves it
 // (MEA-249). Dragging a day onto another swaps their dinners, like Move to another date
-// (2.2.2). Under it, the household's requests for dishes and restaurants, and the ones
-// completed, the same on every week (6.12).
+// (2.2.2). Under it, the household's requests for dishes and restaurants, the same on every
+// week (6.12). The completed ones have a page of their own, /menu/completed (MEA-316).
 
 /** The Sunday that starts the week to show, or null when ?week= isn't a date it can show. */
 function weekToShow(param: string | null, today: string): string | null {
@@ -148,11 +147,6 @@ export function load({ locals, url }) {
 		previousDays: canShow(previous) ? weekDays(user.householdId, previous) : null,
 		nextDays: canShow(next) ? weekDays(user.householdId, next) : null,
 		requests: listRequests(user.householdId),
-		// Newest first, each with the date it was completed in the household's time zone.
-		completed: listCompletedRequests(user.householdId).map((request) => ({
-			...request,
-			completedOn: dateIn(request.completedAt, timeZone)
-		})),
 		dishes: dishSuggestions(user.householdId)
 	};
 }

@@ -5850,24 +5850,27 @@ test('removes a request for everyone, keeping its recipe', async ({ page, db, pe
 	expect(dishCount(db, person.householdId)).toBe(2);
 	// Gone for good, not completed.
 	await openCompleted(page);
-	await expect(completedSection(page).getByText('No completed requests yet.')).toBeVisible();
+	await expect(completedPage(page).getByText('No completed requests yet.')).toBeVisible();
 });
 
-// Completed requests (design 6.12, MEA-245), under Requests.
+// Completed requests (design 6.12, MEA-245), a page of its own linked under Requests (MEA-316).
 
-/** Completed requests, folded away until its heading is tapped. */
-function completedSection(page: Page) {
-	return page.locator('details', {
-		has: page.getByRole('heading', { name: 'Completed requests', exact: true })
-	});
+/** What the Completed requests page shows. */
+function completedPage(page: Page) {
+	return page.getByRole('main');
 }
 
+/** Opens Completed requests from the Menu, by its link under Requests. */
 async function openCompleted(page: Page) {
-	await completedSection(page).getByRole('heading', { name: 'Completed requests' }).click();
-	await expect(completedSection(page)).toHaveAttribute('open');
+	await page
+		.getByRole('main')
+		.getByRole('link', { name: 'Completed requests', exact: true })
+		.click();
+	await expect(page).toHaveURL(/\/menu\/completed$/);
+	await expect(page.getByRole('heading', { name: 'Completed requests', level: 1 })).toBeVisible();
 }
 
-test('completes a request for everyone, into Completed requests, folded away until opened', async ({
+test('completes a request for everyone, into Completed requests, a page of its own', async ({
 	page,
 	db,
 	person
@@ -5882,23 +5885,23 @@ test('completes a request for everyone, into Completed requests, folded away unt
 	const sunday = sundayOf(addDays(today(), 21));
 	await open(page, `/menu?week=${sunday}`);
 	const section = requestsSection(page);
-	const completed = completedSection(page);
-	const done = completed.getByRole('listitem');
-	await expect(completed).not.toHaveAttribute('open');
-	await expect(completed.getByText('Taco Bar')).toBeHidden();
+	const done = completedPage(page).getByRole('listitem');
+	// The Menu lists no completed request, so it doesn't grow as more are completed (MEA-316).
+	await expect(page.getByText('Taco Bar')).toHaveCount(0);
 
 	await act(page, 'Gumbo', 'Complete');
 	await expect(actionsSheet(page, 'Gumbo')).toHaveCount(0);
 	await expect(section.getByRole('listitem')).toHaveText([/^Eating out/]);
 	await expect(plusRequest(page)).toBeFocused();
-	// The week shown stays open, and so does the section's folding.
+	// The week shown stays open.
 	await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sunday}$`));
-	await expect(completed).not.toHaveAttribute('open');
 	await act(page, 'Olive Garden', 'Complete');
 	await expect(section.getByText('No requests yet.')).toBeVisible();
+	await expect(page.getByText('Taco Bar')).toHaveCount(0);
 
 	// Newest first, each as it was asked for, with who asked and when, and nothing to change it.
 	await openCompleted(page);
+	await expect(page).toHaveTitle('Completed requests · Meals');
 	await expect(done).toHaveText([/Olive Garden/, /Gumbo/, /Taco Bar/]);
 	await expect(done.nth(0).getByText('Eating out', { exact: true })).toBeVisible();
 	await expect(done.nth(0).getByText('For her birthday')).toBeVisible();
@@ -5920,13 +5923,21 @@ test('completes a request for everyone, into Completed requests, folded away unt
 			.get(gumboRequest)
 	).toEqual({ completed: 1, askedBy: expect.stringMatching(/^Person \d+$/) });
 
-	// Folded away again when the page opens.
-	await open(page, '/menu');
-	await expect(completed).not.toHaveAttribute('open');
-	await expect(completed.getByText('Gumbo')).toBeHidden();
+	// Under the Menu tab, with its own help, and ‹ Menu goes back to this week.
+	const tabs = page.getByRole('navigation', { name: 'Main' });
+	await expect(tabs.getByRole('link', { name: 'Menu' })).toHaveAttribute('aria-current', 'page');
+	const help = page.getByRole('banner').getByRole('button', { name: 'Help', exact: true });
+	await help.click();
+	await expect(page.getByRole('dialog', { name: 'Help: Completed requests' })).toContainText(
+		'A request comes here when someone taps Complete on it on the Menu, or adds it to a day.'
+	);
+	await page.keyboard.press('Escape');
+	await page.getByRole('link', { name: '‹ Menu', exact: true }).click();
+	await expect(page).toHaveURL(/\/menu$/);
+	await expect(page.getByRole('heading', { name: 'Menu', level: 1 })).toBeVisible();
 
 	// Menu help tells people about it.
-	await page.getByRole('banner').getByRole('button', { name: 'Help', exact: true }).click();
+	await help.click();
 	await expect(page.getByRole('dialog', { name: 'Help: Menu' })).toContainText(
 		'tap Complete, or add it to a day, and it moves to Completed requests'
 	);
@@ -5964,8 +5975,8 @@ test("keeps a removed member's completed requests, naming them, and removes thei
 	await open(page, '/menu');
 	await expect(section.getByText('No requests yet.')).toBeVisible();
 	await openCompleted(page);
-	await expect(completedSection(page).getByRole('listitem')).toHaveText([/^Gumbo/]);
-	await expect(completedSection(page).getByText('Asked by Sam')).toBeVisible();
+	await expect(completedPage(page).getByRole('listitem')).toHaveText([/^Gumbo/]);
+	await expect(completedPage(page).getByText('Asked by Sam')).toBeVisible();
 	expect(
 		db
 			.prepare(
@@ -5997,7 +6008,7 @@ test('names who asked by first name, or whole name while another member has it (
 		"insert into dish_requests (household_id, kind, name, created_at, completed_at, asked_by) values (?, 'restaurant', 'Diner', 0, ?, 'Sam Lee')"
 	).run(person.householdId, Date.now());
 	const askers = requestsSection(page).getByText(/^Asked by/);
-	const completedAsker = completedSection(page).getByText(/^Asked by/);
+	const completedAsker = completedPage(page).getByText(/^Asked by/);
 	const date = addDays(today(), 1);
 
 	await open(page, '/menu');
@@ -6055,18 +6066,25 @@ test('fits long requests, their ⋯ and Completed requests on a phone and a comp
 		Date.now(),
 		completedId
 	);
+	const sizes = [page.viewportSize()!, { width: 320, height: 640 }, { width: 1280, height: 800 }];
 	await open(page, '/menu');
-	await openCompleted(page);
 	const section = requestsSection(page);
 	const row = section.getByRole('listitem');
-	for (const size of [null, { width: 320, height: 640 }, { width: 1280, height: 800 }]) {
-		if (size) await page.setViewportSize(size);
+	for (const size of sizes) {
+		await page.setViewportSize(size);
 		await expect(section.getByRole('link', { name: long })).toBeVisible();
 		await expect(actions(page, long)).toBeVisible();
 		// The note is cut off on its one line, and who asked shows whole (MEA-302).
 		expect(await cutOff(row.locator('.request-note'))).toBe(true);
 		expect(await askerShown(row)).toBe(true);
-		await expect(completedSection(page).getByText(restaurant, { exact: true })).toBeVisible();
+		expect(await sideways(page)).toBe(0);
+	}
+	// On its own page, a completed request's name and note show whole (MEA-316).
+	await openCompleted(page);
+	for (const size of sizes) {
+		await page.setViewportSize(size);
+		await expect(completedPage(page).getByText(restaurant, { exact: true })).toBeVisible();
+		await expect(completedPage(page).getByText('n'.repeat(200), { exact: true })).toBeVisible();
 		expect(await sideways(page)).toBe(0);
 	}
 });
@@ -6357,7 +6375,7 @@ test("lists the requests under a day's dinners, and adds one to the dinner that 
 	await open(page, '/menu');
 	await expect(requestsSection(page).getByRole('listitem')).toHaveText([/^Eating out/, /^Gumbo/]);
 	await openCompleted(page);
-	const done = completedSection(page).getByRole('listitem');
+	const done = completedPage(page).getByRole('listitem');
 	await expect(done).toHaveText([/^Lasagna/]);
 	await expect(done.getByText('Extra cheese')).toBeVisible();
 	await expect(done.getByText(`Completed ${dayLabel(today())}`)).toBeVisible();
@@ -6581,7 +6599,7 @@ test('offers to remove a request whose dish is already on the dinner, beside the
 	await open(page, '/menu');
 	await expect(section.getByRole('listitem')).toHaveText([/^Gumbo/]);
 	await openCompleted(page);
-	await expect(completedSection(page).getByText('No completed requests yet.')).toBeVisible();
+	await expect(completedPage(page).getByText('No completed requests yet.')).toBeVisible();
 
 	// Picked in the sheet: it shows there, and the other dinner can still have it.
 	const two = addDays(today(), 2);

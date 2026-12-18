@@ -1069,9 +1069,9 @@ when someone else checked it off first, the row says "This line was already rece
   request has no Edit.
 - **Complete** (MEA-245), with Remove under a request's ⋯ on the Menu (MEA-302), completes an
   active request without asking first, as adding it to a date does. A completed request leaves
-  the active requests for
-  **Completed requests**, under them on the Menu, and stays there as it was: nothing edits,
-  restores, completes again or removes it. It keeps its name as asked for, whether it's a dish
+  the active requests for **Completed requests**, a page of its own that a link under them on the
+  Menu opens (MEA-316; section 7), and stays there as it was: nothing edits, restores, completes
+  again or removes it. It keeps its name as asked for, whether it's a dish
   (with its recipe's link) or a restaurant, its note, and who asked, named as they were when it
   was completed (6.1), with the date it was completed in the household's time zone. Completed
   requests are listed newest first.
@@ -1459,6 +1459,7 @@ header does.
 | Cooking view     | `/recipes/[id]/cook`                 | Large text, the screen stays on, and you tap ingredients and steps to check them off (Q36). Back to recipe returns to the recipe at the servings shown without adding a Back step, as the editor's Cancel does (MEA-156). |
 | Menu             | `/menu`                              | See below.                                                                                                                           |
 | Dinner           | `/menu/[date]`                       | See below.                                                                                                                           |
+| Completed requests | `/menu/completed`                  | "‹ Menu", which goes to this week, then the completed requests newest first (6.12), or "No completed requests yet.", each with its dish, linked to its recipe, or "Eating out" and the restaurant's name, then its note and "Asked by", each on a line of its own, then "Completed" and the date, such as "Completed Sat, Nov 7" (with the year when it isn't this year), and no buttons. The link under the Menu's Requests opens it (MEA-316). |
 | Pantry checklist | `/pantry`                            | Section 6.8. Hidden for now: nothing leads to it, and the page is not found.                                                         |
 | Reports          | `/reports`                           | See below.                                                                                                                           |
 | Household        | `/household`                         | Name, usual servings and time zone, where what's typed stays until Save, also when the page's data reloads (6.11, MEA-130), and each Save says "Saved.", which screen readers hear every time (MEA-172); members; invites; stores, where the store name or Add keeps focus once a store is added, for the next one (MEA-167). |
@@ -1508,8 +1509,9 @@ the header to the left of More, which printing hides with the rest of the header
 sheet titled "Help: " and the screen's name, such as "Help: Grocery list", that says what the
 screen is for and how to do its main tasks, in plain words and no more than about 6 short points.
 Recipe, Edit recipe and New recipe (which share the editor's points, each adding one about Import
-from a link), Import recipes, Cooking view, Dinner, Grocery History, Items, Party lists, Party list
-and Reports each have their own help. The sheet closes with ✕, Escape or a tap on the backdrop.
+from a link), Import recipes, Cooking view, Dinner, Completed requests, Grocery History, Items,
+Party lists, Party list and Reports each have their own help. The sheet closes with ✕, Escape or a
+tap on the backdrop.
 Opening it changes nothing on the page behind, so anything typed there and not saved stays. The
 help is fixed text in `src/lib/help.ts`, keyed by each screen's route, and the type check fails
 if a screen has none. It opens only when asked: there's no Help page or link in More, and the
@@ -2039,12 +2041,10 @@ The sheet asks again each time it opens, and closing it requests nothing. The we
 open, including through Restore it and request (6.12, MEA-141). The suggestions show in the sheet
 under Dish, about four at a time with the rest scrolling, so they never cover Note or Request, and
 a tap or click elsewhere closes them once it's done, so it lands where it was aimed (MEA-151).
-Under Requests, **Completed requests** (MEA-245) is folded away each time the page opens, like a
-store's group on the grocery list, and tapping its heading opens it. It lists the completed
-requests newest first (6.12), or "No completed requests yet.", each with its dish, linked to its
-recipe, or "Eating out" and the restaurant's name, then its note and "Asked by", each on a line of
-its own, then "Completed" and the date, such as "Completed Sat, Nov 7" (with the year when it
-isn't this year), and no buttons.
+Under Requests, on every week, a **Completed requests** link opens the completed requests (6.12)
+on a page of their own (table above; MEA-316, replacing MEA-245's section folded away under
+Requests), so the Menu doesn't grow longer as more requests are completed. It's bold, as the
+Grocery list's links to its other pages are.
 
 **Dinner.** "‹ Week of" goes to the dinner's week. Type (four buttons), note, servings,
 and dishes. The four types are two by two on a phone, a 320 px one too, and in one row on a wider
