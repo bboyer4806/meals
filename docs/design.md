@@ -1395,9 +1395,9 @@ apart at a glance when browsing Recipes and planning dinners (MEA-259).
   downloaded while it runs. They're sourced as the standard images are (6.14): CC0 or public
   domain photos from Wikimedia Commons and Openverse, or Pixabay photos under the Pixabay Content
   License, never AI-generated. None of those had a photo of Sloppy Joes, so it has none. Each was
-  chosen to show the dish plainly and without a brand, then cropped to 4:3, as the recipe page
-  shows a photo (7), and stored as the recipe editor stores one (2.3): a JPEG of up to 1200 x 900
-  px and a 400 x 300 px thumbnail. They're named after the dish as standard images are:
+  chosen to show the dish plainly and without a brand, then cropped to 4:3, and stored as the
+  recipe editor stores one (2.3): a JPEG of up to 1200 x 900 px and a 400 x 300 px
+  thumbnail. They're named after the dish as standard images are:
   `bbq-pulled-pork.jpg` and `bbq-pulled-pork-thumb.jpg` for BBQ Pulled Pork.
   `default-dish-photos/credits.csv` records each one's source, author and license. Dishes a later
   revision adds (6.18) may have no photo.
@@ -1789,35 +1789,60 @@ not in the address, so a link can't make Recipes say something else, a file with
 extra columns still gets there, and a reload or coming back with Back doesn't say it again
 (MEA-81). New item names join the catalog, as from the editor.
 
-**Recipe.** "‹ Recipes" goes to the Recipes list with no search or filters, sorted by name,
-even when the recipe was opened from a dinner. Photo, name, tags, a **Tried it** checkbox, your
-rating, prep, cook and total time, and a servings control (plus and minus). Tried it saves as soon as
-it's tapped, with no Save button, and is shared by the household (6.11); Edit recipe leaves it
-as it was, and it works the same on archived recipes. Your rating is five stars under Tried
-it, your own and nobody else's: tapping a star saves it right away, and tapping your current
-star again clears it. Each tap goes by the stars shown when it's made, so tapping a star twice
-before the page shows the first tap, as with a double tap or on a slow connection, keeps that
-rating instead of clearing it (MEA-86). Once saved, Tried it or the star tapped keeps focus, so
-someone with a keyboard or a screen reader goes on from there, not from the top of the page
-(MEA-167). Beside the stars is the household's average, rounded
-to the nearest half star, with the number of ratings, such as "★ 4.5 (2)". A removed member's
-ratings stay in it. Screen readers hear it in words instead, such as "Rated 4.5 by 2 people" or
-"Rated 4 by 1 person", here and on Recipes (MEA-175).
-Under the stars, each rating is listed with the name of the person who gave it (6.1) and their stars,
-such as "Sam ★★★★☆", yours included (MEA-32): members by name ignoring case, then a removed
-member's ratings, each as "Former member" with its stars and nothing that says who they were.
-Tapping a star updates the list right away, and a recipe nobody has rated has no list. Showing
-who rated is an exception to section 12, for this list only; the Recipes list still shows only
-the household's average. Rating doesn't change Tried it, and works the same on archived recipes.
-Under the stars and the list, **Request** asks for the dish on the Menu's Requests (6.12), on any recipe that isn't
-archived, "No recipe" ones included. It saves as soon as it's tapped, and the page stays at the
-servings shown. A recipe with any active request says "Requested" in its place. Ingredients grouped by section and scaled (section
-6.6), numbered steps with warnings when scaled (6.7), notes, source, and nutrition per serving.
-A source that starts with a web address, http:// or https://, links only the address, which ends
-at the first space, and shows any words after it as text, such as "(we halve the sugar)"
-(MEA-158). Any other source, such as a book, is text. Actions: Cook, Print, Edit, Archive ("Check pantry" is
-hidden for now; 6.8). Print uses a print layout of this page at the current servings,
-without buttons, Tried it, ratings, "Requested" or navigation (including "‹ Recipes").
+**Recipe.** One column, so phones and wider screens get the same page, which reads top to bottom
+in the order it's used: what the dish is, what to do with it, the recipe, details about it, what
+the household thought of it, and managing it. Each function has one place, beside what it acts on,
+and on a 448 × 843 phone the ingredients start on the first screen (MEA-285).
+"‹ Recipes" goes to the Recipes list with no search or filters, sorted by name, even when the
+recipe was opened from a dinner. Then the photo, full width and cropped to 16:9, and the name with
+**Edit** at its right in the quiet style, as on a party list. A long name wraps, and Edit stays
+beside it. It's the page's only Edit, "No recipe" ones included, and opens the editor with the
+servings shown when the page has a servings control (MEA-156), and without them otherwise. On an
+archived recipe, the Archived badge and **Restore** sit under the name. Under them, a line has the
+household's average, rounded to the nearest half star, with the number of ratings, such as
+"★ 4.5 (2)", and a Tried badge once the household has tried it, as Recipes shows them; with
+neither, there's no line. A removed member's ratings stay in the average. Screen readers hear it
+in words instead, such as "Rated 4.5 by 2 people" or "Rated 4 by 1 person", here and on Recipes
+(MEA-175). Then prep, cook and total time, and the tags, which open Recipes filtered by the tag.
+**Cook** and **Request** share a row: Cook, the page's only primary button, fills it, and Request
+keeps its own width. Cook shows for a recipe with ingredients or steps, and opens the cooking view
+at the servings shown. Request asks for the dish on the Menu's Requests (6.12), on any recipe that
+isn't archived, "No recipe" ones included. It saves as soon as it's tapped, and the page stays at
+the servings shown. A recipe with any active request says "Requested" in its place, and the row
+stays as tall as Cook, so that doesn't move the page. When only one of them shows, it starts the
+row.
+Ingredients are grouped by section and scaled (section 6.6), in a card with the servings control
+(plus and minus) at the right of its heading, or under it on a screen too narrow for both, such as
+a 320 px phone. While the servings differ from the recipe's, "Scaled from 6 servings." goes under
+the heading. A recipe with steps but no ingredients has the control in the Steps heading instead.
+Then numbered steps with warnings when scaled (6.7). A recipe with no ingredients and no steps says
+"No recipe yet." in their place, with no button of its own, since Edit is beside the name. Then
+notes, and a **Details** card with the source and the nutrition per serving, each under a small
+label; either is left out when empty, and the card when both are. A source that starts with a web
+address, http:// or https://, links only the address, which ends at the first space, and shows
+any words after it as text, such as "(we halve the sugar)" (MEA-158). Any other source, such as a
+book, is text.
+A **Ratings** card follows, on archived recipes too. First **Tried it**, which saves as soon as
+it's tapped, with no Save button, and is shared by the household (6.11); Edit recipe leaves it as
+it was. Then "Your rating" with five stars, your own and nobody else's, which go under it on a
+screen too narrow for both: tapping a star saves it right away, and tapping your current star again
+clears it. Each tap goes by the stars shown when it's made, so tapping a star twice before the page
+shows the first tap, as with a double tap or on a slow connection, keeps that rating instead of
+clearing it (MEA-86). Once saved, Tried it or the star tapped keeps focus, so someone with a
+keyboard or a screen reader goes on from there, not from the top of the page (MEA-167). Rating
+doesn't change Tried it. Then "Everyone" with the household's average, and each rating with the
+name of the person who gave it (6.1) and their stars, such as "Sam ★★★★☆", yours included
+(MEA-32): members by name ignoring case, then a removed member's ratings, each as "Former member"
+with its stars and nothing that says who they were. Screen readers hear that list named "Who
+rated", since the card's heading already says Ratings. Tapping a star updates it right away, and
+while nobody has rated there's no Everyone. Showing who rated is an exception to section 12, for
+this list only; the Recipes list still shows only the household's average.
+**Print** and **Archive** share the last row, after a line. Print shows for a recipe with
+ingredients or steps, and Archive, which asks first, on a recipe that isn't archived ("Check
+pantry" is hidden for now; 6.8). Print uses a print layout of this page at the current servings:
+the whole photo, the name, tags, times, "Serves 6" in the servings control's place, ingredients,
+steps, notes, source and nutrition. It leaves out "‹ Recipes", Edit, Archived and Restore, the line
+under the name, Cook and Request, the Ratings card, and Print and Archive.
 
 **Edit recipe.** Name, photo (take or choose; resized on the phone), servings
 (pre-filled with the household's usual number for a new recipe), prep and cook minutes,

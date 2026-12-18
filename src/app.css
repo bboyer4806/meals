@@ -225,7 +225,8 @@ button.primary,
 	color: var(--on-accent);
 }
 
-button.quiet {
+button.quiet,
+.button.quiet {
 	background: none;
 	border-color: transparent;
 	color: var(--accent);
