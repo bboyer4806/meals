@@ -2178,7 +2178,12 @@ a dish. Swiping the header, the tab bar or a sheet, such as Move to another date
 the date. The page doesn't follow the finger: once it lifts, the date opens as tapping that day on
 the week opens it, with a Back step and the page at its top, and leaving with something typed asks
 first, as above. A swipe made while a date opens counts from that date, so two quick swipes go two
-dates on, as on the week (MEA-149).
+dates on, as on the week (MEA-149). A change still on its way as a swipe, Back or Forward opens
+another date leaves that date's page as the person has it (MEA-319). A refused one, such as Clear
+after someone put another dinner on the date, or a dish added after someone switched the dinner
+to Eating out, says nothing there, and a Clear that goes through leaves focus where the person put
+it, not on that date's heading or "Not planned yet." Going back to the first date shows its
+dinners as they are now, with no message.
 
 **Reports.** Five reports show a household its habits from what Meals already keeps, the Menu and
 Grocery History, so nobody tracks anything new (MEA-14). More opens it. They're stacked on one page

@@ -1,4 +1,5 @@
 import { refreshAll } from '$app/navigation';
+import { page } from '$app/state';
 import { tick } from 'svelte';
 import type { SubmitFunction } from '$app/forms';
 
@@ -98,6 +99,17 @@ export function dinnerChanges(isUnplanned: () => boolean) {
 		send,
 		get own() { return ownChanges > 0; }
 	};
+}
+
+/**
+ * Called as a change is sent from a date's page, gives what says whether that date's page still
+ * shows. A swipe, Back or Forward to another date keeps the page and rebuilds only the date's
+ * part, so an answer that comes after one would otherwise put its message, or focus, on the other
+ * date's page. Such an answer reloads that page and stops instead (design 7, Dinner; MEA-319).
+ */
+export function stillShowing(): () => boolean {
+	const date = page.params.date;
+	return () => page.params.date === date;
 }
 
 /** SvelteKit batches concurrent refreshes. Wait for the affected editor to settle as well. */

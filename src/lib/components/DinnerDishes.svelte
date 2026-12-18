@@ -14,7 +14,7 @@
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
-	import { reloadDinner } from '../dinner-changes.ts';
+	import { reloadDinner, stillShowing } from '../dinner-changes.ts';
 	import { DISH_ROLES, DISH_ROLE_LABELS, NO_DISHES, defaultRole, type DishRole } from '../menu.ts';
 	import type { Dinner } from '../server/data/dinners.ts';
 	import ItemInput from './ItemInput.svelte';
@@ -75,10 +75,12 @@
 
 	/**
 	 * After a failure, shows the dinner as it is now. When that takes these dishes off the page,
-	 * the message would go with them, so the page shows it. True while they're still here.
+	 * the message would go with them, so the page shows it. Another date's page, after a swipe,
+	 * Back or Forward, gets no message (MEA-319). True while they're still here.
 	 */
-	async function reload(message: string): Promise<boolean> {
+	async function reload(message: string, showing: () => boolean): Promise<boolean> {
 		await reloadDinner();
+		if (!showing()) return false;
 		if (removed) onlost(message);
 		return !removed;
 	}
@@ -111,13 +113,14 @@
 	async function finishRow(
 		dishId: number,
 		result: ActionResult,
-		update: (options: { navigate: boolean; reset: boolean }) => Promise<void>
+		update: (options: { navigate: boolean; reset: boolean }) => Promise<void>,
+		showing: () => boolean
 	): Promise<boolean> {
 		try {
 			const message = failureIn(result, GONE);
 			if (message !== null) {
 				rowError = { dishId, message };
-				return await reload(message);
+				return await reload(message, showing);
 			}
 			rowError = null;
 			// Landing on the action's address would take someone who left the page meanwhile back
@@ -158,11 +161,12 @@
 		return ({ cancel, formElement }) => {
 			if (busy.has(dishId)) return cancel();
 			busy.add(dishId);
+			const showing = stillShowing();
 			const select = formElement.querySelector('select');
 			const hadFocus = select !== null && select === document.activeElement;
 			const index = dishes.findIndex((dish) => dish.dishId === dishId);
 			return async ({ result, update }) => {
-				if (!(await finishRow(dishId, result, update))) return;
+				if (!(await finishRow(dishId, result, update, showing))) return;
 				const dish = dishes.find((candidate) => candidate.dishId === dishId);
 				// The saved role, also when the change didn't go through.
 				if (select && dish) select.value = dish.role;
@@ -176,10 +180,11 @@
 		return ({ cancel, formElement }) => {
 			if (busy.has(dishId)) return cancel();
 			busy.add(dishId);
+			const showing = stillShowing();
 			const hadFocus = formElement.contains(document.activeElement);
 			const index = dishes.findIndex((dish) => dish.dishId === dishId);
 			return async ({ result, update }) => {
-				if (!(await finishRow(dishId, result, update))) return;
+				if (!(await finishRow(dishId, result, update, showing))) return;
 				if (hadFocus) focusRow(dishId, index, 'remove');
 			};
 		};
@@ -270,13 +275,14 @@
 		announcement = '';
 		addError = '';
 		const sent = name;
+		const showing = stillShowing();
 		return async ({ result, update }) => {
 			try {
 				const message = failureIn(result, GONE);
 				if (message !== null) {
 					addError = message;
 					// Someone may have switched the type or added the dish meanwhile.
-					await reload(notAdded(sent, message));
+					await reload(notAdded(sent, message), showing);
 					return;
 				}
 				const offer = result.type === 'success' ? archivedIn(result.data) : null;
@@ -304,12 +310,13 @@
 		restoring = true;
 		restoreError = '';
 		const sentName = archived?.name ?? '';
+		const showing = stillShowing();
 		return async ({ result, update }) => {
 			try {
 				const message = failureIn(result, 'That dish is no longer in your recipes.');
 				if (message !== null) {
 					restoreError = message;
-					await reload(notAdded(sentName, message));
+					await reload(notAdded(sentName, message), showing);
 					return;
 				}
 				// As with an add, someone who left the page meanwhile stays where they went.

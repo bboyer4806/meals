@@ -2,7 +2,7 @@
 	import { failureMessage } from '#lib/submit.ts';
 	import { onDestroy, tick } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { reloadDinner } from '../dinner-changes.ts';
+	import { reloadDinner, stillShowing } from '../dinner-changes.ts';
 	import { formatDateLabel } from '../dates.ts';
 	import { addDays, isDate } from '../menu.ts';
 	import Sheet from './Sheet.svelte';
@@ -69,6 +69,7 @@
 		// Moving opens the new date, so anything unsaved is asked about before the dinner moves.
 		if (!canLeave()) return cancel();
 		problem = '';
+		const showing = stillShowing();
 		return async ({ result, update }) => {
 			try {
 				if (result.type === 'failure' || (result.type === 'error' && result.status === 404)) {
@@ -77,8 +78,9 @@
 							? failureMessage(result.data)
 							: 'This dinner is no longer on the menu.';
 					// Shows the date as it is now, such as another dinner someone moved onto it.
+					// Another date's page, after Back or Forward, gets no message (MEA-319).
 					await reloadDinner();
-					if (removed) onlost(problem);
+					if (removed && showing()) onlost(problem);
 					return;
 				}
 				if (result.type === 'success') {
