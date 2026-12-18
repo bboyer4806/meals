@@ -290,10 +290,16 @@ test('creates a recipe with every field on a phone, with a photo', async ({ page
 	await expect(source).toHaveAttribute('href', 'https://example.com/pound-cake');
 	await expect(source).toHaveAttribute('target', '_blank');
 	await expect(source).toHaveAttribute('rel', 'noopener noreferrer');
-	await expect(page.locator('.source')).toHaveText(
-		'Source: https://example.com/pound-cake (we halve the sugar)'
+	// Both in Details, each under its label.
+	const details = section(page, 'Details');
+	await expect(details.getByRole('heading', { level: 3 })).toHaveText([
+		'Source',
+		'Nutrition per serving'
+	]);
+	await expect(details.locator('.source')).toHaveText(
+		'https://example.com/pound-cake (we halve the sugar)'
 	);
-	await expect(section(page, 'Nutrition per serving').locator('dl > div')).toHaveText([
+	await expect(details.locator('dl > div')).toHaveText([
 		/Calories\s*420/,
 		/Protein\s*5 g/,
 		/Carbs\s*52.5 g/,
@@ -782,6 +788,44 @@ test('shows what was saved after tapping Cancel and staying', async ({ page, db,
 	await expect(page.getByRole('heading', { name: 'Cheese omelet', level: 1 })).toBeVisible();
 });
 
+test('opens the editor from Edit beside the name, at the servings shown (MEA-285)', async ({
+	page,
+	db,
+	person
+}) => {
+	const dishId = addRecipe(db, person.householdId, {
+		name: 'Omelet',
+		servings: 2,
+		steps: 'Whisk.'
+	});
+	const plainId = addRecipe(db, person.householdId, { name: 'Shrimp boil' });
+	const edit = page.getByRole('link', { name: 'Edit', exact: true });
+	const editor = page.getByRole('heading', { name: 'Edit recipe', level: 1 });
+
+	// The page's only Edit, at the right of the name, passing on the servings shown.
+	await open(page, `/recipes/${dishId}`);
+	await expect(edit).toHaveCount(1);
+	const name = (await page.getByRole('heading', { name: 'Omelet', level: 1 }).boundingBox())!;
+	const button = (await edit.boundingBox())!;
+	expect(button.x).toBeGreaterThanOrEqual(name.x + name.width);
+	expect(button.y).toBeLessThan(name.y + name.height);
+	expect(button.y + button.height).toBeGreaterThan(name.y);
+	await page.getByRole('button', { name: 'More servings' }).click();
+	await edit.click();
+	await expect(editor).toBeVisible();
+	await expect(page).toHaveURL(new RegExp(`/recipes/${dishId}/edit\\?servings=3$`));
+
+	// With no recipe yet there's no servings control, so it passes none. It's still the only Edit,
+	// since the "No recipe yet." card has no button of its own.
+	await open(page, `/recipes/${plainId}`);
+	await expect(page.getByText('No recipe yet.')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'More servings' })).toHaveCount(0);
+	await expect(edit).toHaveCount(1);
+	await edit.click();
+	await expect(editor).toBeVisible();
+	await expect(page).toHaveURL(new RegExp(`/recipes/${plainId}/edit$`));
+});
+
 test('imports a link into the editor, filling in empty fields and replacing only what is chosen', async ({
 	page,
 	db,
@@ -1067,18 +1111,24 @@ test('marks a recipe tried from its page, shown as a badge on its card', async (
 	addRecipe(db, person.householdId, { name: 'Pancakes' });
 	const tried = () => db.prepare('select tried from dishes where id = ?').pluck().get(dishId);
 	const badges = page.locator('.recipes .badge', { hasText: /^Tried$/ });
+	// The line under the recipe's name, with no rating to show.
+	const summary = page.locator('.summary');
 
 	await open(page, `/recipes/${dishId}`);
 	const box = page.getByRole('checkbox', { name: 'Tried it' });
 	await expect(box).not.toBeChecked();
-	// Saved on tap, with no Save button.
+	await expect(summary).toHaveCount(0);
+	// Saved on tap, with no Save button, and then the line under the name says so.
 	await box.check();
 	await expect.poll(tried).toBe(1);
+	await expect(summary).toHaveText('Tried');
 	await page.reload();
 	await expect(box).toBeChecked();
+	await expect(summary).toHaveText('Tried');
 	// Left out of the printed recipe.
 	await page.emulateMedia({ media: 'print' });
 	await expect(box).toBeHidden();
+	await expect(summary).toBeHidden();
 	await page.emulateMedia({ media: 'screen' });
 
 	await page.goto('/recipes');
@@ -1088,6 +1138,7 @@ test('marks a recipe tried from its page, shown as a badge on its card', async (
 	await open(page, `/recipes/${dishId}`);
 	await box.uncheck();
 	await expect.poll(tried).toBe(0);
+	await expect(summary).toHaveCount(0);
 	await page.goto('/recipes');
 	await expect(badges).toHaveCount(0);
 
@@ -1100,6 +1151,17 @@ test('marks a recipe tried from its page, shown as a badge on its card', async (
 	await expect(page.getByRole('link', { name: /^Omelet/ })).toContainText('Tried');
 });
 
+/**
+ * Checks the household's average as it's shown under the recipe's name and under Everyone in
+ * Ratings, or that neither shows while nobody has rated. Screen readers hear it in words instead
+ * (MEA-175).
+ */
+async function expectAverage(page: Page, shown: string | null) {
+	const averages = page.locator('.summary, .everyone').locator('.average [aria-hidden="true"]');
+	if (shown === null) await expect(averages).toHaveCount(0);
+	else await expect(averages).toHaveText([shown, shown]);
+}
+
 test("rates a recipe from its page, shown with the household's average on its card", async ({
 	page,
 	db,
@@ -1109,27 +1171,28 @@ test("rates a recipe from its page, shown with the household's average on its ca
 	addRecipe(db, person.householdId, { name: 'Pancakes' });
 	const card = page.getByRole('link', { name: /^Omelet/ });
 	const cardRating = page.locator('.recipes .rating');
-	// The average as it's shown. Screen readers hear it in words instead (MEA-175).
-	const average = page.locator('.rating .average [aria-hidden="true"]');
 	const fourStars = page.getByRole('button', { name: '4 stars' });
 
 	await open(page, `/recipes/${dishId}`);
-	await expect(average).toHaveCount(0);
+	await expectAverage(page, null);
 	// Saved on tap, with no Save button.
 	await fourStars.click();
-	await expect(average).toHaveText('★ 4 (1)');
-	await expect(page.locator('.rating .average')).toMatchAriaSnapshot(
-		'- text: Rated 4 by 1 person'
-	);
+	await expectAverage(page, '★ 4 (1)');
+	for (const place of ['.summary', '.everyone']) {
+		await expect(page.locator(`${place} .average`)).toMatchAriaSnapshot(
+			'- text: Rated 4 by 1 person'
+		);
+	}
 	await expect(fourStars).toHaveAttribute('aria-pressed', 'true');
 	await page.reload();
-	await expect(average).toHaveText('★ 4 (1)');
+	await expectAverage(page, '★ 4 (1)');
 	// Rating doesn't change Tried it.
 	await expect(page.getByRole('checkbox', { name: 'Tried it' })).not.toBeChecked();
 	// Left out of the printed recipe.
 	await page.emulateMedia({ media: 'print' });
 	await expect(fourStars).toBeHidden();
-	await expect(average).toBeHidden();
+	await expect(page.locator('.summary')).toBeHidden();
+	await expect(page.locator('.everyone')).toBeHidden();
 	await page.emulateMedia({ media: 'screen' });
 
 	// In the upper right corner of the rated recipe's card only, which screen readers name with the
@@ -1149,7 +1212,7 @@ test("rates a recipe from its page, shown with the household's average on its ca
 	// Tapping the current star again clears it from both pages.
 	await open(page, `/recipes/${dishId}`);
 	await fourStars.click();
-	await expect(average).toHaveCount(0);
+	await expectAverage(page, null);
 	await expect(fourStars).toHaveAttribute('aria-pressed', 'false');
 	await page.goto('/recipes');
 	await expect(card).toBeVisible();
@@ -1187,21 +1250,20 @@ test('keeps what a star did when it is tapped again before the page shows it (ME
 	const dishId = addRecipe(db, person.householdId, { name: 'Omelet' });
 	const ownStars = () =>
 		db.prepare('select stars from dish_ratings where dish_id = ?').pluck().get(dishId);
-	const average = page.locator('.rating .average [aria-hidden="true"]');
 	const fourStars = page.getByRole('button', { name: '4 stars' });
 
 	// Shown unrated, both taps set 4 stars.
 	await open(page, `/recipes/${dishId}`);
 	await tapTwiceUnanswered(page, fourStars);
 	expect(ownStars()).toBe(4);
-	await expect(average).toHaveText('★ 4 (1)');
+	await expectAverage(page, '★ 4 (1)');
 	await expect(fourStars).toHaveAttribute('aria-pressed', 'true');
 
 	// Shown as yours, both taps clear them.
 	await open(page, `/recipes/${dishId}`);
 	await tapTwiceUnanswered(page, fourStars);
 	expect(ownStars()).toBeUndefined();
-	await expect(average).toHaveCount(0);
+	await expectAverage(page, null);
 	await expect(fourStars).toHaveAttribute('aria-pressed', 'false');
 });
 
@@ -1234,17 +1296,21 @@ test('lists who rated a recipe, with a removed member as Former member', async (
 	db.prepare('update dish_ratings set user_id = null where user_id = ?').run(quinn);
 	db.prepare('delete from users where id = ?').run(quinn);
 
-	const list = page.getByRole('list', { name: 'Ratings' });
+	// Under Everyone in the Ratings card, named for what it adds to the card's heading.
+	const ratingsCard = section(page, 'Ratings');
+	const list = ratingsCard.getByRole('list', { name: 'Who rated' });
 	const ratings = list.getByRole('listitem');
-	const average = page.locator('.rating .average [aria-hidden="true"]');
 	const fourStars = page.getByRole('button', { name: '4 stars' });
 
+	// While nobody has rated, the card has no Everyone.
 	await open(page, `/recipes/${unratedId}`);
 	await expect(page.getByRole('heading', { name: 'Pancakes' })).toBeVisible();
+	await expect(ratingsCard).toContainText('Your rating');
+	await expect(ratingsCard).not.toContainText('Everyone');
 	await expect(list).toHaveCount(0);
 
 	await open(page, `/recipes/${dishId}`);
-	await expect(average).toHaveText('★ 4 (2)');
+	await expectAverage(page, '★ 4 (2)');
 	await expect(ratings).toHaveText(['Robin ★★★★★', 'Former member ★★★☆☆']);
 	await expect(ratings.first().getByRole('img')).toHaveAccessibleName('5 stars');
 	expect(await page.content()).not.toContain('Quinn');
@@ -1252,17 +1318,17 @@ test('lists who rated a recipe, with a removed member as Former member', async (
 	// Adding, changing and clearing your stars updates the list right away, and nobody else's.
 	await fourStars.click();
 	await expect(ratings).toHaveText([`${you} ★★★★☆`, 'Robin ★★★★★', 'Former member ★★★☆☆']);
-	await expect(average).toHaveText('★ 4 (3)');
+	await expectAverage(page, '★ 4 (3)');
 	await page.getByRole('button', { name: '2 stars' }).click();
 	await expect(ratings).toHaveText([`${you} ★★☆☆☆`, 'Robin ★★★★★', 'Former member ★★★☆☆']);
 	await page.getByRole('button', { name: '2 stars' }).click();
 	await expect(ratings).toHaveText(['Robin ★★★★★', 'Former member ★★★☆☆']);
-	await expect(average).toHaveText('★ 4 (2)');
+	await expectAverage(page, '★ 4 (2)');
 
-	// Recipe help tells people about Tried it, the stars and this list.
+	// Recipe help tells people where Tried it, the stars and this list are.
 	await page.getByRole('banner').getByRole('button', { name: 'Help', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'Help: Recipe' })).toContainText(
-		"Tried it and your stars save as soon as you tap them. Tap your star again to clear it. Everyone's ratings are listed under them."
+		"Ratings, after the recipe, has Tried it and your stars, which save as soon as you tap them. Tap your star again to clear it. Everyone's ratings are listed under yours."
 	);
 	await page.keyboard.press('Escape');
 
@@ -1300,7 +1366,6 @@ test('keeps the servings shown when marking a recipe tried and rating it', async
 	const dishId = addRecipe(db, person.householdId, scaled);
 	const tried = () => db.prepare('select tried from dishes where id = ?').pluck().get(dishId);
 	const box = page.getByRole('checkbox', { name: 'Tried it' });
-	const average = page.locator('.rating .average [aria-hidden="true"]');
 	const fourStars = page.getByRole('button', { name: '4 stars' });
 	const twoStars = page.getByRole('button', { name: '2 stars' });
 
@@ -1317,14 +1382,14 @@ test('keeps the servings shown when marking a recipe tried and rating it', async
 
 	// Adding, changing and clearing your stars.
 	await fourStars.click();
-	await expect(average).toHaveText('★ 4 (1)');
+	await expectAverage(page, '★ 4 (1)');
 	await expectThreeServings(page, dishId);
 	await twoStars.click();
-	await expect(average).toHaveText('★ 2 (1)');
+	await expectAverage(page, '★ 2 (1)');
 	await expect(twoStars).toHaveAttribute('aria-pressed', 'true');
 	await expectThreeServings(page, dishId);
 	await twoStars.click();
-	await expect(average).toHaveCount(0);
+	await expectAverage(page, null);
 	await expectThreeServings(page, dishId);
 });
 
@@ -1369,7 +1434,6 @@ test("keeps the servings shown when Tried it or a star isn't saved", async ({
 test('keeps focus on Tried it and the stars once they are saved', async ({ page, db, person }) => {
 	const dishId = addRecipe(db, person.householdId, { name: 'Omelet' });
 	const box = page.getByRole('checkbox', { name: 'Tried it' });
-	const average = page.locator('.rating .average [aria-hidden="true"]');
 	const fourStars = page.getByRole('button', { name: '4 stars' });
 	await open(page, `/recipes/${dishId}`);
 
@@ -1386,11 +1450,11 @@ test('keeps focus on Tried it and the stars once they are saved', async ({ page,
 	expect(db.prepare('select tried from dishes where id = ?').pluck().get(dishId)).toBe(1);
 
 	await fourStars.press('Enter');
-	await expect(average).toHaveText('★ 4 (1)');
+	await expectAverage(page, '★ 4 (1)');
 	await expect(fourStars).toBeFocused();
 	// Pressed again, it clears the stars, and keeps focus still.
 	await page.keyboard.press('Enter');
-	await expect(average).toHaveCount(0);
+	await expectAverage(page, null);
 	await expect(fourStars).toBeFocused();
 });
 
@@ -1431,10 +1495,14 @@ test('requests a recipe at the servings shown, and a "No recipe" dish, for the M
 	await open(page, `/recipes/${recipeId}`);
 	await page.getByRole('button', { name: 'More servings' }).click();
 	await expect(page).toHaveURL(new RegExp(`/recipes/${recipeId}\\?servings=3$`));
-	// Saved on tap, and Requested takes the button's place, at the same servings.
+	const recipeTop = async () => (await section(page, 'Ingredients').boundingBox())!.y;
+	const shownAt = await recipeTop();
+	// Saved on tap, and Requested takes the button's place beside Cook, at the same servings,
+	// without moving the page.
 	await requestButton(page).click();
 	await expect(requested(page)).toBeFocused();
 	await expect(requestButton(page)).toHaveCount(0);
+	expect(await recipeTop()).toBe(shownAt);
 	await expect(page).toHaveURL(new RegExp(`/recipes/${recipeId}\\?servings=3$`));
 	await expect(page.getByRole('status')).toHaveText('3 servings');
 
@@ -2020,41 +2088,88 @@ test('keeps focus on the servings control at its limits', async ({ page, db, per
 	await expect(page.getByRole('button', { name: 'Fewer servings' })).toBeFocused();
 });
 
-test('prints the recipe at the servings shown, without navigation or buttons', async ({
+test('prints the recipe at the servings shown, without navigation, buttons or ratings', async ({
 	page,
 	db,
 	person
 }) => {
-	const dishId = addRecipe(db, person.householdId, { ...scaled, tags: ['Dinner'] });
+	// 4:3, as a phone takes one.
+	const jpeg = await makeJpeg(page, { width: 800, height: 600 });
+	const dishId = addRecipe(db, person.householdId, {
+		...scaled,
+		tags: ['Dinner'],
+		prepMinutes: 10,
+		cookMinutes: 20,
+		notes: 'Serve warm.',
+		photoKey: addPhotoFiles(jpeg, jpeg)
+	});
+	db.prepare('update dishes set tried = 1, source = ?, calories = 300 where id = ?').run(
+		"Grandma's cookbook",
+		dishId
+	);
+	db.prepare(
+		'insert into dish_ratings (household_id, dish_id, user_id, stars) values (?, ?, ?, 4)'
+	).run(person.householdId, dishId, person.userId);
 	await open(page, `/recipes/${dishId}?servings=6`);
 	const header = page.getByRole('banner');
 	const tabs = page.getByRole('navigation', { name: 'Main' });
+	const summary = page.locator('.summary');
+	const ratings = page.getByRole('heading', { name: 'Ratings', exact: true });
 	const serves = page.getByText('Serves 6', { exact: true });
+	const photo = page.locator('img.photo');
+	await loadedWidth(photo);
+	const photoBox = async () => (await photo.boundingBox())!;
+
+	// On screen, the photo fills the width, cropped to 16:9.
+	const shown = await photoBox();
+	expect(shown.width).toBe((await section(page, 'Ingredients').boundingBox())!.width);
+	expect(shown.width / shown.height).toBeCloseTo(16 / 9, 1);
 	await expect(header).toBeVisible();
 	await expect(tabs).toBeVisible();
+	await expect(summary).toBeVisible();
+	await expect(ratings).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Print' })).toBeVisible();
 	await expect(requestButton(page)).toBeVisible();
 	await expect(serves).toBeHidden();
 
+	// Printed, the whole photo and the recipe, with "Serves 6" in the servings control's place.
 	await page.emulateMedia({ media: 'print' });
+	const printed = await photoBox();
+	expect(printed.width / printed.height).toBeCloseTo(4 / 3, 1);
+	await expect(page.getByRole('heading', { name: 'Scaling test', level: 1 })).toBeVisible();
+	await expect(page.getByRole('list', { name: 'Tags' })).toBeVisible();
+	await expect(page.locator('.times')).toHaveText(/Prep\s*10 min\s*Cook\s*20 min\s*Total\s*30 min/);
+	await expect(serves).toBeVisible();
+	await expect(ingredients(page).nth(0)).toHaveText('3/4 cup Milk');
+	await expect(steps(page)).toHaveCount(2);
+	await expect(section(page, 'Notes')).toContainText('Serve warm.');
+	await expect(section(page, 'Details').locator('.source')).toHaveText("Grandma's cookbook");
+	await expect(section(page, 'Details').locator('dl > div')).toHaveText([/Calories\s*300/]);
+	// Without navigation, buttons, the line under the name, Cook and Request, or Ratings.
 	await expect(header).toBeHidden();
 	await expect(tabs).toBeHidden();
 	await expect(page.getByRole('button')).toHaveCount(0);
+	await expect(page.getByRole('checkbox')).toHaveCount(0);
 	for (const link of ['‹ Recipes', 'Cook', 'Edit']) {
 		await expect(page.getByRole('link', { name: link, exact: true })).toBeHidden();
 	}
 	await expect(page.getByRole('status')).toBeHidden();
-	await expect(serves).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Scaling test', level: 1 })).toBeVisible();
-	await expect(ingredients(page).nth(0)).toHaveText('3/4 cup Milk');
-	await expect(steps(page)).toHaveCount(2);
+	await expect(summary).toBeHidden();
+	await expect(ratings).toBeHidden();
 
-	// Once requested, Requested is left out too, at the same servings.
+	// Once requested and archived, Requested, Archived and Restore are left out too, at the same
+	// servings.
 	await page.emulateMedia({ media: 'screen' });
 	await requestButton(page).click();
 	await expect(requested(page)).toBeVisible();
+	db.prepare('update dishes set archived_at = ? where id = ?').run(Date.now(), dishId);
+	await page.reload();
+	await expect(page.getByText('Archived', { exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Restore' })).toBeVisible();
 	await page.emulateMedia({ media: 'print' });
 	await expect(requested(page)).toBeHidden();
+	await expect(page.getByText('Archived', { exact: true })).toBeHidden();
+	await expect(page.getByRole('button')).toHaveCount(0);
 	await expect(serves).toBeVisible();
 });
 
@@ -2331,14 +2446,18 @@ test('finds recipes by name and tag, and archives and restores one', async ({
 	await expect(page).toHaveURL(/\?q=l$/);
 	await expect(names).toHaveText(['Chili', 'Lemon bars']);
 
-	// A recipe with nothing in it yet.
+	// A recipe with nothing in it yet says so, with no button of its own: Edit is beside the name.
 	await page.goto(`/recipes/${tacosId}`);
-	await expect(page.getByText('No recipe yet.')).toBeVisible();
+	const noRecipe = page.locator('section', { hasText: 'No recipe yet.' });
+	await expect(noRecipe).toBeVisible();
+	await expect(noRecipe.getByRole('link')).toHaveCount(0);
+	await expect(noRecipe.getByRole('button')).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'Edit' })).toHaveAttribute(
 		'href',
 		`/recipes/${tacosId}/edit`
 	);
 	await expect(page.getByRole('link', { name: 'Cook' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Print' })).toHaveCount(0);
 
 	// Archive asks first, then the recipe leaves the list.
 	await open(page, '/recipes');
@@ -2828,7 +2947,7 @@ test("can't see or change another household's recipe or its photo", async ({
 	await signInAs(db, context, baseURL, other.userId);
 	await page.goto(`/recipes/${dishId}`);
 	await expect(page.getByRole('heading', { name: 'Secret stew' })).toBeVisible();
-	await expect(page.getByRole('list', { name: 'Ratings' }).getByRole('listitem')).toHaveText([
+	await expect(page.getByRole('list', { name: 'Who rated' }).getByRole('listitem')).toHaveText([
 		`${rater} ★★★★☆`
 	]);
 	await expectJpeg(page, `/photos/${key}.jpg`);
@@ -2925,4 +3044,190 @@ test('puts the prep note under amount and unit on a phone too narrow for it besi
 	expect(await where(prepNote)).toMatchObject({ x: across.x, width: across.width });
 	const hidden = (input: HTMLInputElement) => input.scrollWidth - input.clientWidth;
 	expect(await prepNote.evaluate(hidden)).toBe(0);
+});
+
+test('lays out the recipe in sections, top to bottom (MEA-285)', async ({ page, db, person }) => {
+	const jpeg = await makeJpeg(page, { width: 800, height: 600 });
+	const dishId = addRecipe(db, person.householdId, {
+		...cookable,
+		prepMinutes: 15,
+		cookMinutes: 60,
+		tags: ['Dessert', 'Baking'],
+		photoKey: addPhotoFiles(jpeg, jpeg)
+	});
+	db.prepare('update dishes set tried = 1, source = ?, calories = 420 where id = ?').run(
+		'https://example.com/pound-cake',
+		dishId
+	);
+	db.prepare(
+		'insert into dish_ratings (household_id, dish_id, user_id, stars) values (?, ?, ?, 5)'
+	).run(person.householdId, dishId, person.userId);
+	const where = async (locator: Locator) => (await locator.boundingBox())!;
+	/** Checks each part starts under the one before it. */
+	async function expectInOrder(parts: Locator[]) {
+		let above = 0;
+		for (const part of parts) {
+			const box = await where(part);
+			expect(box.y).toBeGreaterThanOrEqual(above);
+			above = box.y + box.height;
+		}
+	}
+	/** Checks the second is at the right of the first, on the same row. */
+	async function expectBeside(left: Locator, right: Locator) {
+		const first = await where(left);
+		const second = await where(right);
+		expect(second.x).toBeGreaterThanOrEqual(first.x + first.width);
+		expect(second.y).toBeLessThan(first.y + first.height);
+		expect(first.y).toBeLessThan(second.y + second.height);
+	}
+	const name = page.getByRole('heading', { name: 'Pound cake', level: 1 });
+	const cook = page.getByRole('link', { name: 'Cook', exact: true });
+	const ratings = section(page, 'Ratings');
+	await open(page, `/recipes/${dishId}`);
+
+	// In the order it's used: what the dish is, what to do with it, the recipe, details about it,
+	// what the household thought of it, and managing it.
+	await expectInOrder([
+		page.getByRole('link', { name: '‹ Recipes', exact: true }),
+		page.locator('img.photo'),
+		name,
+		page.locator('.summary'),
+		page.locator('.times'),
+		page.getByRole('list', { name: 'Tags' }),
+		cook,
+		section(page, 'Ingredients'),
+		section(page, 'Steps'),
+		section(page, 'Notes'),
+		section(page, 'Details'),
+		ratings,
+		page.getByRole('button', { name: 'Print' })
+	]);
+	await expectAverage(page, '★ 5 (1)');
+	await expect(page.locator('.summary .badge')).toHaveText('Tried');
+	await expectBeside(name, page.getByRole('link', { name: 'Edit', exact: true }));
+	await expectBeside(
+		page.getByRole('button', { name: 'Print' }),
+		page.getByRole('button', { name: 'Archive' })
+	);
+
+	// Cook fills its row, and Request keeps its own width beside it.
+	await expectBeside(cook, requestButton(page));
+	const row = await where(section(page, 'Ingredients'));
+	const cookBox = await where(cook);
+	const requestBox = await where(requestButton(page));
+	expect(cookBox.x).toBe(row.x);
+	expect(requestBox.x + requestBox.width).toBeCloseTo(row.x + row.width, 0);
+	expect(requestBox.x - (cookBox.x + cookBox.width)).toBeLessThanOrEqual(8);
+	expect(requestBox.width).toBeLessThan(cookBox.width);
+
+	// Details has the source and the nutrition, each under its label. Ratings has Tried it, then
+	// Your rating with the stars, then Everyone.
+	await expect(section(page, 'Details').getByRole('heading', { level: 3 })).toHaveText([
+		'Source',
+		'Nutrition per serving'
+	]);
+	await expectInOrder([
+		ratings.getByRole('checkbox', { name: 'Tried it' }),
+		ratings.getByRole('group', { name: 'Your rating' }),
+		ratings.locator('.everyone')
+	]);
+	await expectBeside(
+		ratings.getByText('Your rating', { exact: true }),
+		ratings.getByRole('group', { name: 'Your rating' })
+	);
+	await expect(ratings.locator('.everyone')).toContainText('Everyone');
+
+	// Either part of Details is left out when it's empty, and the card when both are.
+	const sourceId = addRecipe(db, person.householdId, { name: 'Oatmeal', steps: 'Simmer.' });
+	db.prepare("update dishes set source = 'A cookbook' where id = ?").run(sourceId);
+	await open(page, `/recipes/${sourceId}`);
+	await expect(section(page, 'Details').getByRole('heading', { level: 3 })).toHaveText([
+		'Source'
+	]);
+	const nutritionId = addRecipe(db, person.householdId, { name: 'Toast', steps: 'Toast.' });
+	db.prepare('update dishes set calories = 150 where id = ?').run(nutritionId);
+	await open(page, `/recipes/${nutritionId}`);
+	await expect(section(page, 'Details').getByRole('heading', { level: 3 })).toHaveText([
+		'Nutrition per serving'
+	]);
+	const plainId = addRecipe(db, person.householdId, { name: 'Rice', steps: 'Steam.' });
+	await open(page, `/recipes/${plainId}`);
+	await expect(section(page, 'Steps')).toBeVisible();
+	await expect(section(page, 'Details')).toHaveCount(0);
+	// With steps but no ingredients, the servings control is in the Steps heading.
+	await expect(section(page, 'Steps').getByRole('button', { name: 'More servings' })).toBeVisible();
+});
+
+test('starts the ingredients on the first screen of a 448 × 843 phone (MEA-285)', async ({
+	page,
+	db,
+	person
+}) => {
+	// The phone MEA-250 was sent from, with a recipe that has a photo, three tags, all three times
+	// and the line under its name.
+	const jpeg = await makeJpeg(page, { width: 1600, height: 1200 });
+	const dishId = addRecipe(db, person.householdId, {
+		...cookable,
+		prepMinutes: 20,
+		cookMinutes: 70,
+		tags: ['Comfort food', 'Winter', 'Make ahead'],
+		photoKey: addPhotoFiles(jpeg, jpeg)
+	});
+	db.prepare('update dishes set tried = 1 where id = ?').run(dishId);
+	db.prepare(
+		'insert into dish_ratings (household_id, dish_id, user_id, stars) values (?, ?, ?, 4)'
+	).run(person.householdId, dishId, person.userId);
+	await page.setViewportSize({ width: 448, height: 843 });
+	await open(page, `/recipes/${dishId}`);
+	await loadedWidth(page.locator('img.photo'));
+	await expect(page.locator('.times')).toContainText('Total');
+	const tabBarTop = await page
+		.getByRole('navigation', { name: 'Main' })
+		.evaluate((bar) => bar.getBoundingClientRect().top);
+	const first = (await ingredients(page).first().boundingBox())!;
+	expect(first.y + first.height).toBeLessThanOrEqual(tabBarTop);
+});
+
+test('puts the servings control under Ingredients on a phone too narrow for it beside it', async ({
+	page,
+	db,
+	person
+}) => {
+	const dishId = addRecipe(db, person.householdId, scaled);
+	const where = async (locator: Locator) => (await locator.boundingBox())!;
+	const heading = page.getByRole('heading', { name: 'Ingredients', level: 2 });
+	const fewer = page.getByRole('button', { name: 'Fewer servings' });
+	const more = page.getByRole('button', { name: 'More servings' });
+	const yourRating = section(page, 'Ratings').getByText('Your rating', { exact: true });
+	const stars = page.getByRole('group', { name: 'Your rating' });
+	await open(page, `/recipes/${dishId}?servings=12`);
+
+	// On the Pixel 7 the tests run as, the control is at the right of the heading, and the stars
+	// are beside "Your rating".
+	const beside = await where(heading);
+	expect((await where(fewer)).x).toBeGreaterThan(beside.x + beside.width);
+	expect((await where(fewer)).y).toBeLessThan(beside.y + beside.height);
+	const label = await where(yourRating);
+	expect((await where(stars)).y).toBeLessThan(label.y + label.height);
+
+	// On a 320 px phone the control goes under the heading, still in its card, with "Scaled from"
+	// under it, and the stars go under "Your rating". The page doesn't scroll sideways (MEA-159).
+	await page.setViewportSize({ width: 320, height: 640 });
+	const above = await where(heading);
+	const control = await where(fewer);
+	expect(control.y).toBeGreaterThanOrEqual(above.y + above.height);
+	expect((await where(more)).y).toBe(control.y);
+	const card = await where(section(page, 'Ingredients'));
+	const right = await where(more);
+	expect(right.x + right.width).toBeLessThanOrEqual(card.x + card.width);
+	expect((await where(page.getByText('Scaled from 2 servings.'))).y).toBeGreaterThanOrEqual(
+		control.y + control.height
+	);
+	const under = await where(yourRating);
+	expect((await where(stars)).y).toBeGreaterThanOrEqual(under.y + under.height);
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+		)
+	).toBe(0);
 });

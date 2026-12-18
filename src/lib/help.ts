@@ -109,13 +109,12 @@ export const HELP: Record<HelpRouteId, Help> = {
 	'/(app)/recipes/[id]': {
 		title: 'Recipe',
 		points: [
-			'Change the servings with − and +, and the ingredient amounts change to match.',
+			'Cook opens a big-text view to cook from. Request adds this dish to Requests on the Menu, and then says Requested.',
+			'Change the servings with − and + beside Ingredients, and the amounts change to match.',
 			"A step with amounts that don't change with the servings says so.",
-			'Cook opens a big-text view to cook from.',
-			'Print prints the recipe at the servings shown.',
-			'Edit changes the recipe. Archive hides it from Recipes, and past dinners keep it.',
-			"Tried it and your stars save as soon as you tap them. Tap your star again to clear it. Everyone's ratings are listed under them.",
-			'Request adds this dish to Requests on the Menu, and then says Requested.'
+			'Edit, beside the name, changes the recipe.',
+			"Ratings, after the recipe, has Tried it and your stars, which save as soon as you tap them. Tap your star again to clear it. Everyone's ratings are listed under yours.",
+			'Print and Archive are at the end. Print prints the recipe at the servings shown. Archive hides it from Recipes, and past dinners keep it.'
 		]
 	},
 	'/(app)/recipes/[id]/edit': {
