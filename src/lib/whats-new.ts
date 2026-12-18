@@ -14,6 +14,17 @@ export type Release = {
 /** Newest first. */
 export const RELEASES: [Release, ...Release[]] = [
 	{
+		version: '1.27',
+		released: '2026-12-18',
+		lines: [
+			"The recipe page has a new look, with the ingredients higher up. Edit is now beside the recipe's name, Request beside Cook, and the servings beside Ingredients. Tried it and your stars are now in Ratings, after the recipe, and Print and Archive are at the end.",
+			"Completed requests are now on a page of their own, so the Menu doesn't get longer as more requests are completed. Tap Completed requests, under Requests on the Menu, to see them.",
+			"On a day's page, swipe left for the next day or right for the previous one, as swiping the days on the Menu changes the week.",
+			"On a day's page, leaving while a change is still on its way, such as a dish's role, Clear, Copy a dinner, Add to party list or a request's Add, now keeps you where you went, such as the week, instead of taking you back to the day's page.",
+			'Grocery lines that a party list adds to or takes from, such as with Add to Groceries or checking something off, no longer show amounts like 3.3000000000000003 when you open them.'
+		]
+	},
+	{
 		version: '1.26',
 		released: '2026-12-14',
 		lines: [
