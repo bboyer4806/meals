@@ -770,11 +770,12 @@ for any line leaving To Order.
 
 - Amounts can be typed as `2`, `1.5`, `1 1/2`, `1/2` or `½`, and are stored as numbers.
 - The sums a duplicate warning shows and suggests (6.4), the rest Got fewer leaves, a line undone
-  into another (6.2), and the lines a party list adds to, takes from or splits (6.15, MEA-267) are
-  rounded to 9 decimal places. That drops the noise binary arithmetic leaves, so 1.1 + 2.2 is 3.3
-  rather than 3.3000000000000003, and keeps a line in step with party quantities in another unit
-  (6.15). Rounded to 3 places, a rest of 5 oz on a line in lb (0.3125 lb) would become 0.313 lb and
-  leave 0.0005 lb behind when the party's part is checked off (MEA-92).
+  into another (6.2), the lines a party list adds to, takes from or splits (6.15, MEA-267), and the
+  amounts Add to party list works out (6.15, MEA-321) are rounded to 9 decimal places. That drops
+  the noise binary arithmetic leaves, so 1.1 + 2.2 is 3.3 rather than 3.3000000000000003, and keeps
+  a line in step with party quantities in another unit (6.15). Rounded to 3 places, a rest of 5 oz
+  on a line in lb (0.3125 lb) would become 0.313 lb and leave 0.0005 lb behind when the party's
+  part is checked off (MEA-92).
 - The grocery list, party lists, Grocery History and a recipe's nutrition show numbers to 2 decimal
   places, without trailing zeros (1.5, 0.33), and one above zero as at least 0.01, never 0
   (MEA-92).

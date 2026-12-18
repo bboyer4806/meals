@@ -250,6 +250,9 @@ type ScaledAmount = { amount: number | null; unit: string | null };
  * don't all convert to one unit: volume with volume, weight with weight, and a custom unit or a
  * count only with the same (6.5). A volume or weight is in the unit whose range holds the total
  * (6.6), as the pantry checklist's totals were (6.8), and a custom unit or a count keeps its unit.
+ * The quantity is rounded to 9 decimal places in its final unit, dropping the floating point noise
+ * scaling, adding up and converting leave (6.5, MEA-321): rounded before converting, 1.1 + 2.2
+ * cups would still come to 3.2999999999999994 cups.
  */
 function totalAmount(amounts: ScaledAmount[]): { quantity: number; unit: string | null } | null {
 	const first = amounts[0];
@@ -261,10 +264,10 @@ function totalAmount(amounts: ScaledAmount[]): { quantity: number; unit: string 
 		sum += amount * factor;
 	}
 	const known = first.unit === null ? undefined : knownUnit(first.unit);
-	if (known === undefined) return { quantity: sum, unit: first.unit };
+	if (known === undefined) return { quantity: roundQuantity(sum), unit: first.unit };
 	const base = toBase(sum, known);
 	const unit = bestUnit(known.kind, base);
-	return { quantity: base / unit.size, unit: unit.code };
+	return { quantity: roundQuantity(base / unit.size), unit: unit.code };
 }
 
 /** A party list the household has, or a new one by this name, checked as partyListName checks it. */

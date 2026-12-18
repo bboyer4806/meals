@@ -1003,6 +1003,44 @@ describe("a dinner's ingredients", () => {
 		]);
 	});
 
+	it('puts amounts on the list without floating point noise, to 9 decimal places (MEA-321)', () => {
+		const pudding = makeDish(
+			householdId,
+			recipe('Pudding', { ingredients: [ingredient('Milk', 1.1, 'cup')] })
+		);
+		const pancakes = makeDish(
+			householdId,
+			recipe('Pancakes', { ingredients: [ingredient('Milk', 2.2, 'cup')] })
+		);
+		const paella = makeDish(
+			householdId,
+			recipe('Paella', {
+				ingredients: [ingredient('Saffron', 0.1, 'g'), ingredient('Lemons', 0.7)]
+			})
+		);
+		const burgers = makeDish(
+			householdId,
+			recipe('Burgers', { ingredients: [ingredient('Mayonnaise', 2, 'tbsp')] })
+		);
+		const slaw = makeDish(
+			householdId,
+			recipe('Slaw', { ingredients: [ingredient('Mayonnaise', 1, 'tsp')] })
+		);
+		const cookout = newList('Cookout');
+		// Each recipe is for 4.
+		addDinner(partyDinner([pudding, pancakes], 4), { listId: cookout });
+		addDinner(partyDinner([paella], 12), { listId: cookout });
+		addDinner(partyDinner([burgers, slaw], 4), { listId: cookout });
+		// Unrounded, 1.1 + 2.2 cups is 3.3000000000000003, 3 times 0.1 g and 0.7 are
+		// 0.30000000000000004 and 2.0999999999999996, and 2 tbsp + 1 tsp is 2.3333333333333335 tbsp.
+		expect(thingsOn(cookout)).toEqual([
+			['Lemons', 2.1, null],
+			['Mayonnaise', 2.333333333, 'tbsp'],
+			['Milk', 3.3, 'cup'],
+			['Saffron', 0.3, 'g']
+		]);
+	});
+
 	it("adds an item with no amount, or amounts that don't add up, once at 1 with no unit", () => {
 		const burgers = makeDish(
 			householdId,
