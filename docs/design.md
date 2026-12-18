@@ -1991,12 +1991,9 @@ does. Today's card stands out by more than its color: a thicker accent border, i
 in a filled accent circle, a larger image, and "Tonight" over its first dinner. It keeps them when
 nothing is planned, with a dashed accent border.
 
-On a screen wider than 48rem (768 px at the browser's usual text size), as on a computer, the
-cards sit side by side, two to a row, Sunday to Saturday reading left to right, then down, and
-cards side by side are as tall as each other, so more of the week is on screen at once for
-planning and dragging (MEA-222). The days before today stay lines across the whole week, one
-under another as on a phone, so they're cut off no sooner, and a week that has passed is all
-lines, one under another. A phone keeps one day under another.
+On every screen, a computer's too, the days run one under another, Sunday to Saturday, each as
+wide as the week, rather than today's and later cards two to a row on a wider screen (MEA-317,
+replacing MEA-222).
 
 On a touch screen, swiping the days sideways changes the week as the arrows do, address included
 (MEA-45): to the left for the next week and to the right for the previous one, one week per swipe
@@ -2019,8 +2016,8 @@ With reduced motion, the days go straight into place. Tapping a day opens its di
 
 Dragging a planned day onto another day of the week works like Move to another date (2.2.2, 6.9):
 all of its dinners, with their labels, swap with the other day's, or move there when nothing is
-planned, and the week stays open. Days before today, today and the days after drag alike, as lines,
-as cards or as cards side by side (MEA-284, MEA-222); "Not planned" days can't be dragged, but take
+planned, and the week stays open. Days before today, today and the days after drag alike, as lines
+or as cards (MEA-284); "Not planned" days can't be dragged, but take
 a day dropped on them. A mouse or trackpad drags once it moves a few pixels, so a click without that
 still opens the day. A finger holds the day still for half a second first, as it holds a line on the
 Grocery list (MEA-309), so a tap still opens the day, and a finger that moves 10 pixels before then

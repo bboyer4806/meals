@@ -1340,7 +1340,7 @@ test.describe('dragging the days before today', () => {
 });
 
 /**
- * Where each of a week's days sits (design 7, Menu; MEA-222): its row, counted from the top, and
+ * Where each of a week's days sits (design 7, Menu; MEA-317): its row, counted from the top, and
  * its column, counted from the left, or "across" for one as wide as the week.
  */
 function placed(week: Locator) {
@@ -1363,133 +1363,25 @@ function shownWeek(page: Page) {
 	return page.locator('ol.days:not(.beside)');
 }
 
-/** Where a week of cards sits on a computer: two to a row, Sunday to Saturday (MEA-222). */
-const CARDS_IN_COLUMNS = [
-	[1, 1],
-	[1, 2],
-	[2, 1],
-	[2, 2],
-	[3, 1],
-	[3, 2],
-	[4, 1]
-];
-
-/** Where a week sits on a phone, or a week of lines anywhere: one day under another. */
+/** Where a week's days sit on every screen: one under another (MEA-317). */
 const ONE_UNDER_ANOTHER = Array.from({ length: 7 }, (_, index) => [index + 1, 'across']);
 
-// On a computer, the cards sit side by side, and the days before today stay lines across the
-// week (design 7, Menu; MEA-222).
+// On a computer too, the days run one under another, the days before today's lines and the cards
+// alike (design 7, Menu; MEA-317).
 test.describe('on a computer', () => {
-	test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 800 } });
+	// The window MEA-317's feedback came from.
+	test.use({ isMobile: false, hasTouch: false, viewport: { width: 1920, height: 855 } });
 
-	test("lays the cards out two to a row, Sunday to Saturday left to right, and the days before today's lines across the week (MEA-222)", async ({
+	test('lays the days out one under another, Sunday to Saturday, as on a phone (MEA-317)', async ({
 		page,
-		db,
-		person
+		person: _signedIn
 	}) => {
-		const dish = (name: string) => addRecipe(db, person.householdId, { name });
-		const [chicken, potatoes, beans, pizza] = [
-			'Baked chicken',
-			'Mashed potatoes',
-			'Green beans',
-			'Pizza'
-		].map(dish) as [number, number, number, number];
+		// This week, with a line for each day before today, and next week, all cards.
 		const sunday = sundayOf(today());
-		const [wed, thu] = [addDays(sunday, 3), addDays(sunday, 4)];
-		addDinner(db, person.householdId, sunday, {
-			dishes: [
-				[chicken, 'main'],
-				[potatoes, 'side'],
-				[beans, 'side']
-			]
-		});
-		addDinner(db, person.householdId, wed, { dishes: [[pizza, 'main']] });
-		addDinner(db, person.householdId, thu, {
-			type: 'leftovers',
-			note: 'Baked chicken\nThe rest of the potatoes\nGreen beans too'
-		});
-		// This week as it shows on its Wednesday.
-		await asIfToday(page, wed);
-		await open(page, '/groceries');
-		await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Menu' }).click();
-		await expect(day(page, wed).locator('.tonight')).toHaveText('Tonight');
-
-		// Sunday to Tuesday are lines across the week, one under another, and Wednesday to
-		// Saturday are cards two to a row, reading left to right, then down.
-		await expect
-			.poll(() => placed(shownWeek(page)))
-			.toEqual([
-				[1, 'across'],
-				[2, 'across'],
-				[3, 'across'],
-				[4, 1],
-				[4, 2],
-				[5, 1],
-				[5, 2]
-			]);
-		// A line is cut off no sooner than on a page of lines.
-		expect(await cutOff(line(page, sunday))).toBe(false);
-		// Today stands out as before, and is as tall as Thursday beside it, whose note is longer.
-		const tonight = day(page, wed);
-		await expect(tonight).toHaveAttribute('aria-current', 'date');
-		await expect(tonight).toHaveCSS('border-top-width', '2px');
-		await expect(tonight).toHaveCSS('border-top-color', ACCENT);
-		expect((await size(tonight)).height).toBe((await size(day(page, thu))).height);
-		expect(await sideways(page)).toBe(0);
-
-		// The arrows open a week of cards, and a week of lines, laid out the same way. The weeks'
-		// data comes as it is from here on, and each week shows before the next arrow is clicked.
-		await page.unrouteAll({ behavior: 'ignoreErrors' });
-		await arrow(page, 'Next week').click();
-		await expect(weekLabel(page)).toHaveText(weekName(addDays(sunday, 7)));
-		await expect.poll(() => placed(shownWeek(page))).toEqual(CARDS_IN_COLUMNS);
-		await arrow(page, 'Previous week').click();
-		await expect(weekLabel(page)).toHaveText(weekName(sunday));
-		await arrow(page, 'Previous week').click();
-		await expect(weekLabel(page)).toHaveText(weekName(addDays(sunday, -7)));
-		await expect.poll(() => placed(shownWeek(page))).toEqual(ONE_UNDER_ANOTHER);
-
-		// A phone keeps one day under another, cards included.
-		await page.setViewportSize({ width: 412, height: 915 });
-		await page.goto(`/menu?week=${addDays(sunday, 7)}`);
-		await expect.poll(() => placed(shownWeek(page))).toEqual(ONE_UNDER_ANOTHER);
-	});
-
-	test("swaps two days' dinners dragged from one column to the other (MEA-222)", async ({
-		page,
-		db,
-		person
-	}) => {
-		// Next week's days are all cards: Sunday is the first row's left, and Friday the third
-		// row's right.
-		const sunday = addDays(sundayOf(today()), 7);
-		const fri = addDays(sunday, 5);
-		const tacos = addRecipe(db, person.householdId, { name: 'Chicken tacos' });
-		const tacosId = addDinner(db, person.householdId, sunday, { dishes: [[tacos, 'main']] });
-		const noodlesId = addDinner(db, person.householdId, fri, {
-			type: 'eat_out',
-			restaurantName: 'Noodle Bar'
-		});
-		await open(page, `/menu?week=${sunday}`);
-		await expect.poll(() => placed(shownWeek(page))).toEqual(CARDS_IN_COLUMNS);
-
-		const center = async (date: string) => {
-			const box = await day(page, date).boundingBox();
-			if (!box) throw new Error(`No card for ${date}`);
-			return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-		};
-		const from = await center(sunday);
-		await page.mouse.move(from.x, from.y);
-		await page.mouse.down();
-		const to = await center(fri);
-		await page.mouse.move(to.x, to.y, { steps: 8 });
-		await expect(day(page, fri)).toHaveClass(/\btarget\b/);
-		await page.mouse.up();
-		await expect(day(page, sunday).locator('.lead')).toHaveText('Noodle Bar');
-		await expect(day(page, fri).locator('.lead')).toHaveText('Chicken tacos');
-		await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sunday}$`));
-		expect(dinnerRow(db, person.householdId, sunday)?.id).toBe(noodlesId);
-		expect(dinnerRow(db, person.householdId, fri)?.id).toBe(tacosId);
+		for (const week of [sunday, addDays(sunday, 7)]) {
+			await open(page, `/menu?week=${week}`);
+			await expect.poll(() => placed(shownWeek(page))).toEqual(ONE_UNDER_ANOTHER);
+		}
 	});
 });
 
@@ -2133,10 +2025,7 @@ test('goes to the week after a save, which says Saved on that day for a moment',
 // and on a computer (design 7, Dinner; MEA-192, MEA-243). A dinner with a long note on every other
 // day puts the saved day below the screen as the week opens.
 
-/**
- * A note eight lines long, which with one on each day puts Thursday below the screen, on a phone
- * and on a computer, where the cards are two to a row (MEA-222).
- */
+/** A note eight lines long, which with one on each day puts Thursday below the screen. */
 const EIGHT_LINES = [
 	'Shop on the way home',
 	'Set the table early',
@@ -8143,13 +8032,13 @@ test.describe('dragging days in the week with a finger', () => {
 		);
 	});
 
-	test('neither scrolls the page nor swipes the week while a finger drags a day, from one column to the other too (MEA-222)', async ({
+	test('neither scrolls the page nor swipes the week while a finger drags a day', async ({
 		page,
 		db,
 		person
 	}) => {
 		const week = nextWeek();
-		const [sun, mon, , wed] = week;
+		const [sun, , , wed] = week;
 		// A few lines on every day, so the week goes past the bottom of the screen.
 		const dinners = week.map((date) =>
 			addDinner(db, person.householdId, date, { type: 'leftovers', note: `${date}\nTwo\nThree` })
@@ -8177,19 +8066,6 @@ test.describe('dragging days in the week with a finger', () => {
 		expect(page.url()).toBe(url);
 		await expect(weekLabel(page)).toHaveText(weekName(sun));
 		week.forEach((date, index) => expect(ids(db, person.householdId, date)).toEqual([dinners[index]]));
-
-		// On a wide touch screen, Sunday's card drags across onto Monday's, beside it, which a
-		// swipe that far would have changed the week for.
-		await page.setViewportSize({ width: 1024, height: 768 });
-		await expect.poll(() => placed(shownWeek(page))).toEqual(CARDS_IN_COLUMNS);
-		await drag(page, sun, mon);
-		await expect(day(page, sun).locator('.note')).toContainText(mon);
-		await expect(day(page, mon).locator('.note')).toContainText(sun);
-		await expect(page.locator('.beside')).toHaveCount(0);
-		expect(page.url()).toBe(url);
-		await expect(weekLabel(page)).toHaveText(weekName(sun));
-		expect(ids(db, person.householdId, sun)).toEqual([dinners[1]]);
-		expect(ids(db, person.householdId, mon)).toEqual([dinners[0]]);
 	});
 
 	test('changes nothing let go where it started or outside the days, with a second finger, or when the touch is canceled, and opens no day', async ({
@@ -8730,31 +8606,6 @@ test.describe('swiping between weeks', () => {
 		await expect.poll(() => offset(wednesday, start)).toBe(0);
 		await expect(page.locator('.beside')).toHaveCount(0);
 		await showsWeek(page, sunday, { [mon]: 'Taco night' });
-	});
-
-	test('swipes the week on a wide touch screen, with the week beside the days two to a row as they are (MEA-222)', async ({
-		page,
-		db,
-		person
-	}) => {
-		await page.setViewportSize({ width: 1024, height: 768 });
-		const next = addDays(sundayOf(today()), 7);
-		const after = addDays(next, 7);
-		const afterTue = addDays(after, 2);
-		addDinner(db, person.householdId, afterTue, { type: 'leftovers', note: 'Pizza' });
-		await open(page, `/menu?week=${next}`);
-		await expect.poll(() => placed(shownWeek(page))).toEqual(CARDS_IN_COLUMNS);
-
-		// To the left, the week after comes in from the right, its cards two to a row too.
-		const finger = await press(day(page, addDays(next, 3)));
-		await finger.move(-100);
-		await expect(page.locator('.next-week .day')).toHaveText(
-			weekDays(after, { [afterTue]: 'Pizza' })
-		);
-		expect(await placed(page.locator('ol.next-week'))).toEqual(CARDS_IN_COLUMNS);
-		await finger.lift();
-		await showsWeek(page, after, { [afterTue]: 'Pizza' });
-		await expect.poll(() => placed(shownWeek(page))).toEqual(CARDS_IN_COLUMNS);
 	});
 
 	test('slides the days on into the week a swipe opens, from the side it comes in from', async ({
