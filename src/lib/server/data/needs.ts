@@ -41,7 +41,7 @@ export const TOLERANCE = 1e-9;
  * adding and subtracting leaves: 1.1 + 2.2 is 3.3, not 3.3000000000000003 (6.5, MEA-92). That
  * moves it by at most half of TOLERANCE, so a line stays in step with its party quantities (6.15).
  */
-function roundQuantity(quantity: number): number {
+export function roundQuantity(quantity: number): number {
 	return Math.round(quantity * 1e9) / 1e9;
 }
 

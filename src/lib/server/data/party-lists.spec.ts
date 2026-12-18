@@ -337,6 +337,23 @@ describe('adding to Groceries', () => {
 		expect(linesOf('Soda')).toEqual([]);
 		expect(getPartyList(householdId, birthday).items.map((t) => t.itemName)).toEqual(['Chips']);
 	});
+
+	it('adds to a line without floating point noise (MEA-267)', () => {
+		const birthday = newList('Birthday');
+		addRegular('Turkey', 1.1, 'lb');
+		addToList(birthday, addThing(birthday, 'Turkey', 2.2, 'lb'));
+		expect(linesOf('Turkey')).toEqual([['to_order', 3.3, 'lb']]);
+	});
+
+	it('puts what’s still needed on a new line without floating point noise (MEA-267)', () => {
+		const birthday = newList('Birthday');
+		const cheese = addThing(birthday, 'Cheese', 0.3, 'lb');
+		markBought(householdId, birthday, cheese.id, undefined, NOON);
+		setPartyItemQuantity(householdId, birthday, cheese.id, 0.4, NOON);
+		// 0.4 less the 0.3 bought is 0.10000000000000003 in floating point.
+		addToList(birthday, cheese);
+		expect(linesOf('Cheese')).toEqual([['to_order', 0.1, 'lb']]);
+	});
 });
 
 describe('buying on Groceries', () => {
@@ -489,6 +506,22 @@ describe('checking off on a party list', () => {
 		expect(thing(birthday, 'Cups')).toMatchObject({ bought: 10, onGroceries: 0, done: true });
 		expect(linesOf('Cups')).toEqual([['received', 6, null]]);
 	});
+
+	it('splits a line without floating point noise (MEA-267)', () => {
+		const birthday = newList('Birthday');
+		addRegular('Turkey', 1, 'lb');
+		const turkey = addThing(birthday, 'Turkey', 3.3, 'lb');
+		addToList(birthday, turkey);
+		// 1.1 lb of the 4.3 arrives, all of it the party's, which leaves its 3.3 less 1.1 on the
+		// line: 2.1999999999999997 in floating point.
+		markGotFewer(householdId, lineOf('Turkey', 'to_order').id, 1.1, undefined, NOON);
+		markBought(householdId, birthday, turkey.id, undefined, NOON);
+		expect(linesOf('Turkey')).toEqual([
+			['to_order', 1, 'lb'],
+			['received', 1.1, 'lb'],
+			['received', 2.2, 'lb']
+		]);
+	});
 });
 
 describe('unchecking on a party list', () => {
@@ -618,6 +651,24 @@ describe('unchecking on a party list', () => {
 		undoReceived(householdId, line, TZ, NOON);
 		expect(defaultStoreOf(chips.itemId)).toBeNull();
 	});
+
+	it('splits a line without floating point noise (MEA-267)', () => {
+		const birthday = newList('Birthday');
+		addRegular('Turkey', 1, 'lb');
+		const turkey = addThing(birthday, 'Turkey', 3.3, 'lb');
+		addToList(birthday, turkey);
+		const line = lineOf('Turkey', 'to_order').id;
+		// 1.1 lb of the 4.3 arrives, all of it the party's, which leaves its 3.3 less 1.1 on the
+		// line: 2.1999999999999997 in floating point.
+		markGotFewer(householdId, line, 1.1, undefined, NOON);
+		markReceived(householdId, line, undefined, NOON);
+		unmarkBought(householdId, birthday, turkey.id, NOON);
+		expect(linesOf('Turkey')).toEqual([
+			['received', 1, 'lb'],
+			['to_order', 1.1, 'lb'],
+			['to_order', 2.2, 'lb']
+		]);
+	});
 });
 
 describe('undoing on Groceries', () => {
@@ -740,6 +791,22 @@ describe('removing', () => {
 		]);
 		expect(thing(picnic, 'Chips')).toMatchObject({ onGroceries: 3 });
 		expect(getPartyList(householdId, birthday).items).toEqual([]);
+	});
+
+	it('takes a thing’s part off a line without floating point noise (MEA-267)', () => {
+		const birthday = newList('Birthday');
+		const turkey = addThing(birthday, 'Turkey', 2.2, 'lb');
+		addToList(birthday, turkey);
+		// The household wants 1.1 lb of its own too.
+		updateLine(householdId, lineOf('Turkey', 'to_order').id, {
+			quantity: 3.3,
+			unit: 'lb',
+			storeId: walmart,
+			note: null
+		});
+		removePartyItem(householdId, birthday, turkey.id);
+		// 3.3 less 2.2 is 1.0999999999999996 in floating point.
+		expect(linesOf('Turkey')).toEqual([['to_order', 1.1, 'lb']]);
 	});
 
 	it('deletes a line that was all its own', () => {
