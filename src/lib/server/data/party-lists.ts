@@ -12,6 +12,7 @@ import {
 	getLine,
 	replacedByReceiving,
 	replacedWhenReceived,
+	roundQuantity,
 	shareFactor,
 	storeForNewLine,
 	storeForStatusChange,
@@ -446,7 +447,7 @@ function allocate(
 	if (line) {
 		db()
 			.update(groceryNeeds)
-			.set({ quantity: line.quantity + quantity * shareFactor(thing.unit, line.unit) })
+			.set({ quantity: roundQuantity(line.quantity + quantity * shareFactor(thing.unit, line.unit)) })
 			.where(and(eq(groceryNeeds.id, line.id), eq(groceryNeeds.householdId, householdId)))
 			.run();
 		needId = line.id;
@@ -457,7 +458,7 @@ function allocate(
 			.values({
 				householdId,
 				itemId: thing.itemId,
-				quantity,
+				quantity: roundQuantity(quantity),
 				unit: thing.unit,
 				storeId: storeForNewLine(householdId, item, 'usual'),
 				status: 'to_order',
@@ -496,7 +497,7 @@ function release(householdId: number, parts: [allocation: Allocation, part: numb
 	for (const [needId, quantity] of left) {
 		const isLine = and(eq(groceryNeeds.id, needId), eq(groceryNeeds.householdId, householdId));
 		if (quantity <= TOLERANCE) db().delete(groceryNeeds).where(isLine).run();
-		else db().update(groceryNeeds).set({ quantity }).where(isLine).run();
+		else db().update(groceryNeeds).set({ quantity: roundQuantity(quantity) }).where(isLine).run();
 	}
 }
 
@@ -652,7 +653,7 @@ function receivePart(
 			.values({
 				householdId,
 				itemId: line.itemId,
-				quantity: part,
+				quantity: roundQuantity(part),
 				unit: line.unit,
 				storeId: store,
 				status: 'received',
@@ -666,7 +667,7 @@ function receivePart(
 			.get();
 		db()
 			.update(groceryNeeds)
-			.set({ quantity: line.quantity - part })
+			.set({ quantity: roundQuantity(line.quantity - part) })
 			.where(and(eq(groceryNeeds.id, line.id), eq(groceryNeeds.householdId, householdId)))
 			.run();
 		db()
@@ -728,7 +729,7 @@ function unreceivePart(householdId: number, line: GroceryLine, parts: Allocation
 		.values({
 			householdId,
 			itemId: line.itemId,
-			quantity: part,
+			quantity: roundQuantity(part),
 			unit: line.unit,
 			storeId: replacedWhenReceived(householdId, line.id).storeId,
 			status: line.orderedAt === null ? 'to_order' : 'ordered',
@@ -740,7 +741,7 @@ function unreceivePart(householdId: number, line: GroceryLine, parts: Allocation
 		.get();
 	db()
 		.update(groceryNeeds)
-		.set({ quantity: line.quantity - part })
+		.set({ quantity: roundQuantity(line.quantity - part) })
 		.where(and(eq(groceryNeeds.id, line.id), eq(groceryNeeds.householdId, householdId)))
 		.run();
 	db()
