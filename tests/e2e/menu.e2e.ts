@@ -6239,6 +6239,75 @@ test('stays on the week shown after restoring an archived dish and requesting it
 	await expectWeekShown(page, sunday);
 });
 
+// On a slow connection, Request showed nothing while the request was on its way, so it looked as
+// if it had failed, and people closed the sheet or tapped again (MEA-200).
+test('says Requesting… or Restoring… while a request is on its way, and sends it once (MEA-200)', async ({
+	page,
+	db,
+	person
+}) => {
+	const chili = addRecipe(db, person.householdId, { name: 'Chili', archived: true });
+	const sent: string[] = [];
+	page.on('request', (request) => {
+		const url = new URL(request.url());
+		if (request.method() === 'POST' && url.pathname === '/menu') sent.push(url.search);
+	});
+	await open(page, '/menu');
+	const sheet = requestSheet(page);
+	const request = sheet.getByRole('button', { name: /^(Request|Requesting…)$/ });
+
+	// A dish.
+	await openRequestSheet(page);
+	await sheet.getByRole('combobox', { name: 'Dish' }).fill('Lasagna');
+	let answer = await holdAnswers(page, (url) => url.search === '?/request');
+	await request.click();
+	await expect(request).toHaveText('Requesting…');
+	await expect(request).toBeDisabled();
+	// Tapped again meanwhile, it sends nothing more.
+	await request.click({ force: true });
+	answer();
+	await expect(sheet).toHaveCount(0);
+	await expect(requestsSection(page).getByRole('link', { name: 'Lasagna' })).toBeVisible();
+	await expect(plusRequest(page)).toBeFocused();
+
+	// A restaurant.
+	await openRestaurantSheet(page);
+	await restaurantField(page).fill('Olive Garden');
+	answer = await holdAnswers(page, (url) => url.search === '?/requestRestaurant');
+	await request.click();
+	await expect(request).toHaveText('Requesting…');
+	await expect(request).toBeDisabled();
+	await request.click({ force: true });
+	answer();
+	await expect(sheet).toHaveCount(0);
+	await expect(requestsSection(page).getByText('Olive Garden', { exact: true })).toBeVisible();
+	await expect(plusRequest(page)).toBeFocused();
+
+	// An archived dish, restored and requested.
+	await openRequestSheet(page);
+	await sheet.getByRole('combobox', { name: 'Dish' }).fill('Chili');
+	await request.click();
+	const restoreSheet = page.getByRole('dialog', { name: 'Chili' });
+	const restore = restoreSheet.getByRole('button', {
+		name: /^(Restore it and request|Restoring…)$/
+	});
+	answer = await holdAnswers(page, (url) => url.search === '?/restoreRequest');
+	await restore.click();
+	await expect(restore).toHaveText('Restoring…');
+	await expect(restore).toBeDisabled();
+	await restore.click({ force: true });
+	answer();
+	await expect(restoreSheet).toHaveCount(0);
+	await expect(sheet).toHaveCount(0);
+	await expect(requestsSection(page).getByRole('link', { name: 'Chili' })).toHaveAttribute(
+		'href',
+		`/recipes/${chili}`
+	);
+	await expect(plusRequest(page)).toBeFocused();
+
+	expect(sent).toEqual(['?/request', '?/requestRestaurant', '?/request', '?/restoreRequest']);
+});
+
 test('stays on the week shown after removing a request (MEA-141)', async ({ page, db, person }) => {
 	const gumbo = addRecipe(db, person.householdId, { name: 'Gumbo' });
 	askFor(db, person, 'Gumbo', { dishId: gumbo });

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { failureMessage } from '#lib/submit.ts';
 	import { tick } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { afterNavigate, goto, refreshAll } from '$app/navigation';
 	import { navigating } from '$app/state';
@@ -137,7 +138,9 @@
 	}
 
 	type RequestKind = 'dish' | 'restore' | 'restaurant';
-	const pendingRequests = new Set<RequestKind>();
+	// The kinds of request on their way, each sent once. While one is, its sheet's button says so
+	// and can't be tapped, so a slow connection doesn't look like a failed request (MEA-200).
+	const pendingRequests = new SvelteSet<RequestKind>();
 	function submitRequest(kind: RequestKind): SubmitFunction {
 		return ({ cancel }) => {
 			if (pendingRequests.has(kind)) return cancel();
@@ -682,7 +685,9 @@
 				/>
 				{@render limitWarning(requestNote, REQUEST_NOTE_MAX)}
 			</div>
-			<button class="primary">Request</button>
+			<button class="primary" disabled={pendingRequests.has('dish')}>
+				{pendingRequests.has('dish') ? 'Requesting…' : 'Request'}
+			</button>
 		</form>
 	{:else if requestKind === 'restaurant'}
 		<form method="POST" action="?/requestRestaurant" use:enhance={submitRequest('restaurant')}>
@@ -710,7 +715,9 @@
 				/>
 				{@render limitWarning(restaurantNote, REQUEST_NOTE_MAX)}
 			</div>
-			<button class="primary">Request</button>
+			<button class="primary" disabled={pendingRequests.has('restaurant')}>
+				{pendingRequests.has('restaurant') ? 'Requesting…' : 'Request'}
+			</button>
 		</form>
 	{/if}
 </Sheet>
@@ -759,7 +766,9 @@
 			<input type="hidden" name="note" value={archived.sentNote} />
 			{#if restoreError}<p class="error" role="alert">{restoreError}</p>{/if}
 			<div class="row">
-				<button class="primary">Restore it and request</button>
+				<button class="primary" disabled={pendingRequests.has('restore')}>
+					{pendingRequests.has('restore') ? 'Restoring…' : 'Restore it and request'}
+				</button>
 				<button type="button" onclick={() => (restoreOpen = false)}>Cancel</button>
 			</div>
 		</form>
