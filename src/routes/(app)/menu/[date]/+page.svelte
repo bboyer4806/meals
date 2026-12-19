@@ -12,7 +12,8 @@
 	import Snapshot from '#lib/components/Snapshot.svelte';
 	import { formatDateLabel } from '#lib/dates.ts';
 	import { MAX_DINNERS, addDays, hasDishes, isDate, leaveQuestion, weekStart } from '#lib/menu.ts';
-	import { swipes } from '#lib/swipe.ts';
+	import { Slide, type Side } from '#lib/slide.svelte.ts';
+	import type { SwipeDirection } from '#lib/swipe.ts';
 	import { normalizeName } from '#lib/text.ts';
 
 	// A date's dinners (design 7, Dinner; 6.9), each with its own editor, in the order they were
@@ -471,16 +472,51 @@
 
 	// Swiping the page sideways opens the next or previous date, as the week's days change the
 	// week (design 7, Dinner; MEA-314): to the left for the next date, to the right for the
-	// previous one. It opens as a link would, so leaving with something typed asks first, above.
-	// A swipe made while a date opens counts from that date, so two quick swipes go two dates on,
-	// as on the week (MEA-149).
-	const startSwipe = swipes((direction) => {
-		const { to } = navigating;
-		const opening = to?.route.id === page.route.id ? to.params?.date : undefined;
-		const date = addDays(opening ?? data.date, direction === 'left' ? 1 : -1);
-		// There's no date before year 0 or after year 9999.
-		if (isDate(date)) void goto(`/menu/${date}`);
+	// previous one. The page follows a finger that sets off across, with the top of the date before
+	// or after beside it, and when the finger lifts it slides on until that date is in its place,
+	// then opens it as a link would, or slides back into place (#lib/slide.svelte.ts; MEA-318).
+	// Leaving with something typed asks before the page slides on, as Move asks before it moves,
+	// so Cancel slides the page back, and beforeNavigate, above, doesn't ask again.
+	//
+	// A swipe made while the page slides or a date opens counts from the date opening, if any, and
+	// opens its date straight away, so two quick swipes go two dates on, as on the week (MEA-149),
+	// and the date between needn't show. The page doesn't follow it.
+	const slide = new Slide({
+		shown: () => data.date,
+		waiting: () => opening() !== undefined,
+		swiped
 	});
+	// What's beside the page while a swipe moves it, but nothing before year 0 or after year 9999.
+	const previous = $derived(addDays(data.date, -1));
+	const next = $derived(addDays(data.date, 1));
+	// The date a swipe opens dims once it's in place, while it's on its way, as the week's days do
+	// (MEA-149).
+	const loading = $derived(slide.slid !== null && slide.settling === null);
+	// How far the page is scrolled, so the date beside shows at the top of the screen, where its
+	// heading is once it opens at the top of its page.
+	let scrollY = $state(0);
+
+	/** The date opening, as after a swipe, Back or Forward, if any. */
+	function opening(): string | undefined {
+		const { to } = navigating;
+		return to?.route.id === page.route.id ? to.params?.date : undefined;
+	}
+
+	function swiped(direction: SwipeDirection): void {
+		const days = direction === 'left' ? 1 : -1;
+		const opened = opening();
+		if (opened !== undefined || slide.sliding()) {
+			// Back into place, if the page followed the finger before a date started opening.
+			slide.slideBack();
+			const date = addDays(opened ?? data.date, days);
+			if (isDate(date)) void goto(`/menu/${date}`);
+			return;
+		}
+		// There's no date before year 0 or after year 9999.
+		const date = addDays(data.date, days);
+		if (!isDate(date) || !canLeave()) return slide.slideBack();
+		void slide.slideOn(direction === 'left' ? 'next' : 'previous', () => goto(`/menu/${date}`));
+	}
 </script>
 
 <svelte:head>
@@ -493,111 +529,177 @@
 <!-- What's typed in each dinner's forms, kept for when the page loads again (MEA-202, MEA-256). -->
 <Snapshot id="dinners" {capture} {restore} />
 
-<!-- A swipe anywhere on the date's page opens the next or previous date (MEA-314). It stands
-     in for ‹ Week of and tapping a day there, so it's no control of its own. -->
-<div role="presentation" ontouchstart={startSwipe}>
-	<!-- Rebuilt for each date, so nothing typed for one date shows up on another. -->
-	{#key data.date}
-		<a class="link-tap week" href="/menu?week={weekStart(data.date)}">‹ Week of {weekLabel(data.date)}</a>
+<svelte:window bind:scrollY />
 
-		<!-- A planned date opens Move to another date (2.2.2, 7). -->
+<!-- The top of the date before or after, beside the page while a swipe moves it (MEA-318): its
+     week, its date as its heading shows it, and Today. It needs no more data, and matches the top
+     of that date's page, which shows where this stopped. It only shows them, so it has no links
+     and screen readers skip it. -->
+{#snippet besideDate(date: string, side: Side)}
+	<div
+		class="beside"
+		class:previous-date={side === 'previous'}
+		class:next-date={side === 'next'}
+		style:top="{scrollY}px"
+		aria-hidden="true"
+	>
+		<span class="link-tap week">‹ Week of {weekLabel(date)}</span>
 		<div class="title">
-			<h1 tabindex="-1" bind:this={title}>
-				{#if dinners.length > 0}
-					<button
-						type="button"
-						class="quiet date"
-						aria-label="{dateLabel}. Move to another date"
-						onclick={() => mover?.show()}
-					>
-						<!-- No space before the icon, so the heading's text is the date alone. -->
-						{dateLabel}<svg viewBox="0 0 24 24" aria-hidden="true"
-							><rect x="3" y="5" width="18" height="16" rx="2" /><path
-								d="M3 10h18M8 3v4M16 3v4"
-							/></svg
-						>
-					</button>
-				{:else}
-					{dateLabel}
-				{/if}
-			</h1>
-			{#if data.date === data.today}<span class="badge today">Today</span>{/if}
+			<h1>{formatDateLabel(date, { today: data.today, weekday: 'long' })}</h1>
+			{#if date === data.today}<span class="badge today">Today</span>{/if}
 		</div>
+	</div>
+{/snippet}
 
-		{#if problems.length > 0 || moved.length > 0}
-			<div class="error notice" role="alert" tabindex="-1" bind:this={noticeElement}>
-				{#each problems as message (message)}
-					<p>{message}</p>
-				{/each}
-				<!-- What was typed for a dinner someone moved goes with Open, until then (MEA-256). -->
-				{#each moved as group (group.date)}
-					{@const to = formatDateLabel(group.date, { today: data.today })}
-					{@const several = group.drafts.length > 1}
-					<p>
-						Someone moved {several ? 'these dinners' : 'this dinner'} to {to}. What you typed goes
-						with {several ? 'them' : 'it'}.
-					</p>
-					<button type="button" onclick={() => openMoved(group)}>Open {to}</button>
-				{/each}
+<!-- A swipe anywhere on the date's page opens the next or previous date (MEA-314, MEA-318). It
+     stands in for ‹ Week of and tapping a day there, so it's no control of its own. -->
+<div class="slider" role="presentation" ontouchstart={slide.start}>
+	<div class="track" class:loading bind:this={slide.track} style:transform={slide.transform}>
+		<!-- Rebuilt for each date, so nothing typed for one date shows up on another. -->
+		{#key data.date}
+			<a class="link-tap week" href="/menu?week={weekStart(data.date)}">‹ Week of {weekLabel(data.date)}</a>
+
+			<!-- A planned date opens Move to another date (2.2.2, 7). -->
+			<div class="title">
+				<h1 tabindex="-1" bind:this={title}>
+					{#if dinners.length > 0}
+						<button
+							type="button"
+							class="quiet date"
+							aria-label="{dateLabel}. Move to another date"
+							onclick={() => mover?.show()}
+						>
+							<!-- No space before the icon, so the heading's text is the date alone. -->
+							{dateLabel}<svg viewBox="0 0 24 24" aria-hidden="true"
+								><rect x="3" y="5" width="18" height="16" rx="2" /><path
+									d="M3 10h18M8 3v4M16 3v4"
+								/></svg
+							>
+						</button>
+					{:else}
+						{dateLabel}
+					{/if}
+				</h1>
+				{#if data.date === data.today}<span class="badge today">Today</span>{/if}
 			</div>
-		{/if}
 
-		{#if dinners.length === 0}
-			<p class="muted unplanned" tabindex="-1" bind:this={unplanned}>Not planned yet.</p>
-		{/if}
+			{#if problems.length > 0 || moved.length > 0}
+				<div class="error notice" role="alert" tabindex="-1" bind:this={noticeElement}>
+					{#each problems as message (message)}
+						<p>{message}</p>
+					{/each}
+					<!-- What was typed for a dinner someone moved goes with Open, until then (MEA-256). -->
+					{#each moved as group (group.date)}
+						{@const to = formatDateLabel(group.date, { today: data.today })}
+						{@const several = group.drafts.length > 1}
+						<p>
+							Someone moved {several ? 'these dinners' : 'this dinner'} to {to}. What you typed goes
+							with {several ? 'them' : 'it'}.
+						</p>
+						<button type="button" onclick={() => openMoved(group)}>Open {to}</button>
+					{/each}
+				</div>
+			{/if}
 
-		{#each slots as slot (slot.key)}
-			<DinnerEditor
-				dinner={slot.dinner}
-				editing={slot.editing}
-				draft={slot.draft}
-				{labeled}
-				suggestions={data.dishes}
-				partyLists={data.partyLists}
-				today={data.today}
-				onlost={showNotice}
+			{#if dinners.length === 0}
+				<p class="muted unplanned" tabindex="-1" bind:this={unplanned}>Not planned yet.</p>
+			{/if}
+
+			{#each slots as slot (slot.key)}
+				<DinnerEditor
+					dinner={slot.dinner}
+					editing={slot.editing}
+					draft={slot.draft}
+					{labeled}
+					suggestions={data.dishes}
+					partyLists={data.partyLists}
+					today={data.today}
+					onlost={showNotice}
+					{send}
+					oncleared={cleared}
+					bind:this={editors[slot.key]}
+				/>
+			{/each}
+
+			{#if data.swap?.names}<p role="status">{data.swap.names} moved to {formatDateLabel(data.swap.from, { today: data.today })}.</p>{/if}
+			{#if dinners.length > 0 && dinners.length < MAX_DINNERS}
+				<div class="add">
+					<AddDinner count={dinners.length} {send} onadded={added} />
+				</div>
+			{:else if dinners.length >= MAX_DINNERS}
+				<p class="muted">This day already has {MAX_DINNERS} dinners. Clear one to add another.</p>
+			{/if}
+
+			<DayRequests
+				requests={data.requests}
+				{dinners}
+				dishes={data.dishes}
 				{send}
-				oncleared={cleared}
-				bind:this={editors[slot.key]}
+				onadded={requestAdded}
 			/>
-		{/each}
 
-		{#if data.swap?.names}<p role="status">{data.swap.names} moved to {formatDateLabel(data.swap.from, { today: data.today })}.</p>{/if}
-		{#if dinners.length > 0 && dinners.length < MAX_DINNERS}
-			<div class="add">
-				<AddDinner count={dinners.length} {send} onadded={added} />
-			</div>
-		{:else if dinners.length >= MAX_DINNERS}
-			<p class="muted">This day already has {MAX_DINNERS} dinners. Clear one to add another.</p>
+			{#if dinners[0]}
+				<MoveDinner
+					date={data.date}
+					today={data.today}
+					count={dinners.length}
+					dinnerId={dinners[0].id}
+					{canLeave}
+					{keepAsking}
+					onlost={showNotice}
+					{send}
+					bind:this={mover}
+				/>
+			{/if}
+		{/key}
+		{#if slide.moving}
+			{#if isDate(previous)}{@render besideDate(previous, 'previous')}{/if}
+			{#if isDate(next)}{@render besideDate(next, 'next')}{/if}
 		{/if}
-
-		<DayRequests
-			requests={data.requests}
-			{dinners}
-			dishes={data.dishes}
-			{send}
-			onadded={requestAdded}
-		/>
-
-		{#if dinners[0]}
-			<MoveDinner
-				date={data.date}
-				today={data.today}
-				count={dinners.length}
-				dinnerId={dinners[0].id}
-				{canLeave}
-				{keepAsking}
-				onlost={showNotice}
-				{send}
-				bind:this={mover}
-			/>
-		{/if}
-	{/key}
+	</div>
 </div>
 
 <style>
+	/* What a swipe moves shows out to the page's edges, past its 1rem padding, and nothing past
+	   them shows or scrolls the page sideways (MEA-318). Up and down, nothing's cut off. */
+	.slider {
+		margin-inline: -1rem;
+		padding-inline: 1rem;
+		overflow-x: clip;
+	}
+
+	.track {
+		position: relative;
+	}
+
+	/* A date a swipe opens, on its way (MEA-318). */
+	.track.loading {
+		opacity: 0.6;
+	}
+
+	/* A date over on either side, 2rem away: the page's padding on both sides, as on a page of its
+	   own. */
+	.beside {
+		position: absolute;
+		width: 100%;
+	}
+
+	.previous-date {
+		right: calc(100% + 2rem);
+	}
+
+	.next-date {
+		left: calc(100% + 2rem);
+	}
+
 	.week {
 		font-weight: 700;
+	}
+
+	/* As the page's ‹ Week of link looks. */
+	.beside .week {
+		color: var(--accent);
+		text-decoration: underline;
 	}
 
 	.title {

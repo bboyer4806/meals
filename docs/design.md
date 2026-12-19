@@ -2179,15 +2179,29 @@ previous one, one date per swipe however far it goes. It's the week's swipe, one
 least 60 pixels across and twice as far across as up or down, so a short, slanted or two-finger
 swipe, or scrolling, changes nothing, and a swipe never taps what it crosses, such as ‹ Week of or
 a dish. Swiping the header, the tab bar or a sheet, such as Move to another date, doesn't change
-the date. The page doesn't follow the finger: once it lifts, the date opens as tapping that day on
-the week opens it, with a Back step and the page at its top, and leaving with something typed asks
-first, as above. A swipe made while a date opens counts from that date, so two quick swipes go two
-dates on, as on the week (MEA-149). A change still on its way as a swipe, Back or Forward opens
-another date leaves that date's page as the person has it (MEA-319). A refused one, such as Clear
-after someone put another dinner on the date, or a dish added after someone switched the dinner
-to Eating out, says nothing there, and a Clear that goes through leaves focus where the person put
-it, not on that date's heading or "Not planned yet." Going back to the first date shows its
-dinners as they are now, with no message.
+the date. The page follows a finger that sets off across, at least twice as far across as up or
+down over its first 10 pixels, as the week's days do (MEA-318). Only the page moves: the header,
+the tab bar and the feedback button stay put, and the page never scrolls sideways. Beside it is the
+top of the next date's page on the right, or the previous date's on the left: ‹ Week of with its
+week, its date as its heading shows it, and Today when it's today, at the top of the screen however
+far down the page is scrolled. It has no links or buttons, and screen readers skip it. Past the
+first or last date, nothing is beside the page, and a swipe toward it slides the page back and
+opens no date. When the finger lifts from a swipe that changes the date, the page slides on until
+the date beside is in its place, and that date opens as tapping that day on the week opens it, with
+a Back step and the page at its top, so its heading is where the date beside stopped. If it's still
+loading once in place, it's dimmed until it shows. Leaving with something typed asks first, as
+above, before the page slides on, and Cancel slides it back with what was typed still there. A
+swipe that doesn't change the date, as when it's short or slanted, becomes a pinch or is
+interrupted, slides the page back into place. A swipe made while the page slides or a date opens
+counts from that date, though the page doesn't follow it, so two quick swipes go two dates on, as
+on the week (MEA-149), and Back from there goes to the date swiped from when the date between never
+showed. With reduced motion, the page still follows the finger, and when it lifts goes straight
+into place, or straight to the date beside. A change still on its way as a swipe, Back or Forward
+opens another date leaves that date's page as the person has it (MEA-319). A refused one, such as
+Clear after someone put another dinner on the date, or a dish added after someone switched the
+dinner to Eating out, says nothing there, and a Clear that goes through leaves focus where the
+person put it, not on that date's heading or "Not planned yet." Going back to the first date shows
+its dinners as they are now, with no message.
 
 **Reports.** Five reports show a household its habits from what Meals already keeps, the Menu and
 Grocery History, so nobody tracks anything new (MEA-14). More opens it. They're stacked on one page

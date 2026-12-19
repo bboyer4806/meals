@@ -8428,6 +8428,103 @@ async function swipe(on: Locator, across: number, down = 0) {
 	await touch(on.page(), await stroke(on, across, down));
 }
 
+/**
+ * A finger pressed on the middle of what's there, which the test moves in steps and then lifts,
+ * or the browser cancels, as when it takes the touch for itself (MEA-249).
+ */
+async function press(on: Locator) {
+	const page = on.page();
+	const cdp = await page.context().newCDPSession(page);
+	let finger = await middle(on);
+	let second: { x: number; y: number } | null = null;
+	const send = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel') =>
+		cdp.send('Input.dispatchTouchEvent', {
+			type,
+			touchPoints:
+				type === 'touchEnd' || type === 'touchCancel'
+					? []
+					: [{ id: 0, ...finger }, ...(second ? [{ id: 1, ...second }] : [])]
+		});
+	await send('touchStart');
+	return {
+		/** `across` pixels to the right (negative is to the left) and `down` pixels down. */
+		async move(across: number, down = 0) {
+			const from = finger;
+			for (let step = 1; step <= 8; step += 1) {
+				finger = { x: from.x + (across * step) / 8, y: from.y + (down * step) / 8 };
+				await send('touchMove');
+			}
+			// The page gets a moving finger's touches with its next frame.
+			await page.evaluate(
+				() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+			);
+		},
+		/** A second finger lands on what's there, as a pinch starts. */
+		async addFinger(at: Locator) {
+			second = await middle(at);
+			await send('touchStart');
+		},
+		async lift() {
+			await send('touchEnd');
+			await cdp.detach();
+		},
+		async cancel() {
+			await send('touchCancel');
+			await cdp.detach();
+		}
+	};
+}
+
+/** The middle of what's there, on the screen. */
+async function middle(on: Locator) {
+	const box = await on.boundingBox();
+	if (!box) throw new Error('Nothing there to press');
+	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** Where the left edge of what's there is, in pixels from the screen's left edge. */
+async function left(on: Locator) {
+	const box = await on.boundingBox();
+	if (!box) throw new Error('Nothing there');
+	return box.x;
+}
+
+/**
+ * Notes where the left edge of what's there is on each frame from now, for as long as it's on the
+ * page. The function it returns gives what it noted so far.
+ */
+async function noteLefts(on: Locator) {
+	const lefts = await on.evaluateHandle((element) => {
+		const noted: number[] = [];
+		const until = performance.now() + 3000;
+		const note = () => {
+			noted.push(element.getBoundingClientRect().x);
+			if (element.isConnected && performance.now() < until) requestAnimationFrame(note);
+		};
+		note();
+		return noted;
+	});
+	return () => lefts.jsonValue();
+}
+
+/** The left edges noted went from `from` to `to` all one way, through some in between. */
+function expectSlide(lefts: number[], from: number, to: number) {
+	const between = lefts.filter((x) => Math.min(from, to) + 1 < x && x < Math.max(from, to) - 1);
+	expect(between, `left edges: ${lefts.join(', ')}`).not.toEqual([]);
+	expect(lefts, 'all one way').toEqual(lefts.toSorted((a, b) => (to > from ? a - b : b - a)));
+}
+
+/** The left edges noted went straight from `from` to `to`, with none in between. */
+function expectJump(lefts: number[], from: number, to: number) {
+	const between = lefts.filter((x) => Math.min(from, to) + 1 < x && x < Math.max(from, to) - 1);
+	expect(between, `left edges: ${lefts.join(', ')}`).toEqual([]);
+}
+
+/** How far what's there is from `start`, to the nearest pixel. */
+async function offset(on: Locator, start: number) {
+	return Math.round((await left(on)) - start);
+}
+
 // Swiping the week's days sideways changes the week, like the arrows (design 7, Menu; MEA-45).
 // These send real touch input, as a phone does; page.mouse would send a mouse pointer even on the
 // Pixel 7. Their dinners are Leftovers, whose notes show on a day before today's line as on a card
@@ -8445,102 +8542,6 @@ test.describe('swiping between weeks', () => {
 		await expect(page.locator('a.day')).toHaveText(
 			dates.map((date) => new RegExp(notes[date] ?? 'Not planned'))
 		);
-	}
-
-	/**
-	 * A finger pressed on the middle of what's there, which the test moves in steps and then
-	 * lifts, or the browser cancels, as when it takes the touch for itself (MEA-249).
-	 */
-	async function press(on: Locator) {
-		const page = on.page();
-		const cdp = await page.context().newCDPSession(page);
-		let finger = await middle(on);
-		let second: { x: number; y: number } | null = null;
-		const send = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel') =>
-			cdp.send('Input.dispatchTouchEvent', {
-				type,
-				touchPoints:
-					type === 'touchEnd' || type === 'touchCancel'
-						? []
-						: [{ id: 0, ...finger }, ...(second ? [{ id: 1, ...second }] : [])]
-			});
-		await send('touchStart');
-		return {
-			/** `across` pixels to the right (negative is to the left) and `down` pixels down. */
-			async move(across: number, down = 0) {
-				const from = finger;
-				for (let step = 1; step <= 8; step += 1) {
-					finger = { x: from.x + (across * step) / 8, y: from.y + (down * step) / 8 };
-					await send('touchMove');
-				}
-				// The page gets a moving finger's touches with its next frame.
-				await page.evaluate(
-					() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-				);
-			},
-			/** A second finger lands on what's there, as a pinch starts. */
-			async addFinger(at: Locator) {
-				second = await middle(at);
-				await send('touchStart');
-			},
-			async lift() {
-				await send('touchEnd');
-				await cdp.detach();
-			},
-			async cancel() {
-				await send('touchCancel');
-				await cdp.detach();
-			}
-		};
-	}
-
-	async function middle(on: Locator) {
-		const box = await on.boundingBox();
-		if (!box) throw new Error('Nothing there to press');
-		return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-	}
-
-	/** Where the left edge of what's there is, in pixels from the screen's left edge. */
-	async function left(on: Locator) {
-		const box = await on.boundingBox();
-		if (!box) throw new Error('Nothing there');
-		return box.x;
-	}
-
-	/**
-	 * Notes where the left edge of what's there is on each frame from now, for as long as it's on
-	 * the page. The function it returns gives what it noted so far.
-	 */
-	async function noteLefts(on: Locator) {
-		const lefts = await on.evaluateHandle((element) => {
-			const noted: number[] = [];
-			const until = performance.now() + 3000;
-			const note = () => {
-				noted.push(element.getBoundingClientRect().x);
-				if (element.isConnected && performance.now() < until) requestAnimationFrame(note);
-			};
-			note();
-			return noted;
-		});
-		return () => lefts.jsonValue();
-	}
-
-	/** The left edges noted went from `from` to `to` all one way, through some in between. */
-	function expectSlide(lefts: number[], from: number, to: number) {
-		const between = lefts.filter((x) => Math.min(from, to) + 1 < x && x < Math.max(from, to) - 1);
-		expect(between, `left edges: ${lefts.join(', ')}`).not.toEqual([]);
-		expect(lefts, 'all one way').toEqual(lefts.toSorted((a, b) => (to > from ? a - b : b - a)));
-	}
-
-	/** The left edges noted went straight from `from` to `to`, with none in between. */
-	function expectJump(lefts: number[], from: number, to: number) {
-		const between = lefts.filter((x) => Math.min(from, to) + 1 < x && x < Math.max(from, to) - 1);
-		expect(between, `left edges: ${lefts.join(', ')}`).toEqual([]);
-	}
-
-	/** How far what's there is from `start`, to the nearest pixel. */
-	async function offset(on: Locator, start: number) {
-		return Math.round((await left(on)) - start);
 	}
 
 	/** The weeks the page loads, by their ?week=. */
@@ -9017,18 +9018,24 @@ test.describe('swiping between dates', () => {
 	const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 	const note = (page: Page) => page.getByLabel('Note', { exact: true });
 
+	/** A date as the top of its page says it, its weekday spelled out: "Sunday, Dec 20". */
+	function dateHeading(date: string): RegExp {
+		return new RegExp(`^${weekday(date)}[a-z]*, ${monthDay(date)}(, \\d{4})?$`);
+	}
+
+	/** "‹ Week of Dec 20", for the week a date is in. */
+	function weekOf(date: string): string {
+		return `‹ Week of ${monthDay(sundayOf(date))}`;
+	}
+
 	/**
 	 * The date's page is showing: its address, its date at the top and its week, and the note of
 	 * its dinner, or "Not planned yet." with none.
 	 */
 	async function showsDate(page: Page, date: string, dinnerNote?: string) {
 		await expect(page).toHaveURL(new RegExp(`/menu/${date}$`));
-		await expect(heading(page)).toHaveText(
-			new RegExp(`^${weekday(date)}[a-z]*, ${monthDay(date)}(, \\d{4})?$`)
-		);
-		await expect(
-			page.getByRole('link', { name: `‹ Week of ${monthDay(sundayOf(date))}` })
-		).toBeVisible();
+		await expect(heading(page)).toHaveText(dateHeading(date));
+		await expect(page.getByRole('link', { name: weekOf(date) })).toBeVisible();
 		if (dinnerNote === undefined) await expect(page.getByText('Not planned yet.')).toBeVisible();
 		else await expect(note(page)).toHaveValue(dinnerNote);
 	}
@@ -9049,6 +9056,21 @@ test.describe('swiping between dates', () => {
 			if (date) loads.push(date);
 		});
 		return loads;
+	}
+
+	/** Holds back that date's dinners until the function it returns is called. */
+	function holdDate(page: Page, date: string) {
+		return holdAnswers(page, (url) => url.pathname === `/menu/${date}/__data.json`);
+	}
+
+	/** The top of the date before or after, beside the page while a swipe moves it (MEA-318). */
+	function beside(page: Page, side: 'previous' | 'next') {
+		return page.locator(`.${side}-date`);
+	}
+
+	/** The date at the top of the date beside, where it is on the screen. */
+	function besideHeading(page: Page, side: 'previous' | 'next') {
+		return beside(page, side).locator('h1');
 	}
 
 	test('opens the next date for each swipe left and the previous one for each swipe right, each with a Back step', async ({
@@ -9145,7 +9167,76 @@ test.describe('swiping between dates', () => {
 		expect(loads).toEqual([]);
 	});
 
-	test('asks before leaving with something typed, and stays when told to', async ({
+	test('moves the page with the finger, with the top of the date before or after beside it (MEA-318)', async ({
+		page,
+		db,
+		person
+	}) => {
+		// Tomorrow, so the date before is today.
+		const date = addDays(today(), 1);
+		const [before, after] = [today(), addDays(date, 1)];
+		addDinner(db, person.householdId, date, { type: 'leftovers', note: 'Pizza' });
+		// Another date's dinner, which the date beside doesn't show.
+		addDinner(db, person.householdId, after, { type: 'leftovers', note: 'Soup' });
+		await open(page, `/menu/${date}`);
+		const start = await left(heading(page));
+		const unmoved = [
+			page.getByRole('banner'),
+			page.getByRole('navigation', { name: 'Main' }),
+			page.getByRole('button', { name: 'Send feedback' })
+		];
+		const boxes = await Promise.all(unmoved.map((part) => part.boundingBox()));
+		// The dates either side wait off the page until a swipe moves it.
+		await expect(page.locator('.beside')).toHaveCount(0);
+
+		// To the left, the next date comes in from the right: the top of its page, its week and
+		// its date, and nothing else.
+		const finger = await press(note(page));
+		await finger.move(-100);
+		await expect.poll(() => offset(heading(page), start)).toBe(-100);
+		const next = beside(page, 'next');
+		await expect(next.locator('.week')).toHaveText(weekOf(after));
+		await expect(besideHeading(page, 'next')).toHaveText(dateHeading(after));
+		await expect(next).toHaveText(new RegExp(`^${weekOf(after)}\\s*${weekday(after)}`));
+		await expect(next).not.toContainText('Today');
+		await expect(next).not.toContainText('Soup');
+		await expect(next).toBeInViewport();
+		await expect(beside(page, 'previous')).not.toBeInViewport();
+		// Only the page moves, and the page doesn't scroll sideways.
+		expect(await Promise.all(unmoved.map((part) => part.boundingBox()))).toEqual(boxes);
+		expect(await sideways(page)).toBe(0);
+
+		// Back past where it started, to the right, the date before comes in from the left:
+		// today, which says so.
+		await finger.move(200);
+		await expect.poll(() => offset(heading(page), start)).toBe(100);
+		const previous = beside(page, 'previous');
+		await expect(previous.locator('.week')).toHaveText(weekOf(before));
+		await expect(besideHeading(page, 'previous')).toHaveText(dateHeading(before));
+		await expect(previous.locator('.today')).toHaveText('Today');
+		await expect(previous).toBeInViewport();
+		await expect(next).not.toBeInViewport();
+		expect(await Promise.all(unmoved.map((part) => part.boundingBox()))).toEqual(boxes);
+		expect(await sideways(page)).toBe(0);
+
+		// The dates beside have no links or buttons, and screen readers skip them: they find the
+		// page's own week and heading alone.
+		for (const side of [previous, next]) {
+			await expect(side).toHaveAttribute('aria-hidden', 'true');
+			await expect(side.locator('a, button')).toHaveCount(0);
+		}
+		await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+		await expect(page.getByRole('link', { name: /^‹ Week of/ })).toHaveCount(1);
+
+		// Let go 40 pixels from where it started, too short a swipe: the page slides back.
+		await finger.move(-60);
+		await finger.lift();
+		await expect.poll(() => offset(heading(page), start)).toBe(0);
+		await expect(page.locator('.beside')).toHaveCount(0);
+		await showsDate(page, date, 'Pizza');
+	});
+
+	test('moves nothing for a finger on the header, the tab bar or the feedback button, or in a sheet', async ({
 		page,
 		db,
 		person
@@ -9153,7 +9244,198 @@ test.describe('swiping between dates', () => {
 		const date = addDays(today(), 1);
 		addDinner(db, person.householdId, date, { type: 'leftovers', note: 'Pizza' });
 		await open(page, `/menu/${date}`);
+		const start = await left(heading(page));
+
+		/** A finger on what's there moves 100 pixels to the left, and the page stays put. */
+		async function staysPut(on: Locator) {
+			const finger = await press(on);
+			await finger.move(-100);
+			expect(await offset(heading(page), start)).toBe(0);
+			await expect(page.locator('.beside')).toHaveCount(0);
+			await finger.lift();
+		}
+
+		await staysPut(page.getByRole('banner'));
+		await staysPut(page.getByRole('navigation', { name: 'Main' }));
+		await staysPut(page.getByRole('button', { name: 'Send feedback' }));
+		await dateButton(page).tap();
+		const sheet = page.getByRole('dialog', { name: 'Move to another date' });
+		await slidUp(sheet);
+		await staysPut(sheet.getByText('If that date already has a dinner'));
+		await expect(sheet).toBeVisible();
+	});
+
+	test('slides the page on until the date beside is in its place, dimmed until that date shows', async ({
+		page,
+		db,
+		person
+	}) => {
+		const date = addDays(today(), 1);
+		const next = addDays(date, 1);
+		addDinner(db, person.householdId, next, { type: 'leftovers', note: 'Soup' });
+		await open(page, `/menu/${date}`);
+		const track = page.locator('.track');
+		const start = await left(heading(page));
+
+		// Each date waits to load, so the test sees where the page stops before it shows.
+		let release = await holdDate(page, next);
+		let finger = await press(types(page));
+		await finger.move(-100);
+		const incoming = besideHeading(page, 'next');
+		let from = await left(incoming);
+		let lefts = await noteLefts(incoming);
+		await finger.lift();
+		// The next date slides left, from beside the page into its place, and dims there while it
+		// loads.
+		await expect.poll(() => offset(incoming, start)).toBe(0);
+		expectSlide(await lefts(), from, start);
+		await expect(track).toHaveCSS('opacity', '0.6');
+		await expect(page).toHaveURL(new RegExp(`/menu/${date}$`));
+		release();
+		await showsDate(page, next, 'Soup');
+		await expect(track).toHaveCSS('opacity', '1');
+		await expect(page.locator('.beside')).toHaveCount(0);
+		expect(await offset(heading(page), start)).toBe(0);
+
+		// To the right, the date before slides back in from the left.
+		release = await holdDate(page, date);
+		finger = await press(note(page));
+		await finger.move(100);
+		const returning = besideHeading(page, 'previous');
+		from = await left(returning);
+		lefts = await noteLefts(returning);
+		await finger.lift();
+		await expect.poll(() => offset(returning, start)).toBe(0);
+		expectSlide(await lefts(), from, start);
+		await expect(track).toHaveCSS('opacity', '0.6');
+		release();
+		await showsDate(page, date);
+		await expect(track).toHaveCSS('opacity', '1');
+		expect(await offset(heading(page), start)).toBe(0);
+	});
+
+	test('shows the date beside at the top of the screen when scrolled down, where its heading is once it opens', async ({
+		page,
+		person: _
+	}) => {
+		// A screen short enough for the page to scroll, though not so short that the header
+		// scrolls away (MEA-220).
+		await page.setViewportSize({ width: 412, height: 560 });
+		const date = addDays(today(), 1);
+		const next = addDays(date, 1);
+		await open(page, `/menu/${date}`);
+		const start = await left(heading(page));
+		const requests = page.getByRole('heading', { name: 'Requests', exact: true });
+		await requests.scrollIntoViewIfNeeded();
+		await expect.poll(() => scrolled(page)).toBeGreaterThan(0);
+		await expect(heading(page)).not.toBeInViewport();
+
+		const release = await holdDate(page, next);
+		const finger = await press(requests);
+		await finger.move(-100);
+		const incoming = besideHeading(page, 'next');
+		// On the screen, just under the header.
+		const header = (await page.getByRole('banner').boundingBox())!;
+		const week = (await beside(page, 'next').locator('.week').boundingBox())!;
+		expect(week.y).toBeGreaterThan(header.y + header.height);
+		expect(week.y).toBeLessThan(header.y + header.height + 40);
+		await finger.lift();
+		await expect.poll(() => offset(incoming, start)).toBe(0);
+		const stopped = (await incoming.boundingBox())!;
+
+		// The date opens at the top of its page, with its heading where the date beside stopped.
+		release();
+		await showsDate(page, next);
+		await expect.poll(() => scrolled(page)).toBe(0);
+		const opened = (await heading(page).boundingBox())!;
+		expect(opened.x).toBeCloseTo(stopped.x, 0);
+		expect(opened.y).toBeCloseTo(stopped.y, 0);
+	});
+
+	test("slides the page back into place, and opens no date, when a swipe doesn't change the date", async ({
+		page,
+		person: _
+	}) => {
+		const date = addDays(today(), 1);
+		await open(page, `/menu/${date}`);
+		const loads = dateLoads(page);
+		const start = await left(heading(page));
+
+		/** What `end` does to the swipe makes the page slide back from where the finger left it. */
+		async function slidesBack(end: () => Promise<void>) {
+			const from = await left(heading(page));
+			const lefts = await noteLefts(heading(page));
+			await end();
+			await expect.poll(() => offset(heading(page), start)).toBe(0);
+			expectSlide(await lefts(), from, start);
+			await expect(page.locator('.beside')).toHaveCount(0);
+		}
+
+		// Less than 60 pixels across.
+		let finger = await press(types(page));
+		await finger.move(-50);
+		await slidesBack(finger.lift);
+		// Across, then down: more than half as far down as across.
+		finger = await press(types(page));
+		await finger.move(-120);
+		await finger.move(0, 80);
+		await slidesBack(finger.lift);
+		// Interrupted, as when the browser takes the touch for itself, however far it went.
+		finger = await press(types(page));
+		await finger.move(-200);
+		await slidesBack(finger.cancel);
+		// A second finger landing off the page, as a pinch starts. It goes last, as full Chrome
+		// then holds that finger down for the rest of the page (MEA-79).
+		finger = await press(types(page));
+		await finger.move(-120);
+		await slidesBack(async () => {
+			await finger.addFinger(page.getByRole('banner'));
+			await finger.move(-20);
+		});
+		await finger.lift();
+
+		await showsDate(page, date);
+		expect(loads).toEqual([]);
+	});
+
+	test('shows nothing beside the page past the ends of the calendar, and slides it back', async ({
+		page,
+		person: _
+	}) => {
+		// The last date, which has none after it, and the first, which has none before it.
+		for (const [date, across] of [
+			['9999-12-31', -200],
+			['0000-01-01', 200]
+		] as const) {
+			await open(page, `/menu/${date}`);
+			const loads = dateLoads(page);
+			const start = await left(heading(page));
+			const finger = await press(types(page));
+			await finger.move(across);
+			await expect.poll(() => offset(heading(page), start)).toBe(across);
+			// Only the date on the other side is there, off the screen.
+			await expect(beside(page, across < 0 ? 'next' : 'previous')).toHaveCount(0);
+			await expect(beside(page, across < 0 ? 'previous' : 'next')).not.toBeInViewport();
+			await finger.lift();
+			await expect.poll(() => offset(heading(page), start)).toBe(0);
+			await expect(page.locator('.beside')).toHaveCount(0);
+			await expect(page).toHaveURL(new RegExp(`/menu/${date}$`));
+			expect(loads).toEqual([]);
+		}
+	});
+
+	test('asks before sliding on with something typed, and slides back when told to stay', async ({
+		page,
+		db,
+		person
+	}) => {
+		const date = addDays(today(), 1);
+		const next = addDays(date, 1);
+		addDinner(db, person.householdId, date, { type: 'leftovers', note: 'Pizza' });
+		await open(page, `/menu/${date}`);
 		await note(page).fill('Pizza and salad');
+		const loads = dateLoads(page);
+		const start = await left(heading(page));
 		const questions: string[] = [];
 		const stay = (dialog: Dialog) => {
 			questions.push(dialog.message());
@@ -9161,19 +9443,32 @@ test.describe('swiping between dates', () => {
 		};
 		page.on('dialog', stay);
 
-		await swipe(types(page), -200);
+		// Cancel slides the page back from where the finger left it, with what was typed.
+		let finger = await press(types(page));
+		await finger.move(-200);
+		const lefts = await noteLefts(heading(page));
+		await finger.lift();
 		await expect.poll(() => questions).toEqual([LEAVE]);
+		await expect.poll(() => offset(heading(page), start)).toBe(0);
+		expectSlide(await lefts(), start - 200, start);
+		await expect(page.locator('.beside')).toHaveCount(0);
 		await expect(page).toHaveURL(new RegExp(`/menu/${date}$`));
 		await expect(note(page)).toHaveValue('Pizza and salad');
+		expect(loads).toEqual([]);
 
-		// Told to go, it goes.
+		// OK slides it on to the next date, which opens without asking again.
 		page.off('dialog', stay);
 		page.once('dialog', (dialog) => {
 			questions.push(dialog.message());
 			void dialog.accept();
 		});
-		await swipe(types(page), -200);
-		await showsDate(page, addDays(date, 1));
+		const release = await holdDate(page, next);
+		finger = await press(types(page));
+		await finger.move(-100);
+		await finger.lift();
+		await expect.poll(() => offset(besideHeading(page, 'next'), start)).toBe(0);
+		release();
+		await showsDate(page, next);
 		expect(questions).toEqual([LEAVE, LEAVE]);
 	});
 
@@ -9186,21 +9481,53 @@ test.describe('swiping between dates', () => {
 		const [next, after] = [addDays(date, 1), addDays(date, 2)];
 		addDinner(db, person.householdId, after, { type: 'leftovers', note: 'Soup' });
 		await open(page, `/menu/${date}`);
-		const release = await holdAnswers(
-			page,
-			(url) => url.pathname === `/menu/${next}/__data.json`
-		);
+		const release = await holdDate(page, next);
 		const loads = dateLoads(page);
+		const start = await left(heading(page));
 
 		await swipe(types(page), -200);
 		await expect.poll(() => loads).toEqual([next]);
-		await swipe(types(page), -200);
+		// Once the next date is in place, while it loads, a swipe on it counts from it, though
+		// the page doesn't follow it (MEA-318).
+		const incoming = besideHeading(page, 'next');
+		await expect.poll(() => offset(incoming, start)).toBe(0);
+		const finger = await press(incoming);
+		await finger.move(-100);
+		expect(await offset(incoming, start)).toBe(0);
+		await finger.lift();
 		await showsDate(page, after, 'Soup');
 		release();
 
 		// The date between never showed, so Back goes to the date swiped from.
 		await page.goBack();
 		await showsDate(page, date);
+	});
+
+	test('counts a swipe made while the page slides back, and opens the date once the page is in place (MEA-149)', async ({
+		page,
+		person: _
+	}) => {
+		const date = addDays(today(), 1);
+		const next = addDays(date, 1);
+		await open(page, `/menu/${date}`);
+		const start = await left(heading(page));
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Animation.enable');
+
+		// Too short a swipe, so the page slides back, in slow motion, and a swipe made while it
+		// does counts, though the page doesn't follow it.
+		const finger = await press(types(page));
+		await finger.move(-50);
+		await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.02 });
+		await finger.lift();
+		const second = await press(types(page));
+		await second.move(-100);
+		expect(await offset(heading(page), start)).toBeGreaterThanOrEqual(-50);
+		await second.lift();
+		await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 });
+
+		await showsDate(page, next);
+		expect(await offset(heading(page), start)).toBe(0);
 	});
 
 	// A change still on its way as the person swipes, or goes Back or Forward, to another date
@@ -9360,5 +9687,41 @@ test.describe('swiping between dates', () => {
 			note: 'Pizza and salad'
 		});
 		expect(errors).toEqual([]);
+	});
+
+	test.describe('with reduced motion', () => {
+		test.use({ reducedMotion: 'reduce' });
+
+		test('puts the page straight into place, or the date beside in its place, when the finger lifts', async ({
+			page,
+			person: _
+		}) => {
+			const date = addDays(today(), 1);
+			const next = addDays(date, 1);
+			await open(page, `/menu/${date}`);
+			const start = await left(heading(page));
+
+			// Back from a swipe too short to change the date, still following the finger.
+			let finger = await press(types(page));
+			await finger.move(-50);
+			expect(await offset(heading(page), start)).toBe(-50);
+			let lefts = await noteLefts(heading(page));
+			await finger.lift();
+			await expect.poll(() => offset(heading(page), start)).toBe(0);
+			expectJump(await lefts(), start - 50, start);
+
+			// On to the date a swipe opens.
+			const release = await holdDate(page, next);
+			finger = await press(types(page));
+			await finger.move(-100);
+			const incoming = besideHeading(page, 'next');
+			const from = await left(incoming);
+			lefts = await noteLefts(incoming);
+			await finger.lift();
+			await expect.poll(() => offset(incoming, start)).toBe(0);
+			expectJump(await lefts(), from, start);
+			release();
+			await showsDate(page, next);
+		});
 	});
 });
