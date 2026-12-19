@@ -2115,7 +2115,9 @@ anything typed in the servings, restaurant and note for Save. When one of them, 
 Add to party list or Remove request, is still on its way as the person leaves the page, by ‹ Week
 of, a tab, Back or a swipe, it finishes without taking them back to the date. They stay where they
 went, which reloads, so the week shows the change (MEA-231, MEA-315). Moving still opens the new
-date. A type picked fills in at once, and
+date. Save on its way finishes without taking them back to the date too. An error from Meals, or no
+answer, for Save or Move once they've left leaves where they went as it was, with no error page and
+no reload, since a reload needs Meals too (6.11, MEA-320). A type picked fills in at once, and
 the other types are dimmed and can't be tapped until it's saved. When it can't be, the page says
 why, and the types show what's saved (MEA-145). On a date with no dinner, what's
 done while the change that plans it is still on its way, such as picking a dish or tapping Save
@@ -2140,7 +2142,9 @@ dinner just saved: "Adults has a note you haven't saved. Leave anyway?" Typing i
 or restaurant is "changes you haven't saved", and a dish name is "Garlic bread you haven't added"
 (MEA-126). If someone cleared or moved the
 dinner meanwhile, Save plans the date again when it has no dinner left, and the page stays to say
-so (6.11). When the page loads again in its tab, as when a phone drops the app in the background
+so, with focus back on Save (6.11). When the person left while it was on its way, they stay where
+they went, which reloads, so the week shows the date planned again (MEA-320). When the page loads
+again in its tab, as when a phone drops the app in the background
 to free memory and coming back reloads it, what was typed in the servings, label, restaurant and
 note and not saved comes back to each dinner still on the date (MEA-202). Only fields that
 differed from what was saved come back, so a field saved before the app was hidden shows what's

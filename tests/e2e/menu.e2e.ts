@@ -1,4 +1,4 @@
-import type { Dialog, Locator, Page } from '@playwright/test';
+import type { Dialog, Locator, Page, Request, Route } from '@playwright/test';
 import {
 	UNREACHABLE,
 	addDays,
@@ -2975,27 +2975,30 @@ test('stays on the week when Back leaves a restored dish still on its way (MEA-2
 
 /**
  * Makes a change on a date's page with its request held back, as on a slow connection, then
- * leaves the page and, once where the person went shows, lets the request through. The server
- * makes the change only then.
+ * leaves the page and, once where the person went shows, lets the request through, or gives it
+ * `answer` instead, such as an error. The server makes the change only when the request gets
+ * through. Gives the request, whose response() comes once it's answered or has failed.
  */
 async function changeThenLeave(
 	page: Page,
 	action: string,
 	change: () => Promise<unknown>,
-	leave: () => Promise<unknown>
-): Promise<void> {
+	leave: () => Promise<unknown>,
+	answer: (route: Route) => Promise<void> = (route) => route.continue()
+): Promise<Request> {
 	const held = (url: URL) => url.search === `?/${action}`;
 	let release!: () => void;
 	const released = new Promise<void>((resolve) => (release = resolve));
 	await page.route(held, async (route) => {
 		await released;
-		await route.continue();
+		await answer(route);
 	});
 	const sent = page.waitForRequest((request) => held(new URL(request.url())));
 	await change();
-	await sent;
+	const request = await sent;
 	await leave();
 	release();
+	return request;
 }
 
 /** Leaves a date's page by ‹ Week of, and waits for the week to show the date with `shows`. */
@@ -3227,6 +3230,129 @@ test("stays on the week when a request's Add or Remove request finishes after le
 	await expect(section.getByText('No requests yet.')).toBeVisible();
 	await expect(page).toHaveURL(week);
 	expect(requestIds(db, person.householdId)).toEqual([]);
+	expect(errors).toEqual([]);
+});
+
+// Save and Move go to another page when they save or move, and their other answers that finish
+// after the person left leave them where they went too (design 7, Dinner; MEA-320).
+
+/** What SvelteKit answers when the date's action breaks on the server (design 6.11, MEA-111). */
+function brokeOn(date: string) {
+	return (route: Route) =>
+		route.fulfill({
+			status: 500,
+			json: {
+				type: 'error',
+				location: `/menu/${date}`,
+				error: { status: 500, message: 'Internal Error' }
+			}
+		});
+}
+
+/** No answer from Meals, as when the connection drops (design 6.11, MEA-111). */
+const dropped = (route: Route) => route.abort('internetdisconnected');
+
+test('stays on the week, which shows the date planned again, when Save finishes after leaving (MEA-320)', async ({
+	page,
+	db,
+	person
+}) => {
+	const date = addDays(today(), 1);
+	const dinnerId = addDinner(db, person.householdId, date, { type: 'leftovers', note: 'Chili' });
+	const week = new RegExp(`/menu\\?week=${sundayOf(date)}$`);
+	const questions: string[] = [];
+	page.on('dialog', (dialog) => {
+		questions.push(dialog.message());
+		void dialog.accept();
+	});
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+
+	await open(page, `/menu?week=${sundayOf(date)}`);
+	await day(page, date).click();
+	const note = page.getByLabel('Note', { exact: true });
+	await expect(note).toHaveValue('Chili');
+	// Someone else clears the dinner after its page opened.
+	db.prepare('delete from dinners where id = ?').run(dinnerId);
+	await note.fill('Chili and cornbread');
+	await changeThenLeave(
+		page,
+		'details',
+		() => page.getByRole('button', { name: 'Save' }).click(),
+		() => toWeek(page, date, 'Not planned')
+	);
+	// Save planned the date again with the note, which the week shows once it reloads.
+	await expect(day(page, date)).toContainText('Chili and cornbread');
+	await expect(page).toHaveURL(week);
+	expect(questions).toEqual([LEAVE]);
+	expect(dinnerRow(db, person.householdId, date)).toMatchObject({
+		type: 'leftovers',
+		note: 'Chili and cornbread'
+	});
+	expect(errors).toEqual([]);
+});
+
+test('stays on the week, with no error page, when Save or Move gets an error or no answer after Back, and a move still opens its new date (MEA-320)', async ({
+	page,
+	db,
+	person
+}) => {
+	const date = addDays(today(), 1);
+	const next = addDays(date, 1);
+	const dinnerId = addDinner(db, person.householdId, date, { type: 'leftovers', note: 'Chili' });
+	const week = new RegExp(`/menu\\?week=${sundayOf(date)}$`);
+	const sheet = page.getByRole('dialog', { name: 'Move to another date' });
+	// Leaving asks about the note typed for Save, and goes.
+	page.on('dialog', (dialog) => void dialog.accept());
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	// Move to the next date, which the sheet fills in.
+	const move = async () => {
+		await dateButton(page).click();
+		await sheet.getByRole('button', { name: /^Move to / }).click();
+	};
+	const back = async () => {
+		await page.goBack();
+		await expect(day(page, date)).toContainText('Chili');
+	};
+	/** Once the held request is answered, or has failed, the week stays as it was. */
+	const staysOnWeek = async (held: Request) => {
+		await held.response();
+		// Time for the page to show anything it would.
+		await page.waitForTimeout(500);
+		await expect(
+			page.getByRole('heading', { name: 'Something went wrong. Please try again.' })
+		).toHaveCount(0);
+		await expect(page).toHaveURL(week);
+		await expect(day(page, date)).toContainText('Chili');
+	};
+
+	await open(page, `/menu?week=${sundayOf(date)}`);
+	for (const answer of [brokeOn(date), dropped]) {
+		await day(page, date).click();
+		await page.getByLabel('Note', { exact: true }).fill('Chili and cornbread');
+		await staysOnWeek(
+			await changeThenLeave(
+				page,
+				'details',
+				() => page.getByRole('button', { name: 'Save' }).click(),
+				back,
+				answer
+			)
+		);
+
+		await day(page, date).click();
+		await staysOnWeek(await changeThenLeave(page, 'move', move, back, answer));
+	}
+	// Nothing was saved or moved.
+	expect(dinnerRow(db, person.householdId, date)).toMatchObject({ id: dinnerId, note: 'Chili' });
+
+	// A move that goes through opens the new date.
+	await day(page, date).click();
+	await changeThenLeave(page, 'move', move, back);
+	await expect(page).toHaveURL(new RegExp(`/menu/${next}$`));
+	await expect(page.getByLabel('Note', { exact: true })).toHaveValue('Chili');
+	expect(dinnerRow(db, person.householdId, next)).toMatchObject({ id: dinnerId });
 	expect(errors).toEqual([]);
 });
 
@@ -4110,11 +4236,13 @@ test('keeps what was typed when coming back to the app finds the dinner cleared 
 	await expect(page.getByRole('alert')).toHaveText(CLEARED);
 	await expect(note).toHaveValue("Grandma's house, bring dessert");
 	await expect(page.getByLabel('Servings', { exact: true })).toHaveValue('5');
-	// It stays on the day to say so (MEA-15 decides where it goes).
+	// It stays on the day to say so (MEA-15 decides where it goes), with focus back on Save
+	// (MEA-320).
 	await page.getByRole('button', { name: 'Save' }).click();
 	await expect(page.getByRole('status')).toHaveText(
 		'Someone had cleared or moved this dinner, so it was planned again with what you saved.'
 	);
+	await expect(page.getByRole('button', { name: 'Save' })).toBeFocused();
 	await expect(page).toHaveURL(new RegExp(`/menu/${date}$`));
 	await expect(typeButton(page, 'Bringing a dish')).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.getByRole('alert')).toHaveCount(0);
@@ -9188,5 +9316,49 @@ test.describe('swiping between dates', () => {
 		await expect(page.getByRole('alert')).toHaveCount(0);
 		await expect(note(page)).toBeFocused();
 		expect(dinnerDishes(db, tacos)).toEqual([]);
+	});
+
+	test('keeps the next date when Save plans the date again after the swipe (MEA-320)', async ({
+		page,
+		db,
+		person
+	}) => {
+		const date = addDays(today(), 1);
+		const next = addDays(date, 1);
+		const pizza = addDinner(db, person.householdId, date, { type: 'leftovers', note: 'Pizza' });
+		addDinner(db, person.householdId, next, { type: 'leftovers', note: 'Soup' });
+		const questions: string[] = [];
+		page.on('dialog', (dialog) => {
+			questions.push(dialog.message());
+			void dialog.accept();
+		});
+		const errors: string[] = [];
+		page.on('pageerror', (error) => errors.push(error.message));
+		await open(page, `/menu/${date}`);
+		await showsDate(page, date, 'Pizza');
+
+		// Someone else clears the dinner after the page opened.
+		db.prepare('delete from dinners where id = ?').run(pizza);
+		await note(page).fill('Pizza and salad');
+		await changeThenGoTo(
+			page,
+			'details',
+			() => page.getByRole('button', { name: 'Save' }).click(),
+			next,
+			async () => {
+				await swipe(types(page), -200);
+				await showsDate(page, next, 'Soup');
+			}
+		);
+		await showsDate(page, next, 'Soup');
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		await expect(page.getByRole('status')).toHaveText('');
+		await expect(note(page)).toBeFocused();
+		expect(questions).toEqual([LEAVE]);
+		expect(dinnerRow(db, person.householdId, date)).toMatchObject({
+			type: 'leftovers',
+			note: 'Pizza and salad'
+		});
+		expect(errors).toEqual([]);
 	});
 });

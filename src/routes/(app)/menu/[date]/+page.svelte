@@ -466,6 +466,7 @@
 		}
 		if (!canLeave()) return navigation.cancel();
 		for (const slot of slots) editors[slot.key]?.leaving();
+		mover?.leaving();
 	});
 
 	// Swiping the page sideways opens the next or previous date, as the week's days change the
