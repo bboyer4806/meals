@@ -103,7 +103,7 @@ export const HELP: Record<HelpRouteId, Help> = {
 			'Each ingredient is read as an amount, a unit, an item and, after a comma, a prep note: 1 1/2 cups flour, sifted. A range like 2-3 cloves goes in the prep note.',
 			"Tags are separated by commas. A blank Servings uses your household's usual servings.",
 			'If anything is wrong, nothing is imported, and each problem is listed with its row number. The header is row 1.',
-			'For a recipe already in Recipes, choose Skip, Replace (keeping its name, photo, Tried, ratings and dinners) or Rename.'
+			'For a recipe already in Recipes, choose Skip, Replace or Rename. Replace keeps its name, photo, Tried, ratings and dinners, and anything the file has no column for.'
 		]
 	},
 	'/(app)/recipes/[id]': {

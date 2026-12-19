@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { and, asc, eq, isNotNull, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import { formatMemberName } from '../../member-names.ts';
 import { addDays } from '../../menu.ts';
 import { splitSteps } from '../../steps.ts';
@@ -434,29 +434,52 @@ export function updateDish(
 	);
 }
 
+/** Whether the dish's ingredients name the item. */
+function usesItem(householdId: number, dishId: number, itemId: number): boolean {
+	const row = db()
+		.select({ id: dishIngredients.id })
+		.from(dishIngredients)
+		.where(
+			and(
+				eq(dishIngredients.householdId, householdId),
+				eq(dishIngredients.dishId, dishId),
+				eq(dishIngredients.itemId, itemId)
+			)
+		)
+		.get();
+	return row !== undefined;
+}
+
 /**
- * The id of each item the ingredients name, by name with case folded: the catalog's, from
- * `items`, or a new one for a new name (Q1), spelled as the first ingredient that names it. The
- * new ones are added all at once. Throws for an archived item, which importing never restores.
+ * The id of each item the recipes' ingredients name, by name with case folded: the catalog's,
+ * from `items`, or a new one for a new name (Q1), spelled as the first ingredient that names it.
+ * The new ones are added all at once. Throws for an archived item, which importing never
+ * restores, unless the existing recipe naming it already uses it: that one stays, as with
+ * updateDish (6.10). It reads the recipes' ingredients, so it runs before they're rewritten.
  */
 function importedItemIds(
 	householdId: number,
-	ingredients: IngredientInput[],
+	recipes: ImportedDish[],
 	items: Map<string, Item>,
 	now: number
 ): Map<string, number> {
 	const ids = new Map<string, number>();
 	const newNames = new Map<string, string>();
-	for (const ingredient of ingredients) {
-		const name = normalizeName(ingredient.itemName);
-		const key = foldCase(name);
-		const item = items.get(key);
-		if (item === undefined) {
-			if (!newNames.has(key)) newNames.set(key, name);
-		} else if (item.archivedAt !== null) {
-			throw new Error(`${item.name} is archived`);
-		} else {
-			ids.set(key, item.id);
+	for (const { dishId, input } of recipes) {
+		for (const ingredient of input.ingredients) {
+			const name = normalizeName(ingredient.itemName);
+			const key = foldCase(name);
+			const item = items.get(key);
+			if (item === undefined) {
+				if (!newNames.has(key)) newNames.set(key, name);
+			} else if (
+				item.archivedAt !== null &&
+				(dishId === null || !usesItem(householdId, dishId, item.id))
+			) {
+				throw new Error(`${item.name} is archived`);
+			} else {
+				ids.set(key, item.id);
+			}
 		}
 	}
 	for (const item of createItems(householdId, [...newNames.values()], now)) {
@@ -489,6 +512,81 @@ function addDishes(householdId: number, inputs: DishInput[], now: number): Map<s
 	return ids;
 }
 
+/**
+ * The dishes' details as the editor saves them, by id, read all at once (MEA-89) for Import
+ * recipes' Replace, which keeps the ones a file has no column for (design 7; MEA-204). The ids
+ * are at most a file's recipes, so they fit in one statement.
+ */
+export function dishInputs(householdId: number, dishIds: number[]): Map<number, DishInput> {
+	const tags = Map.groupBy(
+		db()
+			.select({ dishId: dishTags.dishId, tag: dishTags.tag })
+			.from(dishTags)
+			.where(and(eq(dishTags.householdId, householdId), inArray(dishTags.dishId, dishIds)))
+			.orderBy(asc(dishTags.id))
+			.all(),
+		(row) => row.dishId
+	);
+	const ingredients = Map.groupBy(
+		db()
+			.select({
+				dishId: dishIngredients.dishId,
+				section: dishIngredients.section,
+				amount: dishIngredients.amount,
+				unit: dishIngredients.unit,
+				itemName: items.name,
+				prepNote: dishIngredients.prepNote
+			})
+			.from(dishIngredients)
+			.innerJoin(items, eq(items.id, dishIngredients.itemId))
+			.where(
+				and(
+					eq(dishIngredients.householdId, householdId),
+					inArray(dishIngredients.dishId, dishIds)
+				)
+			)
+			.orderBy(asc(dishIngredients.position))
+			.all(),
+		(row) => row.dishId
+	);
+	const rows = db()
+		.select({
+			id: dishes.id,
+			name: dishes.name,
+			servings: dishes.servings,
+			prepMinutes: dishes.prepMinutes,
+			cookMinutes: dishes.cookMinutes,
+			steps: dishes.steps,
+			notes: dishes.notes,
+			source: dishes.source,
+			calories: dishes.calories,
+			proteinG: dishes.proteinG,
+			carbsG: dishes.carbsG,
+			fatG: dishes.fatG
+		})
+		.from(dishes)
+		.where(and(eq(dishes.householdId, householdId), inArray(dishes.id, dishIds)))
+		.all();
+	return new Map(
+		rows.map(({ id, ...dish }) => [
+			id,
+			{
+				...dish,
+				tags: (tags.get(id) ?? []).map((row) => row.tag),
+				ingredients: (ingredients.get(id) ?? []).map(
+					({ section, amount, unit, itemName, prepNote }) => ({
+						section,
+						amount,
+						unit,
+						itemName,
+						prepNote
+					})
+				)
+			}
+		])
+	);
+}
+
 /** A recipe Import recipes saves: a new one, or new details for an existing one (design 7). */
 export type ImportedDish = { dishId: number | null; input: DishInput };
 
@@ -497,7 +595,7 @@ export type ImportedDish = { dishId: number | null; input: DishInput };
  * it with no photo, and each existing one's new details as updateDish saves them, keeping its
  * photo, with their tags and ingredients. `items` is the household's items by name
  * (itemsByName). Callers read it in the transaction they run this in, after checking that the new
- * names are free and that no ingredient names an archived item.
+ * names are free and that no ingredient names an archived item the recipe doesn't already use.
  */
 export function importDishes(
 	householdId: number,
@@ -506,8 +604,7 @@ export function importDishes(
 	now: number
 ): void {
 	transaction(() => {
-		const ingredients = recipes.flatMap(({ input }) => input.ingredients);
-		const itemIds = importedItemIds(householdId, ingredients, items, now);
+		const itemIds = importedItemIds(householdId, recipes, items, now);
 		const itemId = (itemName: string) => {
 			const id = itemIds.get(foldCase(normalizeName(itemName)));
 			if (id === undefined) throw new Error(`${itemName} has no item`);

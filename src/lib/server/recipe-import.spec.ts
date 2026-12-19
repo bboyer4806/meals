@@ -299,6 +299,19 @@ describe('importRecipeFile', () => {
 		expect(performance.now() - started).toBeLessThan(1000);
 		if (again.kind !== 'duplicates') throw new Error('Expected duplicates');
 		expect(again.duplicates).toHaveLength(1_000);
+
+		// Replacing every one reads each recipe's details the file has no column for (MEA-204).
+		const replace = Object.fromEntries(rows.map((_, index) => [`choice-${index + 2}`, 'replace']));
+		started = performance.now();
+		const replaced = await importRecipeFile(householdId, form(csv, replace), NOW);
+		expect(performance.now() - started).toBeLessThan(1000);
+		expect(replaced).toEqual({
+			kind: 'imported',
+			imported: 0,
+			replaced: 1_000,
+			skipped: 0,
+			ignored: []
+		});
 	});
 
 	it('reads the template saved as CSV UTF-8, with its byte order mark, é, ½ and ° (MEA-71)', async () => {
@@ -409,6 +422,100 @@ describe('importRecipeFile', () => {
 		expect(dishNamed('Toast').notes).toBe('Old toast');
 		expect(dishNamed('Cinnamon toast').notes).toBe('New toast');
 		expect(names()).toEqual(['Cinnamon toast', 'Pound cake', 'Rice', 'Soup', 'Toast']);
+	});
+
+	// A recipe's details besides its name and ingredients, as added in the app, and as they are
+	// with nothing in the file's cells: empty, and the household's usual servings (MEA-204).
+	const details = {
+		servings: 8,
+		prepMinutes: 15,
+		cookMinutes: 60,
+		tags: ['Dessert', 'Baking'],
+		steps: 'Mix\nBake',
+		notes: 'Better the next day.',
+		source: 'Grandma',
+		calories: 400,
+		proteinG: 5,
+		carbsG: 50,
+		fatG: 20
+	};
+	const empty = {
+		servings: 4,
+		prepMinutes: null,
+		cookMinutes: null,
+		tags: [],
+		steps: null,
+		notes: null,
+		source: null,
+		calories: null,
+		proteinG: null,
+		carbsG: null,
+		fatG: null
+	};
+
+	it('replaces only the details the file has columns for (MEA-204)', async () => {
+		const cake = makeDish(
+			householdId,
+			recipe('Pound cake', { ...details, ingredients: [ingredient('Butter', 1, 'cup')] })
+		);
+		makeDish(householdId, recipe('Toast', details));
+		const csv = 'Recipe,Ingredients\nPound cake,2 cups flour|1 cup sugar\nToast,1 slice bread\nRice,';
+		const result = await importRecipeFile(
+			householdId,
+			form(csv, { 'choice-2': 'replace', 'choice-3': 'rename', 'rename-3': 'Cinnamon toast' }),
+			NOW
+		);
+		expect(result).toEqual({ kind: 'imported', imported: 2, replaced: 1, skipped: 0, ignored: [] });
+
+		const replaced = getDish(householdId, cake);
+		expect(replaced).toMatchObject(details);
+		expect(
+			replaced.ingredients.map(({ amount, unit, itemName }) => [amount, unit, itemName])
+		).toEqual([
+			[2, 'cup', 'flour'],
+			[1, 'cup', 'sugar']
+		]);
+		// A new or renamed recipe has nothing to keep, so a missing column leaves its detail empty.
+		expect(dishNamed('Cinnamon toast')).toMatchObject(empty);
+		expect(dishNamed('Rice')).toMatchObject(empty);
+	});
+
+	it("clears each detail whose column is in the file but blank on the recipe's row (MEA-204)", async () => {
+		const cake = makeDish(
+			householdId,
+			recipe('Pound cake', { ...details, ingredients: [ingredient('Butter', 1, 'cup')] })
+		);
+		// Every column but Ingredients, each cell blank.
+		const header = 'Recipe,Servings,Prep (min),Cook (min),Tags,Steps,Notes,Source,Calories,Protein (g),Carbs (g),Fat (g)';
+		const csv = `${header}\nPound cake,,,,,,,,,,,`;
+		const result = await importRecipeFile(householdId, form(csv, { 'choice-2': 'replace' }), NOW);
+		expect(result).toMatchObject({ kind: 'imported', replaced: 1 });
+
+		const replaced = getDish(householdId, cake);
+		expect(replaced).toMatchObject(empty);
+		expect(replaced.ingredients.map(({ itemName }) => itemName)).toEqual(['Butter']);
+	});
+
+	it('keeps ingredients naming an archived item when the file has no Ingredients column (MEA-204)', async () => {
+		const paella = makeDish(
+			householdId,
+			recipe('Paella', { ingredients: [ingredient('Rice', 2, 'cup'), ingredient('Saffron')] })
+		);
+		const saffron = findItemByName(householdId, 'Saffron');
+		if (!saffron) throw new Error('No saffron');
+		setItemArchived(householdId, saffron.id, true, NOW);
+		const csv = 'Recipe,Notes\nPaella,Use bomba rice.';
+		const result = await importRecipeFile(householdId, form(csv, { 'choice-2': 'replace' }), NOW);
+		expect(result).toMatchObject({ kind: 'imported', replaced: 1 });
+
+		const replaced = getDish(householdId, paella);
+		expect(replaced.notes).toBe('Use bomba rice.');
+		expect(replaced.ingredients.map(({ itemId }) => itemId)).toEqual([
+			findItemByName(householdId, 'Rice')?.id,
+			saffron.id
+		]);
+		// Importing never restores an item (6.10).
+		expect(findItemByName(householdId, 'Saffron')?.archivedAt).toBe(NOW);
 	});
 
 	it("needs a rename that isn't taken", async () => {

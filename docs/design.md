@@ -1774,7 +1774,13 @@ A file with no problems whose recipe names are already in
 Recipes (ignoring case, archived included) first lists those recipes, archived ones marked so,
 each with Skip (selected to start), Replace and Rename. Skip leaves the file's recipe out.
 Replace swaps the existing recipe's details for the file's, keeping its name, photo, Tried,
-ratings, dinners and archived state. Rename imports the file's recipe under a name typed there, which no
+ratings, dinners and archived state, and whatever the file has no column for (MEA-204). So a
+file of only Recipe and Ingredients changes the ingredients and keeps the servings, times, tags,
+steps, notes, source and nutrition, and a file without Ingredients keeps the ingredients, which
+can still use an archived item (6.10). A column the file has still clears a detail its cell
+leaves blank, a blank Servings being the household's usual servings. A new or renamed recipe has
+nothing to keep, so a missing column leaves its detail empty.
+Rename imports the file's recipe under a name typed there, which no
 recipe or other row may have; a name that breaks this is a problem, listed with "Fix these
 problems, then import again." The chosen file stays in the form and is sent again with the
 choices; nothing is kept between the two. The file is read first. Then, in one transaction, so
