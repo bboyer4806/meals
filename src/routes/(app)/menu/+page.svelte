@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { failureMessage } from '#lib/submit.ts';
 	import { tick } from 'svelte';
-	import { prefersReducedMotion } from 'svelte/motion';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { afterNavigate, goto, onNavigate, refreshAll } from '$app/navigation';
+	import { afterNavigate, goto, refreshAll } from '$app/navigation';
 	import { navigating } from '$app/state';
 	import EditRequest from '#lib/components/EditRequest.svelte';
 	import ItemInput from '#lib/components/ItemInput.svelte';
@@ -11,7 +10,7 @@
 	import { formatDateLabel } from '#lib/dates.ts';
 	import { Drag } from '#lib/drag.svelte.ts';
 	import { DINNER_TYPE_LABELS, REQUEST_NAME_MAX, REQUEST_NOTE_MAX } from '#lib/menu.ts';
-	import { swipeDirection } from '#lib/swipe.ts';
+	import { Slide, type Side } from '#lib/slide.svelte.ts';
 
 	let { data } = $props();
 
@@ -227,157 +226,47 @@
 	//
 	// The days follow a finger that sets off across rather than up or down, with the weeks before
 	// and after beside them, and when it lifts they slide on into the week it opens, or back into
-	// place (MEA-249). That week shows once they're in place, with the page scrolled where it was.
+	// place (#lib/slide.svelte.ts; MEA-249). That week shows once they're in place, with the page
+	// scrolled where it was.
 	//
 	// A swipe made while the days slide, or while the week a swipe opens loads, still moves one
 	// week (MEA-149), counting from the week that shows. The days don't follow it, and it waits
 	// its turn: once they're in place and that week shows, they slide on from it, one week at a
 	// time, since only the weeks beside the one shown have their dinners loaded.
 
-	// How far a finger goes before it's clear whether it's moving the days or scrolling the page.
-	const SWIPE_SLOP = 10;
-	const SLIDE_MS = 250;
-
-	// Where the finger started, the element it pressed, and whether the days follow it, once it's
-	// gone SWIPE_SLOP pixels.
-	let swipe: { x: number; y: number; on: HTMLElement; follow?: boolean } | null = null;
-	let track: HTMLElement;
-	// How far the finger has moved the days, in pixels; to the left is negative.
-	let dragged = $state(0);
-	// The days sliding into place once the finger lifts.
-	let settling = $state<Promise<void> | null>(null);
-	// The week the days slid away from, and which way, until the week they slid to opens.
-	let slid = $state<{ from: string; to: 'previous' | 'next' } | null>(null);
 	// The swipes waiting their turn, net: one week on for each to the left, one back for each to
 	// the right.
 	let queued = 0;
-	const slidTo = $derived(slid?.from === data.start ? slid.to : null);
-	// A week over is the days' width and the 2rem between weeks.
-	const shift = $derived(
-		slidTo === 'next'
-			? 'calc(-100% - 2rem)'
-			: slidTo === 'previous'
-				? 'calc(100% + 2rem)'
-				: `${dragged}px`
-	);
-	const moving = $derived(dragged !== 0 || settling !== null || slidTo !== null);
+	const slide = new Slide({
+		shown: () => data.start,
+		swiped: (direction) => {
+			queued += direction === 'left' ? 1 : -1;
+			slideOn();
+		},
+		// A swipe made while they slid back goes now. One made while they slid on into a week waits
+		// for that week to show.
+		settled: () => slideOn()
+	});
 	// While a week or page loads, the days dim once they're in place, so a slow connection shows
 	// it's on its way (MEA-149). They don't while they slide, so a week that's in by the time they
 	// land doesn't flicker.
-	const loading = $derived(navigating.to !== null && settling === null);
-
-	// A new week or page shows once the days are in place.
-	onNavigate(() => settling ?? undefined);
-
-	/** Whether the days are sliding, or the week a swipe opens is on its way. */
-	function sliding(): boolean {
-		return settling !== null || slid !== null;
-	}
-
-	function startSwipe(event: TouchEvent) {
-		// A second finger makes it a pinch.
-		if (event.touches.length > 1) return cancelSwipe();
-		letGo();
-		const touch = event.touches[0];
-		if (!touch) return;
-		// A finger's touches all go to the element it pressed, even once that leaves the page, as
-		// the days a swipe slid away from do when its week opens, so they're followed there rather
-		// than on the slider (MEA-149). Following its moves never holds up scrolling.
-		const on = event.target as HTMLElement;
-		on.addEventListener('touchmove', moveSwipe, { passive: true });
-		on.addEventListener('touchend', endSwipe);
-		on.addEventListener('touchcancel', cancelSwipe);
-		swipe = { x: touch.clientX, y: touch.clientY, on };
-		// The days don't follow one that starts while they slide or a week loads.
-		if (sliding()) swipe.follow = false;
-	}
-
-	/** Stops following the finger, and gives where it started. */
-	function letGo() {
-		const start = swipe;
-		swipe = null;
-		start?.on.removeEventListener('touchmove', moveSwipe);
-		start?.on.removeEventListener('touchend', endSwipe);
-		start?.on.removeEventListener('touchcancel', cancelSwipe);
-		return start;
-	}
-
-	// A second finger, even off the days, makes it a pinch.
-	function moveSwipe(event: TouchEvent) {
-		if (event.touches.length > 1) return cancelSwipe();
-		const touch = event.touches[0];
-		if (!swipe || !touch) return;
-		const across = touch.clientX - swipe.x;
-		const down = touch.clientY - swipe.y;
-		if (swipe.follow === undefined && Math.hypot(across, down) >= SWIPE_SLOP) {
-			swipe.follow = Math.abs(across) >= 2 * Math.abs(down);
-		}
-		if (swipe.follow) dragged = across;
-	}
-
-	function endSwipe(event: TouchEvent) {
-		const start = letGo();
-		const end = event.changedTouches[0];
-		if (!start || !end) return;
-		const direction = swipeDirection(end.clientX - start.x, end.clientY - start.y);
-		if (direction === null) {
-			slideBack();
-			return;
-		}
-		queued += direction === 'left' ? 1 : -1;
-		slideOn();
-	}
-
-	// An interrupted swipe, or one that becomes a pinch, changes nothing.
-	function cancelSwipe() {
-		letGo();
-		slideBack();
-	}
-
-	function slideBack() {
-		if (dragged !== 0) settle(() => (dragged = 0));
-	}
+	const loading = $derived(navigating.to !== null && slide.settling === null);
 
 	/** Takes the next swipe waiting its turn, once the days are in place in the week shown. */
 	function slideOn() {
-		if (queued === 0 || sliding()) return;
+		if (queued === 0 || slide.sliding()) return;
 		const to = queued > 0 ? 'next' : 'previous';
 		queued -= Math.sign(queued);
 		void slideTo(to);
 	}
 
-	async function slideTo(to: 'previous' | 'next') {
+	async function slideTo(to: Side) {
 		const week = to === 'next' ? data.next : data.previous;
-		const from = data.start;
-		settle(() => {
-			slid = { from, to };
-			dragged = 0;
-		});
-		try {
-			await goto(`/menu?week=${week}`, { reset: false });
-		} finally {
-			slid = null;
-		}
+		await slide.slideOn(to, () => goto(`/menu?week=${week}`, { reset: false }));
 		// When something else opened instead, as when This week was tapped meanwhile, the swipes
 		// waiting their turn are dropped.
 		if (data.start !== week) queued = 0;
 		slideOn();
-	}
-
-	/** Slides the days from where they are to where `move` puts them. */
-	function settle(move: () => void) {
-		const from = `translateX(${shift})`;
-		move();
-		const animation = track.animate(
-			[{ transform: from }, { transform: `translateX(${shift})` }],
-			{ duration: prefersReducedMotion.current ? 0 : SLIDE_MS, easing: 'ease-out' }
-		);
-		settling = animation.finished.then(() => {
-			settling = null;
-			// A swipe made while they slid back goes now. One made while they slid on into a week
-			// waits for that week to show.
-			slideOn();
-		});
 	}
 
 	// Dragging a day onto another swaps their dinners, like Move to another date (2.2.2, 6.9): with
@@ -405,7 +294,7 @@
 		start: () => {
 			moveError = '';
 			// The finger drags the day now, so it doesn't swipe the week too.
-			letGo();
+			slide.letGo();
 		},
 		drop: ({ from, dinnerId }, to) => {
 			move = { from, to, dinnerId };
@@ -653,8 +542,8 @@
 <!-- A swipe can start anywhere on it, the week beside the days and the gap between them included,
      as when they slide while a week loads (MEA-149). It stands in for Previous and Next, so it's
      no control of its own. -->
-<div class="slider" role="presentation" ontouchstart={startSwipe}>
-	<div class="track" class:loading bind:this={track} style:transform="translateX({shift})">
+<div class="slider" role="presentation" ontouchstart={slide.start}>
+	<div class="track" class:loading bind:this={slide.track} style:transform={slide.transform}>
 		<ol class="days" class:dragging={drag.dragged !== null} aria-busy={move !== null}>
 			{#each data.days as day (day.date)}
 				{@const isToday = day.date === data.today}
@@ -685,7 +574,7 @@
 				</li>
 			{/each}
 		</ol>
-		{#if moving}
+		{#if slide.moving}
 			{@render besideWeek(data.previousDays, 'previous')}
 			{@render besideWeek(data.nextDays, 'next')}
 		{/if}
