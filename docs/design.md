@@ -730,6 +730,12 @@ those still To Order (or Ordered) at that store (MEA-68). The list doesn't updat
 (Q11), so a line added there since, such as Eggs from another phone, is left for next time. The
 group then says how many lines changed: "Marked 7 Walmart items as ordered."
 
+The button sends the ids of the lines it counted, joined by commas, and Mark all takes at most
+1,000 characters of them, commas included, enough for 100 lines even when each id has 9 digits.
+The length is checked before the ids are split, since splitting a long list takes memory
+(MEA-237). A longer list marks nothing and shows no count. Instead, "Too many items to mark at
+once. Mark some items individually, then try again." shows under the add bar.
+
 ### 6.3 Default store
 
 When a line leaves To Order (to Ordered or Received), its store becomes the item's

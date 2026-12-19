@@ -1,6 +1,6 @@
-import { isHttpError } from '@sveltejs/kit';
+import { fail, isHttpError } from '@sveltejs/kit';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { addNeed, getLine, listActiveLines } from '#lib/server/data/needs.ts';
+import { addNeed, getLine, listActiveLines, markOrdered } from '#lib/server/data/needs.ts';
 import { freshDb, makeHousehold, makeStore } from '#lib/server/testing.ts';
 import { actions } from './+page.server.ts';
 
@@ -104,4 +104,72 @@ describe("a line's sheet", () => {
 		expect(isHttpError(thrown, 404), String(thrown)).toBe(true);
 		expect(getLine(other, theirs).itemName).toBe('Secret');
 	});
+});
+
+/**
+ * Ids as a store's Mark all sends them, to exactly `length` characters with the commas: `first`,
+ * then ids no line has, of 7 digits while there's room for two more, then one for the rest.
+ */
+function idsOfLength(first: number, length: number): string {
+	let ids = String(first);
+	while (length - ids.length >= 16) ids += ',1000000';
+	return `${ids},${'1'.padEnd(length - ids.length - 1, '0')}`;
+}
+
+// A store's Mark all takes at most 1000 characters of ids, checked before they're split (design
+// 6.2; MEA-237).
+describe("a store's Mark all", () => {
+	const tooMany = 'Too many items to mark at once. Mark some items individually, then try again.';
+
+	for (const [action, from, to] of [
+		['orderAll', 'to_order', 'ordered'],
+		['receiveAll', 'ordered', 'received']
+	] as const) {
+		describe(action, () => {
+			/** Milk's line at Aldi, To Order or Ordered as the action marks it. */
+			function milkLine(): number {
+				const milk = addLine(householdId, 'Milk');
+				if (from === 'ordered') markOrdered(householdId, milk, undefined, Date.now());
+				expect(getLine(householdId, milk).status).toBe(from);
+				return milk;
+			}
+
+			for (const length of [999, 1000]) {
+				it(`marks the lines in ${length} characters of ids`, async () => {
+					const milk = milkLine();
+					const ids = idsOfLength(milk, length);
+					expect(ids).toHaveLength(length);
+					const result = await run(action, { storeId: String(aldi), ids });
+					expect(result).toEqual({ action: 'group', storeId: aldi, marked: to, count: 1 });
+					expect(getLine(householdId, milk).status).toBe(to);
+				});
+			}
+
+			it('refuses 1001 characters of ids, changing nothing', async () => {
+				const milk = milkLine();
+				const before = getLine(householdId, milk);
+				const ids = idsOfLength(milk, 1001);
+				expect(ids).toHaveLength(1001);
+				const result = await run(action, { storeId: String(aldi), ids });
+				expect(result).toEqual(fail(400, { action: 'group', error: tooMany }));
+				expect(getLine(householdId, milk)).toEqual(before);
+			});
+
+			it('refuses missing or malformed ids as before', async () => {
+				const milk = milkLine();
+				const before = getLine(householdId, milk);
+				const store = { storeId: String(aldi) };
+				const missing = 'Invalid input: expected string, received undefined';
+				expect(await run(action, store)).toEqual(fail(400, { action: 'group', error: missing }));
+				for (const [ids, error] of [
+					[`${milk},`, 'Too small: expected number to be >0'],
+					[`${milk},x`, 'Invalid input: expected number, received NaN']
+				] as const) {
+					const result = await run(action, { ...store, ids });
+					expect(result, ids).toEqual(fail(400, { action: 'group', error }));
+				}
+				expect(getLine(householdId, milk)).toEqual(before);
+			});
+		});
+	}
 });
