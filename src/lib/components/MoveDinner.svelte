@@ -51,6 +51,14 @@
 	let removed = false;
 	onDestroy(() => (removed = true));
 
+	// Set when the person goes elsewhere after a move was sent, so an error for it leaves them there.
+	let left = false;
+
+	/** The person is going elsewhere, so an error for a move on its way leaves them there. */
+	export function leaving(): void {
+		left = true;
+	}
+
 	$effect(() => {
 		if (!open && swap) {
 			keepAsking();
@@ -69,6 +77,7 @@
 		// Moving opens the new date, so anything unsaved is asked about before the dinner moves.
 		if (!canLeave()) return cancel();
 		problem = '';
+		left = false;
 		const showing = stillShowing();
 		return async ({ result, update }) => {
 			try {
@@ -87,6 +96,10 @@
 					swap = (result.data as { confirmSwap: NonNullable<typeof swap> }).confirmSwap;
 					return;
 				}
+				// An error after the person went elsewhere leaves them there as it was: update() would
+				// open this date's page again with the error page, or put that page where they went
+				// (design 7, Dinner; MEA-320).
+				if (result.type === 'error' && left) return;
 				if (result.type === 'redirect') {
 					swap = null;
 					open = false;

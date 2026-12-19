@@ -259,6 +259,14 @@
 					if (labeled) savedFields.label = normalizeName(sent.label);
 					if (withRestaurant) savedFields.restaurant = normalizeName(sent.restaurant);
 				}
+				// Once the person went elsewhere, a save that planned the date again, or an error,
+				// leaves them there: update() would open this date's page again, or put the error page
+				// where they went. That page reloads to show the date planned again, and stays as it
+				// was after an error, since a reload needs Meals too (design 7, Dinner; 6.11; MEA-320).
+				if (leftWhileBusy && result.type !== 'redirect') {
+					if (result.type === 'success') await reloadDinner();
+					return;
+				}
 				await update({ reset: false });
 				// Still here after a save: more was typed meanwhile, and the person chose to stay with it.
 				if (saved) status = 'Saved';
