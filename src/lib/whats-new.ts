@@ -14,6 +14,17 @@ export type Release = {
 /** Newest first. */
 export const RELEASES: [Release, ...Release[]] = [
 	{
+		version: '1.28',
+		released: '2026-12-19',
+		lines: [
+			'On a computer or other wide screen, the Menu now shows the days one under another, as on a phone, instead of today and the days after in two columns.',
+			"On a day's page, swiping now slides the page with your finger, as on the Menu, with the next or previous day's date coming in beside it. If that day takes a moment to load, it's dimmed until it's ready.",
+			"On a day's page, if you swipe to another day, or go Back or Forward to one, while a change is still on its way, that day no longer shows the change's message when Meals refuses it, such as Clear after someone else changed the dinner. A Clear that goes through keeps your place there too.",
+			"On a day's page, leaving while Save or Move to another date is still on its way now keeps you where you went, such as the week, instead of taking you back to the day's page or showing an error page. A move that goes through still opens the new date.",
+			'Add to party list now rounds the amounts it puts on a party list, so opening an ingredient there no longer shows amounts like 3.3000000000000003 cups.'
+		]
+	},
+	{
 		version: '1.27',
 		released: '2026-12-18',
 		lines: [
