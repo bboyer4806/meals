@@ -898,7 +898,9 @@ Moving to an occupied date from the dinner page names its dinners and asks for c
 - **Copy a dinner** (Q3, Q30): the picker groups past dinners that have dishes by their
   exact set of non-archived dishes. Past means dated today or earlier, in the household's time
   zone (2.3), since one planned for a later date isn't made yet. Each group shows its dishes,
-  how many times it was made, and when it was last made. The most-made groups are listed
+  how many times it was made, and when it was last made. A group whose copy sets a type other
+  than Cooking at home names it first on that line, such as "Bringing a dish · Made Fri, Oct 23",
+  so nobody changes a dinner's type without seeing it (MEA-199). The most-made groups are listed
   first. Typing, up to 80 characters as in a dish name, filters to groups with a dish whose
   name matches, most recent first. After each change to the search, screen readers hear how many
   groups it leaves, such as "2 past dinners", or "No past dinners with “fish”." (MEA-171).

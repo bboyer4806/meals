@@ -918,12 +918,14 @@ describe('more than one dinner on a date (6.9)', () => {
 		expect(listCopyGroups(householdId, TODAY)).toEqual([
 			{
 				dinnerId: expect.any(Number),
+				type: 'cook',
 				dishes: [{ dishId: tacos, name: 'Tacos', role: 'main' }],
 				timesMade: 2,
 				lastMade: '2026-10-02'
 			},
 			{
 				dinnerId: kids,
+				type: 'cook',
 				dishes: [{ dishId: rice, name: 'Rice', role: 'main' }],
 				timesMade: 1,
 				lastMade: '2026-10-01'
@@ -1041,6 +1043,7 @@ describe('copy groups (6.9)', () => {
 		expect(groups).toEqual([
 			{
 				dinnerId: lastTacos,
+				type: 'going',
 				// From the most recent dinner, in role order.
 				dishes: [
 					{ dishId: rice, name: 'Rice', role: 'main' },
@@ -1051,12 +1054,14 @@ describe('copy groups (6.9)', () => {
 			},
 			{
 				dinnerId: lastCake,
+				type: 'cook',
 				dishes: [{ dishId: cake, name: 'Pound cake', role: 'dessert' }],
 				timesMade: 2,
 				lastMade: '2026-09-30'
 			},
 			{
 				dinnerId: lastSalad,
+				type: 'cook',
 				dishes: [
 					{ dishId: salad, name: 'Salad', role: 'main' },
 					{ dishId: cake, name: 'Pound cake', role: 'dessert' }
@@ -1066,10 +1071,24 @@ describe('copy groups (6.9)', () => {
 			},
 			{
 				dinnerId: expect.any(Number),
+				type: 'cook',
 				dishes: [{ dishId: tacos, name: 'Tacos', role: 'main' }],
 				timesMade: 1,
 				lastMade: '2026-10-01'
 			}
+		]);
+	});
+
+	it("gives each group its most recent dinner's type, which a copy sets (MEA-199)", () => {
+		makeDinner(householdId, '2026-09-01', { dishes: [[tacos, 'main']] });
+		makeDinner(householdId, '2026-09-08', { type: 'going', dishes: [[tacos, 'main']] });
+		makeDinner(householdId, '2026-09-02', { type: 'going', dishes: [[cake, 'dessert']] });
+		makeDinner(householdId, '2026-09-09', { dishes: [[cake, 'dessert']] });
+		expect(
+			listCopyGroups(householdId, TODAY).map((group) => [group.dishes[0]?.name, group.type])
+		).toEqual([
+			['Pound cake', 'cook'],
+			['Tacos', 'going']
 		]);
 	});
 
@@ -1080,6 +1099,7 @@ describe('copy groups (6.9)', () => {
 		expect(listCopyGroups(householdId, TODAY)).toEqual([
 			{
 				dinnerId: today,
+				type: 'cook',
 				dishes: [{ dishId: tacos, name: 'Tacos', role: 'main' }],
 				timesMade: 1,
 				lastMade: TODAY
@@ -1107,6 +1127,7 @@ describe('copy groups (6.9)', () => {
 		expect(listCopyGroups(householdId, TODAY)).toEqual([
 			{
 				dinnerId: last,
+				type: 'cook',
 				dishes: [{ dishId: tacos, name: 'Tacos', role: 'main' }],
 				timesMade: 2,
 				lastMade: '2026-09-08'

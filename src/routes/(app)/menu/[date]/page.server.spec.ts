@@ -698,12 +698,14 @@ describe('getting the past dinners to copy (6.9, MEA-102)', () => {
 			groups: [
 				{
 					dinnerId: yesterday,
+					type: 'cook',
 					dishes: [{ dishId: tacos, name: 'Tacos', role: 'main' }],
 					timesMade: 2,
 					lastMade: YESTERDAY
 				},
 				{
 					dinnerId: tonight,
+					type: 'cook',
 					dishes: [
 						{ dishId: tacos, name: 'Tacos', role: 'main' },
 						{ dishId: rice, name: 'Rice', role: 'side' }
