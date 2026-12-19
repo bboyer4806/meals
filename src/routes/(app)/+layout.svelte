@@ -53,7 +53,6 @@
 <header class="no-print">
 	<div class="bar">
 		<a class="brand link-tap" href="/groceries">Meals</a>
-		<span class="household">{data.householdName}</span>
 		<Help />
 		<details class="menu" bind:this={menu}>
 			<!-- Not "Menu", which is the menu of dinners in the tab bar. -->
@@ -185,21 +184,15 @@
 		min-height: var(--header-height);
 	}
 
+	/* Meals on the left, and Help and More together on the right. The household's name stays on
+	   Household, not here (design 7; MEA-306). */
 	.brand {
+		margin-inline-end: auto;
 		font-family: var(--font-heading);
 		font-size: 1.5rem;
 		font-weight: 700;
 		color: var(--accent);
 		text-decoration: none;
-	}
-
-	.household {
-		flex: 1;
-		min-width: 0;
-		color: var(--muted);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 
 	.menu {

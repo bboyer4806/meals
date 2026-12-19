@@ -1427,10 +1427,12 @@ apart at a glance when browsing Recipes and planning dinners (MEA-259).
 On a phone, tabs at the bottom switch between **Groceries**, **Menu** and **Recipes**. The tabs
 come last in the page, after the screen, so on every screen with them a keyboard's first Tab
 reaches Skip to tabs. It shows only while it has focus, Enter on it goes to Groceries, the first
-tab, and printing leaves it out (MEA-219). A
-header menu, More, holds Items, Grocery History, Reports, Household, What's new, Admin (admin only)
-and Sign out. It closes when one of its links is followed, with Escape or with a tap outside it, and
-that tap still goes to the page. Help sits in the header to the left of More. Every screen can be
+tab, and printing leaves it out (MEA-219). The header has Meals, which opens Groceries, on the
+left, and Help and More together on the right, in that order. It leaves out the household's name,
+which Household shows, so the name isn't repeated on every screen or cut off on a narrow phone
+(MEA-306). More opens a menu of Items, Grocery History, Reports, Household, What's new, Admin
+(admin only) and Sign out. It closes when one of its links is followed, with Escape or with a tap
+outside it, and that tap still goes to the page. Every screen can be
 left with the app's own links and buttons, such as the tab bar, a ‹ link back, or Back to Meals on
 Privacy and the plain error page (Error pages, below), since Meals opened from a phone's home
 screen has no browser Back button (8, MEA-223).
