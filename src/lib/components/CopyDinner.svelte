@@ -188,6 +188,9 @@
 			<p class="muted">No past dinners to copy yet.</p>
 		{:else}
 			<label class="visually-hidden" for="{uid}-search">Search by dish</label>
+			<!-- Finding a past dinner is what the sheet is for, so the search takes focus as it shows:
+			     once the past dinners have come, from Close, where opening put it, and after Back
+			     (6.9, MEA-201). -->
 			<input
 				id="{uid}-search"
 				type="search"
@@ -196,6 +199,7 @@
 				autocomplete="off"
 				bind:value={search}
 				bind:this={searchInput}
+				{@attach (input) => input.focus()}
 			/>
 			<!-- There with the search box, so a screen reader announces what each change to the search
 				leaves. Each change puts its words in as new text, so they're announced even when the

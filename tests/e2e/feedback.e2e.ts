@@ -216,6 +216,29 @@ test('says it was sent in a status there before Send, each time it sends (MEA-16
 	expect(await jiraTickets(person.email)).toHaveLength(2);
 });
 
+test('opens with focus in the Feedback box, ready to type (MEA-201)', async ({ page, person }) => {
+	await open(page, '/groceries');
+	await feedbackButton(page).click();
+	await expect(box(page)).toBeFocused();
+	await page.keyboard.type('The aisles are out of order');
+	await expect(box(page)).toHaveValue('The aisles are out of order');
+
+	// Opened again with the message kept, and after it's sent, for a new one.
+	await sheetButton(page, 'Close').click();
+	await expect(sheet(page)).toBeHidden();
+	await feedbackButton(page).click();
+	await expect(box(page)).toBeFocused();
+	await expect(box(page)).toHaveValue('The aisles are out of order');
+	await send(page).click();
+	await expect(thanks(page)).toBeVisible();
+	await sheetButton(page, 'Close').last().click();
+	await expect(sheet(page)).toBeHidden();
+	await feedbackButton(page).click();
+	await expect(box(page)).toBeFocused();
+	await expect(box(page)).toHaveValue('');
+	expect(await jiraTickets(person.email)).toHaveLength(1);
+});
+
 test("says it couldn't send when Jira fails, and keeps the message", async ({ page, person }) => {
 	const message = `Long dish names are cut off ${person.email}`;
 	await failNextJiraTicket(person.email);
