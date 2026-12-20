@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
 	MAX_SERVINGS,
+	SINGULARS,
 	formatMinutes,
 	formatRating,
 	groupBySection,
+	ingredientName,
 	nutritionFacts,
 	parseRecipeId,
 	ratingLabel,
@@ -15,6 +17,7 @@ import {
 	targetServings,
 	totalMinutes
 } from './recipe-view.ts';
+import { STANDARD_ITEMS } from './server/standard-items.ts';
 
 describe('formatMinutes', () => {
 	it('shows minutes under an hour', () => {
@@ -160,6 +163,54 @@ describe('groupBySection', () => {
 		const rows = [row(1, 'Cake'), row(2, 'Frosting'), row(3, 'Cake')];
 		const sections = groupBySection(rows).map((group) => group.section);
 		expect(sections).toEqual(['Cake', 'Frosting', 'Cake']);
+	});
+});
+
+describe('ingredientName', () => {
+	it('says the singular for a count of 1 or less (MEA-301)', () => {
+		expect(ingredientName('Eggs', 1)).toBe('Egg');
+		expect(ingredientName('Yellow Onions', 1)).toBe('Yellow Onion');
+		expect(ingredientName('Lemons', 0.5)).toBe('Lemon');
+		expect(ingredientName('Potatoes', 1 / 3)).toBe('Potato');
+		expect(ingredientName('Jalapeños', 0.125)).toBe('Jalapeño');
+	});
+
+	it('keeps the name as stored above 1', () => {
+		expect(ingredientName('Eggs', 2)).toBe('Eggs');
+		expect(ingredientName('Eggs', 1.125)).toBe('Eggs');
+		expect(ingredientName('Yellow Onions', 1.006)).toBe('Yellow Onions');
+	});
+
+	it("keeps the name as stored when the amount isn't a count: it has a unit, or there's none", () => {
+		expect(ingredientName('Eggs', null)).toBe('Eggs');
+	});
+
+	it('leaves names without a known singular as they are', () => {
+		// Kidney Beans and Blueberries come by the can or the box, so "1 Kidney Beans" is a can.
+		for (const name of ['Asparagus', 'Hummus', 'Kidney Beans', 'Blueberries', 'Egg', 'Pineapple']) {
+			expect(ingredientName(name, 1)).toBe(name);
+		}
+	});
+
+	it('matches whole names, not words in them', () => {
+		for (const name of ['Egg Noodles', 'Duck Eggs', 'Eggs Benedict', 'Red Onions, chopped']) {
+			expect(ingredientName(name, 1)).toBe(name);
+		}
+	});
+
+	it('matches names ignoring case, keeping their own letters', () => {
+		expect(ingredientName('eggs', 1)).toBe('egg');
+		expect(ingredientName('yellow onions', 0.5)).toBe('yellow onion');
+		expect(ingredientName('POTATOES', 1)).toBe('POTATO');
+		expect(ingredientName('JALAPEÑOS', 1)).toBe('JALAPEÑO');
+	});
+
+	it("knows only standard items' singulars, each its plural without the ending", () => {
+		for (const [plural, singular] of SINGULARS) {
+			expect(STANDARD_ITEMS).toContain(plural);
+			expect([`${singular}s`, `${singular}es`]).toContain(plural);
+			expect(ingredientName(plural, 1)).toBe(singular);
+		}
 	});
 });
 

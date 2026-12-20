@@ -818,6 +818,13 @@ for any line leaving To Order.
   2/3 or 3/4. Anything above zero shows as at least 1/8.
 - Custom units and counts are scaled and rounded the same way and keep their unit.
 - Ingredients with no amount are never scaled (Q33).
+- A count of 1 or less names the item in the singular when it's one of the standard items (6.13)
+  that recipes count one at a time, listed in `src/lib/recipe-view.ts`: 1 Egg, 1 Yellow Onion,
+  1/2 Lemon (MEA-301). It goes by the count shown, after rounding, so 15/16 of an egg is 1 Egg.
+  The whole name is matched, ignoring case as item names are (2.3), and keeps its letters: "eggs"
+  says "egg". Any other name shows as stored: a count above 1 (2 Eggs), an amount with a unit
+  (1 cup Eggs), no amount (Eggs), and an item with no singular listed, such as Asparagus, or
+  Kidney Beans, which come by the can, not the bean. The item keeps its name everywhere else.
 - Checklist totals (section 6.8) always use the ranges above, because a total can combine
   several recipes. The per-recipe amounts listed under a total follow the rules above.
 

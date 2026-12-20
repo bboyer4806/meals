@@ -1997,7 +1997,7 @@ test('scales the amounts with the servings control and warns on steps with amoun
 		'8 oz Cheese',
 		'1 quart Stock',
 		'2 cloves Garlic',
-		'1 Eggs',
+		'1 Egg',
 		'Salt'
 	]);
 	await expect(warnings).toHaveCount(0);
@@ -2056,6 +2056,97 @@ test('scales the amounts with the servings control and warns on steps with amoun
 	await page.goto(`/recipes/${dishId}?servings=0`);
 	await expect(servings).toHaveText('2 servings');
 	await expect(warnings).toHaveCount(0);
+});
+
+// Counts of items with a singular and without one, a measured item and one with no amount, in a
+// recipe for 4, so 2 and 1 servings scale by 1/2 and 1/4 (MEA-301).
+const counted = {
+	name: 'Counting test',
+	servings: 4,
+	ingredients: [
+		{ item: 'Eggs', amount: 2 },
+		{ item: 'Yellow Onions', amount: 1 },
+		// 15/16 at 2 servings, which is shown as 1.
+		{ item: 'Lemons', amount: 1.875 },
+		{ item: 'Tomatoes', amount: 1, unit: 'cup' },
+		// No singular: 1 Kidney Beans is a can, not one bean.
+		{ item: 'Kidney Beans', amount: 2 },
+		{ item: 'Limes' }
+	]
+};
+
+test('says 1 Egg, not 1 Eggs, at the servings shown, printed and in the cooking view too', async ({
+	page,
+	db,
+	person
+}) => {
+	const dishId = addRecipe(db, person.householdId, counted);
+	const servings = page.getByRole('status');
+	await open(page, `/recipes/${dishId}`);
+	await expect(servings).toHaveText('4 servings');
+	await expect(ingredients(page)).toHaveText([
+		'2 Eggs',
+		'1 Yellow Onion',
+		'1 7/8 Lemons',
+		'1 cup Tomatoes',
+		'2 Kidney Beans',
+		'Limes'
+	]);
+
+	// The name follows the amount shown, after rounding.
+	await page.getByRole('button', { name: 'Fewer servings' }).click();
+	await page.getByRole('button', { name: 'Fewer servings' }).click();
+	await expect(servings).toHaveText('2 servings');
+	await expect(ingredients(page)).toHaveText([
+		'1 Egg',
+		'1/2 Yellow Onion',
+		'1 Lemon',
+		'1/2 cup Tomatoes',
+		'1 Kidney Beans',
+		'Limes'
+	]);
+
+	const forOne = [
+		'1/2 Egg',
+		'1/4 Yellow Onion',
+		'1/2 Lemon',
+		'1/4 cup Tomatoes',
+		'1/2 Kidney Beans',
+		'Limes'
+	];
+	await page.getByRole('button', { name: 'Fewer servings' }).click();
+	await expect(servings).toHaveText('1 serving');
+	await expect(ingredients(page)).toHaveText(forOne);
+
+	// The same printed, and in the cooking view, at the same servings.
+	await page.emulateMedia({ media: 'print' });
+	await expect(page.getByText('Serves 1', { exact: true })).toBeVisible();
+	await expect(ingredients(page)).toHaveText(forOne);
+	await page.emulateMedia({ media: 'screen' });
+	await page.getByRole('link', { name: 'Cook' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Counting test · 1 serving');
+	await expect(ingredients(page)).toHaveText(forOne);
+	await page.getByRole('link', { name: 'Back to recipe' }).click();
+	await expect(servings).toHaveText('1 serving');
+
+	// And back up.
+	await page.getByRole('button', { name: 'More servings' }).click();
+	await expect(servings).toHaveText('2 servings');
+	await expect(ingredients(page).first()).toHaveText('1 Egg');
+	await page.getByRole('button', { name: 'More servings' }).click();
+	await expect(ingredients(page).first()).toHaveText('1 1/2 Eggs');
+	await page.getByRole('button', { name: 'More servings' }).click();
+	await expect(servings).toHaveText('4 servings');
+	await expect(ingredients(page).first()).toHaveText('2 Eggs');
+
+	// Only shown that way: the items keep their names.
+	const names = db
+		.prepare(
+			"select name from items where household_id = ? and lower(name) in ('eggs', 'yellow onions', 'lemons') order by name"
+		)
+		.pluck()
+		.all(person.householdId);
+	expect(names).toEqual(['Eggs', 'Lemons', 'Yellow Onions']);
 });
 
 test('leaves the recipe in one step back after changing the servings', async ({

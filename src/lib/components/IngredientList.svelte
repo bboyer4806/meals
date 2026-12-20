@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { groupBySection, type IngredientRow } from '../recipe-view.ts';
-	import { showAmount } from '../scaling.ts';
+	import { groupBySection, ingredientName, type IngredientRow } from '../recipe-view.ts';
+	import { showAmount, shownCount } from '../scaling.ts';
 
-	// A recipe's ingredients under their section headings, scaled by `factor` (design 6.6). In the
-	// cooking view (`checkable`) each one is checked off with a tap; the checks aren't saved (2.3).
+	// A recipe's ingredients under their section headings, scaled by `factor` (design 6.6), with a
+	// counted item's name in the singular for 1 or less (MEA-301). In the cooking view (`checkable`)
+	// each one is checked off with a tap; the checks aren't saved (2.3).
 	let {
 		ingredients,
 		factor,
@@ -34,8 +35,9 @@
 {/each}
 
 {#snippet text(row: IngredientRow, amount: string | null)}
+	{@const name = ingredientName(row.itemName, shownCount(row.amount, row.unit, factor))}
 	{#if amount}<strong>{amount}</strong>{/if}
-	{row.itemName}{#if row.prepNote}<span class="muted">, {row.prepNote}</span>{/if}
+	{name}{#if row.prepNote}<span class="muted">, {row.prepNote}</span>{/if}
 {/snippet}
 
 <style>
