@@ -2001,10 +2001,11 @@ buttons named "Previous week" and "Next week" sit either side of the week's name
 Nov 29 to Dec 5", "Next week · Dec 6 to Dec 12" or "Last week · Nov 22 to Nov 28", or the dates
 alone for any other week. The dates have the year when it isn't this year, or when the week
 crosses into a new one, and keep together on a line of their own when they don't fit beside
-"This week" (MEA-284). The days run Sunday to Saturday (Q27b), so compact that on a 412 × 915
-phone on a Friday, with an ordinary dinner each day, the whole week, tonight's dinner included,
-fits on the first screen. Long notes and several dinners on a day still show in full, so they can
-make it longer.
+"This week" (MEA-284). The year comes once, after the last date, as in "Dec 27 to Jan 2, 2027",
+so the dates fit on a line of their own on a 320 px phone too (MEA-324). The days run Sunday to
+Saturday (Q27b), so compact that on a 412 × 915 phone on a Friday, with an ordinary dinner each
+day, the whole week, tonight's dinner included, fits on the first screen. Long notes and several
+dinners on a day still show in full, so they can make it longer.
 
 Each day before today, in the household's time zone, is one dimmed line on every week, with no
 card and nothing crossed off (MEA-284, replacing MEA-270 and MEA-278): its weekday and its date's

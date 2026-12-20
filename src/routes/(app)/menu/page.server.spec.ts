@@ -123,7 +123,8 @@ describe('the week', () => {
 	it("names the year when the week isn't in this one", () => {
 		expect(week('2027-03-10').label).toBe('Mar 7 to Mar 13, 2027');
 		expect(week('2025-06-04').label).toBe('Jun 1 to Jun 7, 2025');
-		expect(week('2026-12-31').label).toBe('Dec 27, 2026 to Jan 2, 2027');
+		// Once, after the last date, so the dates keep together on a 320 px phone (MEA-324).
+		expect(week('2026-12-31').label).toBe('Dec 27 to Jan 2, 2027');
 	});
 
 	it("says This week, Next week or Last week for the weeks around today's, and nothing for others (MEA-284)", () => {
@@ -141,18 +142,22 @@ describe('the week', () => {
 		expect(relative('2027-09-29')).toEqual([null, 'Sep 26 to Oct 2, 2027']);
 	});
 
-	it('says Next week or Last week across the new year, with the years the dates need (MEA-284)', () => {
+	it('says Next week or Last week across the new year, with the year the dates need (MEA-284, MEA-324)', () => {
 		// Wed Dec 30, 2026 in Chicago. Its week runs into 2027.
 		vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 30, 18, 0));
-		expect(week()).toMatchObject({
-			relative: 'This week',
-			label: 'Dec 27, 2026 to Jan 2, 2027'
-		});
+		expect(week()).toMatchObject({ relative: 'This week', label: 'Dec 27 to Jan 2, 2027' });
 		expect(week('2027-01-05')).toMatchObject({
 			relative: 'Next week',
 			label: 'Jan 3 to Jan 9, 2027'
 		});
 		expect(week('2026-12-24')).toMatchObject({ relative: 'Last week', label: 'Dec 20 to Dec 26' });
+		// Fri Jan 1, 2027 in Chicago, in the same week, so Last week is in 2026.
+		vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2027, 0, 1, 18, 0));
+		expect(week()).toMatchObject({ relative: 'This week', label: 'Dec 27 to Jan 2, 2027' });
+		expect(week('2026-12-24')).toMatchObject({
+			relative: 'Last week',
+			label: 'Dec 20 to Dec 26, 2026'
+		});
 	});
 
 	it('gives the weeks before and after, to show beside it during a swipe (MEA-249)', () => {
