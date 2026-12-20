@@ -424,18 +424,36 @@ lost, so is everything. Moving backups off the server later is a small change.
 
 ```
 src/lib/                  used by browser and server; no database access
+  components/             the Svelte components the pages use
+  text.ts                 normalize names and fold their case for matching, as SQL's fold() does
   amounts.ts              read "1 1/2", format kitchen fractions
   ingredient-text.ts      split "1 1/2 cups flour, sifted" into an ingredient's parts
   csv.ts                  read CSV files
   recipe-schema.ts        read a page's schema.org Recipe into the recipe editor's fields
+  recipe-merge.ts         review and apply what Import from a link changes on Edit recipe (7)
   units.ts                known units, spellings, conversion, display ranges
   scaling.ts              scale one ingredient amount
   steps.ts                find numbers in steps that won't scale
+  recipe-view.ts          times, servings, sections, nutrition and ratings on the recipe pages (7)
+  photo-resize.ts         resize a photo in the browser before upload (2.3)
   dates.ts                "today" and weeks in a time zone
+  menu.ts                 the menu's dinner types, dish roles, limits and weeks (6.9, 7)
+  copy-groups.ts          search the Copy a dinner picker (6.9)
+  dinner-draft.ts         keep the dinner editors' unsaved edits when a date's page reloads (7)
+  dinner-changes.ts       coordinate a date's dinner forms while their changes are on their way (7)
+  groceries.ts            the grocery list's shared rules, for the page and the server (6.2)
+  member-names.ts         a person's name as the household sees it (6.1)
   whats-new.ts            the releases listed on What's new, newest first
+  help.ts                 each screen's Help: what it's for and how to do its main tasks (7)
+  feedback.ts             Feedback's limits, checked in the browser and on the server (7)
   default-dishes.ts       the dishes every household's Recipes starts with (6.18)
   reports.ts              the Reports page's periods, Forgotten Favorites and shares (7)
+  submit.ts               what a page says by a form whose action wasn't done (6.11)
+  return-to.ts            return from a page without adding a Back step (7)
   drag.svelte.ts          drag with a mouse or a held finger, scrolling near the edges (7)
+  swipe.ts                tell a sideways swipe from a tap or scrolling (7)
+  slide.svelte.ts         move the Menu's days or a date's page with a swiping finger (7)
+  test-pages/             saved recipe web pages that Import from a link's tests read
 src/lib/server/
   config.ts               settings from the environment, checked at startup
   db/schema.ts            tables
@@ -443,15 +461,25 @@ src/lib/server/
   auth/                   Google sign-in, sessions, invites, and OAuth for AI assistants (6.17)
   ai/                     the MCP server, the changes AI assistants can propose, and proposals
   origin.ts               refuse forms sent from other sites (4.5)
-  data/                   one module per area: households, stores, items, needs,
-                          party-lists, dishes, dinners, requests, reports. Every function takes
-                          householdId first, except whats-new (a person's seen
-                          release), which takes the person's id.
+  body-size.ts            refuse request bodies over 64 KB, but for forms that send files (4.5)
+  data/                   one module per area: households, stores, items, needs, party-lists,
+                          dishes, dinners, requests, reports, tour, whats-new. Operations on
+                          household-owned data take householdId first. Operations for the setup
+                          page (6.1), where a person creates or joins a household, and on a
+                          person's tour and What's new state (7) take the person's id instead;
+                          administrative listing and adding the standard items and default
+                          dishes, and their images and photos, at startup (6.13, 6.14, 6.18,
+                          6.19) take no id.
+  forms.ts                form actions' shared field schemas, parseForm and attempt
+  recipe-form.ts          the recipe editor's form: its starting values, checking and saving it (7)
+  item-form.ts            save the Items page's edit sheet: an item's name, notes and image (7)
+  request-form.ts         save a request's Edit sheet: its name and note (6.12)
   standard-items.ts       the items every household's catalog starts with (6.13)
   standard-images.ts      give items their standard images (6.14)
   default-dish-photos.ts  give the default dishes their photos (6.19)
   photos.ts               save, delete and serve photos and item images, get the image an image
                           link points at, and resize and store an AI assistant's (6.17)
+  backups.ts              the date of the newest complete nightly backup, for Admin (4.4)
   jira.ts                 create a feedback ticket in Jira and attach its screenshot
   email.ts                send an email, as HTML with a plain-text version, through Resend
   grocery-email.ts        the grocery list email's subject, HTML and text (6.16)
@@ -459,6 +487,9 @@ src/lib/server/
   request-notifications.ts email a new request to the rest of the household (6.12)
   fetch-link.ts           fetch a link from a public website (4.5)
   recipe-page.ts          fetch a recipe's web page and read its JSON-LD
+  recipe-link.ts          Import from a link's form: check the link, read its page's recipe (7)
+  recipe-import.ts        Import recipes: check a CSV file's recipes and add them all or none (7)
+  testing.ts              helpers only tests import: freshDb, makeHousehold and others
 src/routes/               pages and form actions; database access only through data/
 drizzle/                  generated SQL migrations
 standard-images/          the standard items' photos and their credits (6.14)

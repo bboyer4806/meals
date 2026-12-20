@@ -56,10 +56,10 @@ in the pull request how the previous release keeps working.
   or `requireAdmin` from `src/lib/server/auth/guards.ts`; layout checks do not protect actions.
   Derive household identity from the signed-in session, never from request input.
 - Household data goes through `src/lib/server/data/`, one module per area. Operations on
-  household-owned data take `householdId` first; household creation, joining a household from
-  the setup page, administrative listing, adding standard items, default dishes and their images
-  and photos at startup and a person's What's new seen release have different signatures. Preserve household isolation in
-  reads and writes.
+  household-owned data take `householdId` first. Operations for the setup page, where a person
+  creates or joins a household, and on a person's tour and What's new state take the person's id
+  instead; administrative listing and adding the standard items and default dishes, and their
+  images and photos, at startup take no id. Preserve household isolation in reads and writes.
 - Routes use that data layer rather than querying the database. Sign-in and sessions live
   in `src/lib/server/auth/`, photo files in `src/lib/server/photos.ts`. The `/healthz`
   database check is the direct-query route exception.
