@@ -15,8 +15,10 @@ import {
 import { getDish } from './dishes.ts';
 import { createItem, setDefaultStore, setItemArchived, updateItem } from './items.ts';
 import {
+	addAgain,
 	addNeed,
 	deleteLine,
+	getLine,
 	listActiveLines,
 	listHistory,
 	markAllOrdered,
@@ -280,6 +282,113 @@ describe('adding', () => {
 		const other = makeHousehold(TZ);
 		const theirStore = makeStore(other.householdId, 'Target');
 		expectHttpError(() => add(householdId, { itemName: 'Milk', store: theirStore }), 404);
+	});
+});
+
+// Add again on a line in Grocery History (6.4, MEA-295).
+describe('adding again', () => {
+	/** The household's To Order lines. */
+	function toOrder() {
+		return lines(householdId).filter((line) => line.status === 'to_order');
+	}
+
+	/** Puts the item on the list at `store` and receives it there, returning the received line. */
+	function receive(itemName: string, store: number, fields: Partial<AddInput> = {}) {
+		add(householdId, { itemName, store, ...fields });
+		const line = onlyLine(householdId);
+		markReceived(householdId, line.id, undefined, NOON);
+		return line;
+	}
+
+	function again(id: number) {
+		return addAgain(householdId, { id, resolution: 'none' }, NOON);
+	}
+
+	it("adds the item To Order with the line's amount at its store, without its note, changing nothing else", () => {
+		const milk = receive('Milk', walmart, { quantity: 2, unit: 'gal' });
+		db().update(groceryNeeds).set({ note: 'The organic one' }).where(eq(groceryNeeds.id, milk.id)).run();
+		// Bought at Aldi since, so that's its usual store now.
+		setDefaultStore(householdId, milk.itemId, aldi);
+		const before = getLine(householdId, milk.id);
+
+		expect(again(milk.id)).toEqual({ result: { kind: 'added' }, asked: { quantity: 2, unit: 'gal' } });
+		expect(toOrder()).toMatchObject([
+			{ itemId: milk.itemId, quantity: 2, unit: 'gal', storeId: walmart, note: null }
+		]);
+		expect(getLine(householdId, milk.id)).toEqual(before);
+		expect(defaultStoreOf(milk.itemId)).toBe(aldi);
+	});
+
+	it("uses the item's usual store once the line's is archived, and No store when that's archived or there's none", () => {
+		const milk = receive('Milk', walmart);
+		db().update(stores).set({ archivedAt: 1 }).where(eq(stores.id, walmart)).run();
+		/** The store adding it again gives its line, taking the line off again for the next try. */
+		function storeAgain() {
+			again(milk.id);
+			const [line] = toOrder();
+			deleteLine(householdId, line!.id);
+			return line!.storeId;
+		}
+
+		setDefaultStore(householdId, milk.itemId, aldi);
+		expect(storeAgain()).toBe(aldi);
+		setDefaultStore(householdId, milk.itemId, null);
+		expect(storeAgain()).toBeNull();
+		setDefaultStore(householdId, milk.itemId, aldi);
+		db().update(stores).set({ archivedAt: 1 }).where(eq(stores.id, aldi)).run();
+		expect(storeAgain()).toBeNull();
+	});
+
+	it("asks the add bar's questions, and each answer sends the amount it was about", () => {
+		const milk = receive('Milk', walmart, { quantity: 2, unit: 'gal' });
+		add(householdId, { itemName: 'Milk', quantity: 1, unit: 'gal', store: aldi });
+		const [open] = toOrder();
+
+		// Already To Order: the question suggests the sum, and Update sends what it's changed to.
+		expect(again(milk.id)).toEqual({
+			result: {
+				kind: 'duplicate',
+				status: 'to_order',
+				itemName: 'Milk',
+				amounts: [{ quantity: 1, unit: 'gal' }],
+				storeName: 'Aldi',
+				suggestedQuantity: 3,
+				suggestedUnit: 'gal'
+			},
+			asked: { quantity: 2, unit: 'gal' }
+		});
+		const update = { id: milk.id, resolution: 'update', quantity: 4, unit: 'gal' } as const;
+		expect(addAgain(householdId, update, NOON).result).toEqual({ kind: 'updated' });
+		expect(toOrder()).toMatchObject([{ id: open!.id, quantity: 4, unit: 'gal', storeId: aldi }]);
+
+		// Already Ordered: adding more sends the amount the question named.
+		markOrdered(householdId, open!.id, undefined, NOON);
+		expect(again(milk.id).result).toMatchObject({ kind: 'duplicate', status: 'ordered' });
+		const more = { id: milk.id, resolution: 'add', quantity: 2, unit: 'gal' } as const;
+		expect(addAgain(householdId, more, NOON).result).toEqual({ kind: 'added' });
+		expect(toOrder()).toMatchObject([{ quantity: 2, unit: 'gal', storeId: walmart }]);
+	});
+
+	it('asks before adding an archived item again, then restores it', () => {
+		const milk = receive('Milk', walmart);
+		setItemArchived(householdId, milk.itemId, true, NOON);
+
+		expect(again(milk.id).result).toEqual({ kind: 'archived', itemName: 'Milk' });
+		expect(toOrder()).toEqual([]);
+		const restore = { id: milk.id, resolution: 'restore', quantity: 1, unit: null } as const;
+		expect(addAgain(householdId, restore, NOON).result).toEqual({ kind: 'added' });
+		expect(db().select().from(items).get()?.archivedAt).toBeNull();
+		expect(toOrder()).toMatchObject([{ itemId: milk.itemId, storeId: walmart }]);
+	});
+
+	it("is not found for a line that isn't received, as when its check-off was undone", () => {
+		add(householdId, { itemName: 'Milk', store: walmart });
+		const milk = onlyLine(householdId);
+		expectHttpError(() => again(milk.id), 404);
+		markReceived(householdId, milk.id, undefined, NOON);
+		undoReceived(householdId, milk.id, TZ, NOON);
+		expectHttpError(() => again(milk.id), 404);
+		expect(lines(householdId)).toMatchObject([{ id: milk.id, status: 'to_order' }]);
 	});
 });
 
@@ -942,7 +1051,7 @@ describe("another household's lines", () => {
 		};
 	}
 
-	it("can't be ordered, received, edited, renamed, moved, undone or deleted, and stay as they were (4.5)", () => {
+	it("can't be ordered, received, edited, renamed, moved, undone, deleted or added again, and stay as they were (4.5)", () => {
 		const other = makeHousehold(TZ).householdId;
 		const target = makeStore(other, 'Target');
 		for (const itemName of ['Eggs', 'Milk', 'Bread']) add(other, { itemName, quantity: 2, store: target });
@@ -971,6 +1080,9 @@ describe("another household's lines", () => {
 		expectHttpError(() => deleteLine(householdId, eggs), 404);
 		// Nor can their item be renamed from their line's sheet (MEA-311).
 		expectHttpError(() => withItemName(householdId, eggs, 'Ours', () => {}), 404);
+		// Nor can their history be added to this household's list (MEA-295).
+		expectHttpError(() => addAgain(householdId, { id: bread, resolution: 'none' }, NOON), 404);
 		expect(rowsOf(other)).toEqual(before);
+		expect(rowsOf(householdId)).toEqual({ lines: [], items: [] });
 	});
 });

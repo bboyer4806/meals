@@ -49,6 +49,27 @@ export function keepPage(
 }
 
 /**
+ * Sends a form as `submit` does, unless `key` already has a change on its way in `sending`. Sending
+ * one again meanwhile, as with a second tap on a slow connection, does nothing, so nothing is added
+ * or changed twice (design 7, Grocery list; MEA-133). The key stays in `sending` until the change is
+ * done, so the page can show it's on its way.
+ */
+export function oneAtATime<K>(sending: Set<K>, key: K, submit: SubmitFunction): SubmitFunction {
+	return async (input) => {
+		if (sending.has(key)) return input.cancel();
+		sending.add(key);
+		const callback = await submit(input);
+		return async (options) => {
+			try {
+				await (callback ? callback(options) : options.update());
+			} finally {
+				sending.delete(key);
+			}
+		};
+	};
+}
+
+/**
  * Sends a form as `submit` does, then gives focus back to the control that had it as the form was
  * sent, if the change lost it (MEA-167). SvelteKit moves focus to the top of the page after a form
  * succeeds, and a control the page draws anew, hides or turns off loses it, so someone with a
