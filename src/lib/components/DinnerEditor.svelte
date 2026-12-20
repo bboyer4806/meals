@@ -276,15 +276,23 @@
 		openSheet();
 	}
 
-	/** Another dropdown opened, such as another dinner's More actions or the header's More. */
-	function otherOpened(event: Event): void {
-		const opened = event.target;
-		if (opened !== actions && opened instanceof HTMLDetailsElement && opened.open) closeActions();
-	}
-
-	/** Shows the dropdown as it opens, scrolling just far enough to clear the tab bar. */
-	function opened(): void {
-		if (actions?.open) actionsMenu?.scrollIntoView({ block: 'nearest' });
+	/**
+	 * As a dropdown on the page opens: this one shows its dropdown, scrolling just far enough to
+	 * clear the tab bar, and another one, such as another dinner's More actions or the header's
+	 * More, closes this one. Seen as each opens rather than from its toggle event, which the
+	 * browser sends later, at times after the next key press, when an earlier dropdown's event would
+	 * close the one opened since (MEA-326).
+	 */
+	function watchDropdowns(details: HTMLDetailsElement) {
+		const observer = new MutationObserver((changes) => {
+			for (const { target } of changes) {
+				if (!(target instanceof HTMLDetailsElement) || !target.open) continue;
+				if (target === details) actionsMenu?.scrollIntoView({ block: 'nearest' });
+				else closeActions();
+			}
+		});
+		observer.observe(document, { subtree: true, attributeFilter: ['open'] });
+		return () => observer.disconnect();
 	}
 </script>
 
@@ -294,7 +302,7 @@
 {/snippet}
 
 <!-- Any form sent, as the person goes on, takes the last failure's message away. A tap outside More
-     actions, Escape, or another dropdown opening closes it (MEA-303). -->
+     actions or Escape closes it (MEA-303). -->
 <svelte:document
 	onsubmit={() => (typeError = '')}
 	onpointerdown={(event) => {
@@ -303,7 +311,6 @@
 	onkeydown={(event) => {
 		if (event.key === 'Escape') closeActions();
 	}}
-	ontogglecapture={otherOpened}
 />
 
 <section class="dinner" class:labeled aria-labelledby={labeled ? `${uid}-heading` : undefined}>
@@ -363,7 +370,7 @@
 	<div class="actions">
 		<CopyDinner dinnerId={dinner?.id} {dishCount} {today} {send} />
 		{#if dinner}
-			<details class="more" bind:this={actions} ontoggle={opened}>
+			<details class="more" bind:this={actions} {@attach watchDropdowns}>
 				<summary class="button" bind:this={actionsButton}>More actions</summary>
 				<div class="menu" role="group" aria-label="More actions" bind:this={actionsMenu}>
 					<!-- Only Cooking at home and Bringing a dish have dishes (6.9). -->
