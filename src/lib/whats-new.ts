@@ -14,6 +14,24 @@ export type Release = {
 /** Newest first. */
 export const RELEASES: [Release, ...Release[]] = [
 	{
+		version: '1.29',
+		released: '2026-12-20',
+		lines: [
+			"The header no longer shows your household's name, just Meals, Help and More. The name is still on Household.",
+			"On a day's page, tap Move, beside the date at the top, to move the day's dinners to another date, instead of tapping the date. Under each dinner, Add to party list and Clear are now in More actions, beside Copy a dinner.",
+			"What's new now shows the three newest releases in full and folds older ones, so the page is shorter. Tap an older release to see what it changed, and again to fold it.",
+			'A recipe now says 1 Egg or 1/2 Lemon instead of 1 Eggs or 1/2 Lemons, also when you change its servings, in the cooking view and when you print it.',
+			'On the Menu, a week that runs into the new year now has its year once, after the last date, such as Dec 27 to Jan 2, 2027, so its dates stay on one line, even on a small phone.',
+			'Send feedback and Add a dinner now open with the cursor in their first field, and Copy a dinner puts it in its search once past dinners show. In + Request, picking Dish or Restaurant puts the cursor in that field.',
+			"When you request a dish or restaurant on the Menu, Request now says Requesting… until Meals has it, and Restore it and request says Restoring…, so you can see it's on its way.",
+			'In Copy a dinner, a past dinner that was Bringing a dish now says so, such as Bringing a dish · Made Fri, Oct 23, since copying it makes this dinner Bringing a dish too.',
+			"On a day's page, if you swipe to another day, or go Back or Forward to one, while a change that plans the day you left is still on its way, such as picking its type, what you do on the new day now goes at once, instead of waiting for that change or being lost when Meals refuses it.",
+			"In Import recipes, Replace now changes only what your file has columns for, so a file with just Recipe and Ingredients changes the ingredients and keeps the recipe's servings, times, tags, steps, notes, source and nutrition.",
+			"Help on a day's page now explains Add a dinner, which plans another dinner for the day, such as Kids and Adults, and that Move takes all of the day's dinners. Help on Import recipes now says to save your file as CSV UTF-8.",
+			'On Household, the time zone list now shows each zone by its city and name, such as New York (Eastern Time), from west to east, instead of names like America/New York.'
+		]
+	},
+	{
 		version: '1.28',
 		released: '2026-12-19',
 		lines: [
