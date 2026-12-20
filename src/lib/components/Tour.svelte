@@ -10,7 +10,7 @@
 
 	const STEPS = [
 		{ target: 'groceries', title: 'Groceries', text: "Your household's shopping list, by store." },
-		{ target: 'menu', title: 'Menu', text: "Plan the week's dinners and see dish requests." },
+		{ target: 'menu', title: 'Menu', text: "Plan the week's dinners and see dish and restaurant requests." },
 		{ target: 'recipes', title: 'Recipes', text: "Your household's recipes, to cook or plan with." },
 		{ target: 'more', title: 'More', text: "Items, Grocery History, Reports, Household, What's new and Sign out." },
 		{ target: 'help', title: 'Help', text: "Explains the screen you're on and how to use it." },
