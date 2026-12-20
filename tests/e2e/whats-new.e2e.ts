@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, open, signInAs, test } from './fixtures.ts';
 
 // What's new (design 7). 1.28 was released on 2026-12-19, one day after 1.27.
@@ -16,6 +16,38 @@ const more = (page: Page) => page.getByRole('banner').locator('summary');
 const link = (page: Page) =>
 	page.getByRole('navigation', { name: 'More' }).getByRole('link', { name: /^What's new/ });
 
+/** Each release's card, newest first: the three newest in full, then each older one's fold. */
+const releases = (page: Page) => page.locator('main > :is(section, details)');
+/** The older releases' folds, and those of them that are open. */
+const folds = (page: Page) => page.locator('main > details');
+const openFolds = (page: Page) => page.locator('main > details[open]');
+/** A release's card, by its version. */
+const release = (page: Page, version: string) =>
+	releases(page).filter({
+		has: page.getByRole('heading', { name: version, exact: true, level: 2 })
+	});
+
+/** How far an older release's arrow is turned, in degrees, or null when it shows none. */
+function arrowTurn(fold: Locator) {
+	return fold.locator('summary').evaluate((summary) => {
+		const arrow = getComputedStyle(summary, '::before');
+		if (arrow.content === 'none') return null;
+		const turn = new DOMMatrix(arrow.transform);
+		return Math.round((Math.atan2(turn.b, turn.a) * 180) / Math.PI);
+	});
+}
+
+/**
+ * Checks that an older release is open or folded: its fold's open state, which browsers give
+ * screen readers as its header's, its arrow, down or pointing at the version, and its notes.
+ */
+async function expectOpen(fold: Locator, open: boolean) {
+	if (open) await expect(fold).toHaveAttribute('open');
+	else await expect(fold).not.toHaveAttribute('open');
+	await expect.poll(() => arrowTurn(fold)).toBe(open ? 90 : 0);
+	await expect(fold.locator('li').first()).toBeVisible({ visible: open });
+}
+
 test('lists the releases from More, newest first', async ({ page, person: _ }) => {
 	await open(page, '/groceries');
 	await more(page).click();
@@ -30,35 +62,40 @@ test('lists the releases from More, newest first', async ({ page, person: _ }) =
 
 	await expect(page.getByRole('heading', { name: "What's new", level: 1 })).toBeVisible();
 	await expect(page.getByRole('heading', { level: 2 })).toHaveText(['1.28', '1.27', '1.26', '1.25', '1.24', '1.23', '1.22', '1.21', '1.20', '1.19', '1.18', '1.17', '1.16', '1.15', '1.14', '1.13', '1.12', '1.11', '1.10', '1.9', '1.8', '1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1']);
+	// Each release older than the three newest starts folded, so its notes show once it's opened
+	// (MEA-304).
+	await expect(folds(page)).toHaveCount(25);
+	for (const fold of await folds(page).all()) await fold.locator('summary').click();
+	const cards = releases(page);
 	const [v128, v127, v126, v125, v124, v123, v122, v121, v120, v119, v118, v117, v116, v115, v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11] = [
-		page.locator('section').nth(0),
-		page.locator('section').nth(1),
-		page.locator('section').nth(2),
-		page.locator('section').nth(3),
-		page.locator('section').nth(4),
-		page.locator('section').nth(5),
-		page.locator('section').nth(6),
-		page.locator('section').nth(7),
-		page.locator('section').nth(8),
-		page.locator('section').nth(9),
-		page.locator('section').nth(10),
-		page.locator('section').nth(11),
-		page.locator('section').nth(12),
-		page.locator('section').nth(13),
-		page.locator('section').nth(14),
-		page.locator('section').nth(15),
-		page.locator('section').nth(16),
-		page.locator('section').nth(17),
-		page.locator('section').nth(18),
-		page.locator('section').nth(19),
-		page.locator('section').nth(20),
-		page.locator('section').nth(21),
-		page.locator('section').nth(22),
-		page.locator('section').nth(23),
-		page.locator('section').nth(24),
-		page.locator('section').nth(25),
-		page.locator('section').nth(26),
-		page.locator('section').nth(27)
+		cards.nth(0),
+		cards.nth(1),
+		cards.nth(2),
+		cards.nth(3),
+		cards.nth(4),
+		cards.nth(5),
+		cards.nth(6),
+		cards.nth(7),
+		cards.nth(8),
+		cards.nth(9),
+		cards.nth(10),
+		cards.nth(11),
+		cards.nth(12),
+		cards.nth(13),
+		cards.nth(14),
+		cards.nth(15),
+		cards.nth(16),
+		cards.nth(17),
+		cards.nth(18),
+		cards.nth(19),
+		cards.nth(20),
+		cards.nth(21),
+		cards.nth(22),
+		cards.nth(23),
+		cards.nth(24),
+		cards.nth(25),
+		cards.nth(26),
+		cards.nth(27)
 	];
 	await expect(v128.getByText('Released December 19, 2026')).toBeVisible();
 	await expect(v128.getByRole('listitem')).toHaveText([
@@ -435,3 +472,101 @@ test('shows no dot to someone who joined after the newest release', async ({
 	await more(page).click();
 	await expect(link(page)).toHaveAccessibleName("What's new");
 });
+
+const SCREENS = [
+	{ name: 'a phone', use: {} },
+	{
+		name: 'a computer',
+		use: { isMobile: false, hasTouch: false, viewport: { width: 1280, height: 800 } }
+	}
+];
+
+for (const screen of SCREENS) {
+	test.describe(`on ${screen.name}`, () => {
+		test.use(screen.use);
+
+		// The three newest releases show in full. Each older one is a fold of its own, folded
+		// whenever the page opens, and opening or closing it records nothing (design 7; MEA-304).
+		test('folds each release older than the three newest until it is opened', async ({
+			page,
+			db,
+			person,
+			hasTouch
+		}) => {
+			/** A tap on a phone and a click on a computer, at a point on the target when given. */
+			const press = (target: Locator, position?: { x: number; y: number }) =>
+				hasTouch ? target.tap({ position }) : target.click({ position });
+			const openPage = async () => {
+				await more(page).click();
+				await link(page).click();
+				await expect(page.getByRole('heading', { name: "What's new", level: 1 })).toBeVisible();
+			};
+
+			await open(page, '/groceries');
+			await openPage();
+			expect(seen(db, person.userId)).toBe('1.28');
+
+			// The third release shows in full, with no fold. The fourth starts folded, showing its
+			// version, its date and the arrow.
+			const third = release(page, '1.26');
+			const fourth = release(page, '1.25');
+			const fifth = release(page, '1.24');
+			await expect(third.locator('summary')).toHaveCount(0);
+			await expect(third.locator('li').first()).toBeVisible();
+			await expect(fourth.getByRole('heading', { name: '1.25', level: 2 })).toBeVisible();
+			await expect(fourth.getByText('Released December 13, 2026')).toBeVisible();
+			await expectOpen(fourth, false);
+
+			// Opening the page recorded 1.28 as seen. Set back, it shows whether opening or closing
+			// a release records it again.
+			db.prepare("update users set whats_new_seen = '1.27' where id = ?").run(person.userId);
+
+			// Anywhere on a header opens or closes its notes: the version, the date, or the room
+			// around them out to the card's edges.
+			const header = fourth.locator('summary');
+			await press(fourth.getByRole('heading', { name: '1.25', level: 2 }));
+			await expectOpen(fourth, true);
+			await press(fourth.getByText('Released December 13, 2026'));
+			await expectOpen(fourth, false);
+			const { width } = (await fourth.boundingBox())!;
+			await press(fourth, { x: width - 10, y: 8 });
+			await expectOpen(fourth, true);
+
+			// Opening another leaves the rest as they were.
+			await press(fifth, { x: 8, y: 8 });
+			await expectOpen(fifth, true);
+			await expectOpen(fourth, true);
+			await expect(openFolds(page)).toHaveCount(2);
+
+			// So does Enter or Space on a header that has focus.
+			await header.press('Enter');
+			await expectOpen(fourth, false);
+			await header.press('Space');
+			await expectOpen(fourth, true);
+			await header.press('Space');
+			await expectOpen(fourth, false);
+			await expectOpen(fifth, true);
+			await expect(openFolds(page)).toHaveCount(1);
+			await expect(third.locator('li').first()).toBeVisible();
+			expect(seen(db, person.userId)).toBe('1.27');
+
+			// Opening the page again, after another page or by reloading, folds every older
+			// release. Opening it records the newest release as seen again.
+			const tabs = page.getByRole('navigation', { name: 'Main' });
+			await tabs.getByRole('link', { name: 'Groceries' }).click();
+			await expect(page.getByRole('heading', { name: 'Groceries', level: 1 })).toBeVisible();
+			await openPage();
+			await expect(folds(page)).toHaveCount(25);
+			await expect(openFolds(page)).toHaveCount(0);
+			await expectOpen(fifth, false);
+			expect(seen(db, person.userId)).toBe('1.28');
+
+			await press(fifth.locator('summary'));
+			await expectOpen(fifth, true);
+			await page.reload();
+			await expect(page.getByRole('heading', { name: "What's new", level: 1 })).toBeVisible();
+			await expect(openFolds(page)).toHaveCount(0);
+			await expectOpen(fifth, false);
+		});
+	});
+}
