@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import type Database from 'better-sqlite3';
 import {
 	actionsMenu,
@@ -7,9 +7,12 @@ import {
 	addItem,
 	addPartyList,
 	addPerson,
+	addPhotoFiles,
 	addRecipe,
 	addStore,
 	expect,
+	lineCount,
+	makeJpeg,
 	monthDay,
 	moreActions,
 	open,
@@ -57,6 +60,17 @@ function removeThing(db: Database.Database, householdId: number, itemName: strin
 async function addToGroceries(page: Page, itemName: string) {
 	await page.getByRole('button', { name: `Add to Groceries: ${itemName}` }).click();
 	await expect(row(page, itemName)).toContainText('On Groceries');
+}
+
+/** The button that opens a thing's sheet, with its image, name and amount. */
+function body(page: Page, itemName: string) {
+	return row(page, itemName).getByRole('button', { name: new RegExp(`^${itemName}`) });
+}
+
+async function edges(locator: Locator) {
+	const box = await locator.boundingBox();
+	if (!box) throw new Error('Not shown');
+	return { top: box.y, bottom: box.y + box.height, left: box.x, right: box.x + box.width };
 }
 
 test('starts a list from Groceries and puts its things on lines that match', async ({
@@ -314,6 +328,123 @@ test('says so where it was tapped when a thing was already removed, until the li
 	await expect(page.getByRole('button', { name: 'Undo bought: Ziti' })).toBeVisible();
 	await expect(page.getByRole('listitem').filter({ hasText: /Napkins|Soda/ })).toHaveCount(0);
 	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+// A thing's Add is at the end of its row, beside its name and amount rather than on a line of its
+// own, and screen readers still hear it as Add to Groceries and the thing (design 7, Party list;
+// MEA-296).
+test("puts a thing's Add at the end of its row", async ({ page, db, person }) => {
+	const listId = addPartyList(db, person.householdId, 'Game night', [
+		{ item: 'Napkins', quantity: 2, unit: 'pack' },
+		{ item: 'Salsa', quantity: 2, unit: 'jar' }
+	]);
+	// Napkins has an image, and Salsa the empty square in its place.
+	const key = addPhotoFiles(
+		await makeJpeg(page, { width: 800, height: 600 }),
+		await makeJpeg(page, { width: 400, height: 300 })
+	);
+	db.prepare('update items set photo_key = ? where household_id = ? and name = ?').run(
+		key,
+		person.householdId,
+		'Napkins'
+	);
+	await open(page, `/groceries/parties/${listId}`);
+
+	for (const [name, amount] of [
+		['Napkins', '2 pack'],
+		['Salsa', '2 jar']
+	] as const) {
+		const add = row(page, name).getByRole('button', { name: `Add to Groceries: ${name}` });
+		await expect(add, name).toHaveText('Add');
+		// Beside the thing, within its height and at the end of its row, as big as a tap needs.
+		const button = await edges(add);
+		const thing = await edges(body(page, name));
+		expect(button.left, name).toBeGreaterThanOrEqual(thing.right);
+		expect(button.top, name).toBeGreaterThanOrEqual(thing.top);
+		expect(button.bottom, name).toBeLessThanOrEqual(thing.bottom);
+		expect(button.right, name).toBe((await edges(row(page, name))).right);
+		expect(button.bottom - button.top, name).toBeGreaterThanOrEqual(44);
+		expect(button.right - button.left, name).toBeGreaterThanOrEqual(44);
+		// A short name and its amount share one line on a 412 px phone.
+		const nameText = await edges(body(page, name).getByText(name, { exact: true }));
+		const amountText = await edges(body(page, name).getByText(amount, { exact: true }));
+		expect(amountText.left, name).toBeGreaterThan(nameText.right);
+		expect(Math.abs(amountText.top - nameText.top), name).toBeLessThan(1);
+	}
+	// The image and the empty square keep their 40 px.
+	for (const picture of [
+		row(page, 'Napkins').locator('img'),
+		row(page, 'Salsa').locator('.empty')
+	]) {
+		const { top, bottom, left, right } = await edges(picture);
+		expect([right - left, bottom - top]).toEqual([40, 40]);
+	}
+
+	// From the keyboard, Add comes after the thing. It puts the thing on Groceries without opening
+	// its sheet, and goes once there's nothing more to add. Tapping the thing still opens its sheet.
+	const salsa = row(page, 'Salsa').getByRole('button', { name: 'Add to Groceries: Salsa' });
+	await body(page, 'Salsa').focus();
+	await page.keyboard.press('Tab');
+	await expect(salsa).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(row(page, 'Salsa')).toContainText('On Groceries');
+	await expect(salsa).toHaveCount(0);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await body(page, 'Salsa').click();
+	await expect(page.getByRole('dialog', { name: 'Salsa' })).toBeVisible();
+});
+
+// On a 320 px phone, a long name or amount wraps beside Add, and so do a thing's notes and what's
+// bought, with nothing under Add or past the screen (design 7, Party list; MEA-296).
+test('wraps long names and amounts beside Add on a 320 px phone', async ({
+	page,
+	db,
+	person
+}) => {
+	const cheese = 'Extra sharp white cheddar cheese';
+	const listId = addPartyList(db, person.householdId, 'Cookout', [
+		{ item: cheese, quantity: 12.5, unit: 'family-size bags' },
+		{ item: 'Ice', quantity: 3, unit: 'bags' }
+	]);
+	// Ice has notes, and 1 of its 3 bags was checked off on the list.
+	db.prepare('update items set notes = ? where household_id = ? and name = ?').run(
+		'Two coolers, filled the night before',
+		person.householdId,
+		'Ice'
+	);
+	db.prepare(
+		'update party_items set bought_quantity = 1 where party_list_id = ? and item_id = (select id from items where household_id = ? and name = ?)'
+	).run(listId, person.householdId, 'Ice');
+	await page.setViewportSize({ width: 320, height: 640 });
+	await open(page, `/groceries/parties/${listId}`);
+
+	for (const [name, texts] of [
+		[cheese, [cheese, '12.5 family-size bags']],
+		['Ice', ['Ice', '3 bags', 'Two coolers, filled the night before', 'Bought 1 of 3 bags']]
+	] as const) {
+		const add = await edges(
+			row(page, name).getByRole('button', { name: `Add to Groceries: ${name}` })
+		);
+		const thing = await edges(body(page, name));
+		expect(add.top, name).toBeGreaterThanOrEqual(thing.top);
+		expect(add.bottom, name).toBeLessThanOrEqual(thing.bottom);
+		expect(add.right, name).toBeLessThanOrEqual(320);
+		for (const text of texts) {
+			const shown = body(page, name).getByText(text, { exact: true });
+			await expect(shown).toBeVisible();
+			expect((await edges(shown)).right, text).toBeLessThanOrEqual(add.left);
+		}
+	}
+	// The long name and amount wrap rather than being cut off.
+	for (const text of [cheese, '12.5 family-size bags']) {
+		const shown = body(page, cheese).getByText(text, { exact: true });
+		expect(await lineCount(shown), text).toBeGreaterThan(1);
+	}
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+		)
+	).toBe(0);
 });
 
 test('renames a list, keeping names unique, and deletes it after asking', async ({
