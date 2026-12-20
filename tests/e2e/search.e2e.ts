@@ -219,6 +219,7 @@ test("keeps what is typed while a tapped tag's list is loading", async ({ page, 
 	const tags = page.getByRole('list', { name: 'Filter by tag' });
 
 	await open(page, '/recipes');
+	await page.getByRole('button', { name: 'Tags', exact: true }).tap();
 	const { sent, release } = await holdNextLoad(page);
 	await tags.getByRole('link', { name: 'Dessert', exact: true }).tap();
 	await sent;
