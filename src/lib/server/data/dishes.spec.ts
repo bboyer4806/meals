@@ -22,6 +22,7 @@ import {
 import {
 	createDish,
 	dishesByName,
+	dishInputs,
 	findDishByName,
 	getDish,
 	getOwnRating,
@@ -613,6 +614,64 @@ describe('importing', () => {
 		expect(names()).toEqual([]);
 		expect(findItemByName(householdId, 'Leeks')).toBeUndefined();
 		expect(findItemByName(householdId, 'Salt')?.archivedAt).toBe(NOW);
+	});
+
+	it("reads the recipes' details as the editor saves them, for Replace to keep (MEA-204)", () => {
+		const cake = recipe('Pound cake', {
+			servings: 8,
+			prepMinutes: 15,
+			notes: 'Better the next day.',
+			calories: 400,
+			tags: ['Dessert', 'Baking'],
+			ingredients: [
+				ingredient('Butter', 1, 'cup', { section: 'Cake', prepNote: 'softened' }),
+				ingredient('Flour', 2.25, 'cup', { section: 'Cake' })
+			]
+		});
+		const cakeId = makeDish(householdId, cake, NOW, KEY_A);
+		const soupId = makeDish(householdId, recipe('Soup', { ingredients: [ingredient('Leeks', 2)] }));
+		makeDish(householdId, recipe('Stew', { tags: ['Easy'], ingredients: [ingredient('Beef')] }));
+
+		// Only the ones asked for, and nothing but the editor's fields, so no photo.
+		expect(dishInputs(householdId, [cakeId, soupId])).toEqual(
+			new Map([
+				[cakeId, cake],
+				[soupId, recipe('Soup', { ingredients: [ingredient('Leeks', 2)] })]
+			])
+		);
+		expect(dishInputs(householdId, []).size).toBe(0);
+	});
+
+	it('keeps an archived item an existing recipe already uses, as updateDish does (6.10)', () => {
+		const paella = makeDish(
+			householdId,
+			recipe('Paella', { ingredients: [ingredient('Saffron')] })
+		);
+		const saffron = findItemByName(householdId, 'Saffron')?.id;
+		if (saffron === undefined) throw new Error('No saffron');
+		setItemArchived(householdId, saffron, true, NOW);
+		const kept = recipe('Paella', {
+			notes: 'Use bomba rice.',
+			ingredients: [ingredient('saffron')]
+		});
+		importDishes(householdId, [{ dishId: paella, input: kept }], itemsByName(householdId), LATER);
+
+		const dish = getDish(householdId, paella);
+		expect(dish.notes).toBe('Use bomba rice.');
+		expect(dish.ingredients.map((i) => i.itemId)).toEqual([saffron]);
+		expect(findItemByName(householdId, 'Saffron')?.archivedAt).toBe(NOW);
+	});
+
+	it('refuses an archived item an existing recipe would start using', () => {
+		const paella = makeDish(householdId, recipe('Paella', { ingredients: [ingredient('Rice')] }));
+		const saffron = createItem(householdId, 'Saffron', NOW).id;
+		setItemArchived(householdId, saffron, true, NOW);
+		const spiced = recipe('Paella', { ingredients: [ingredient('Rice'), ingredient('Saffron')] });
+		expect(() =>
+			importDishes(householdId, [{ dishId: paella, input: spiced }], itemsByName(householdId), NOW)
+		).toThrow('Saffron is archived');
+		expect(getDish(householdId, paella).ingredients.map((i) => i.itemName)).toEqual(['Rice']);
+		expect(findItemByName(householdId, 'Saffron')?.archivedAt).toBe(NOW);
 	});
 
 	it('rolls back every recipe when one fails partway', () => {
@@ -1264,6 +1323,7 @@ describe('households', () => {
 			404
 		);
 		expect(dishesByName(other.householdId).size).toBe(0);
+		expect(dishInputs(other.householdId, [id]).size).toBe(0);
 		const mine = [{ dishId: id, input: recipe('Mine now') }];
 		expectHttpError(
 			() => importDishes(other.householdId, mine, itemsByName(other.householdId), NOW),
