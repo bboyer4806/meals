@@ -1654,8 +1654,9 @@ test('sorts recipes by rating, kept with the search, tag and archived switch', a
 	await expect(names).toHaveText(['Brownies', 'Apple pie', 'Chili']);
 
 	// Changing the tag, search or archived switch keeps the others.
-	const chips = page.getByRole('list', { name: 'Filter by tag' });
-	await chips.getByRole('link', { name: 'Dessert' }).click();
+	const { button, chip } = tagChips(page);
+	await button.click();
+	await chip('Dessert').click();
 	await expect(page).toHaveURL(/\?tag=Dessert&sort=rating$/);
 	await expect(sort).toHaveValue('rating');
 	await expect(names).toHaveText(['Brownies', 'Apple pie']);
@@ -2525,17 +2526,18 @@ test('finds recipes by name and tag, and archives and restores one', async ({
 	await page.getByRole('link', { name: 'Show all recipes' }).click();
 	await expect(names).toHaveCount(4);
 
-	const chips = page.getByRole('list', { name: 'Filter by tag' });
-	await expect(chips.getByRole('link')).toHaveText(['Baking', 'Dessert', 'Dinner']);
-	await chips.getByRole('link', { name: 'Dinner' }).click();
+	const { button, list, chip } = tagChips(page);
+	await button.click();
+	await expect(list.getByRole('link')).toHaveText(['Baking', 'Dessert', 'Dinner']);
+	await chip('Dinner').click();
 	await expect(page).toHaveURL(/\?tag=Dinner$/);
 	await expect(names).toHaveText(['Chili', 'Tacos']);
-	await expect(chips.getByRole('link', { name: 'Dinner' })).toHaveAttribute('aria-current', 'true');
+	await expect(chip('Dinner')).toHaveAttribute('aria-current', 'true');
 	// Searching keeps the tag, and clearing the tag keeps the search.
 	await search.fill('l');
 	await search.press('Enter');
 	await expect(names).toHaveText(['Chili']);
-	await chips.getByRole('link', { name: 'Dinner' }).click();
+	await chip('Dinner').click();
 	await expect(page).toHaveURL(/\?q=l$/);
 	await expect(names).toHaveText(['Chili', 'Lemon bars']);
 
@@ -2580,15 +2582,118 @@ test('finds recipes by name and tag, and archives and restores one', async ({
 	await expect(paragraph(page, 'No archived recipes.')).toBeVisible();
 });
 
-/** The Recipes list's tag chips, one of them by name, and the ones it's filtered by. */
+/**
+ * The Recipes list's Tags button, its tag chips, one of them by name, and the ones it's filtered
+ * by.
+ */
 function tagChips(page: Page) {
 	const list = page.getByRole('list', { name: 'Filter by tag' });
 	return {
+		button: page.getByRole('button', { name: /^Tags( \(\d+\))?$/ }),
 		list,
 		chip: (tag: string) => list.getByRole('link', { name: tag, exact: true }),
 		selected: list.locator('[aria-current="true"]')
 	};
 }
+
+// The chips fold behind a Tags button, so a phone opens on the list (section 7, "Recipes";
+// MEA-209).
+test('folds the tag chips behind a Tags button that counts the selected ones', async ({
+	page,
+	db,
+	person
+}) => {
+	addRecipe(db, person.householdId, { name: 'Apple pie', tags: ['Dessert', 'Baking'] });
+	addRecipe(db, person.householdId, { name: 'Banana bread', tags: ['Baking'] });
+	addRecipe(db, person.householdId, { name: 'Tacos', tags: ['Dinner'] });
+	const names = page.locator('.recipes .name');
+	const { button, list, chip, selected } = tagChips(page);
+
+	// Recipes opens on its list, with the chips folded away.
+	await open(page, '/recipes');
+	await expect(button).toHaveText('Tags');
+	await expect(button).toHaveAttribute('aria-expanded', 'false');
+	await expect(list).toHaveCount(0);
+	await expect(names).toHaveText(['Apple pie', 'Banana bread', 'Tacos']);
+
+	// Tags shows the chips it controls.
+	await button.tap();
+	await expect(button).toHaveAttribute('aria-expanded', 'true');
+	await expect(list.getByRole('link')).toHaveText(['Baking', 'Dessert', 'Dinner']);
+	const controls = await button.getAttribute('aria-controls');
+	await expect(page.locator(`#${controls}`)).toHaveAccessibleName('Filter by tag');
+
+	// Tapping a chip filters the list, and the chips stay shown while Tags counts the selected ones.
+	await chip('Baking').tap();
+	await expect(page).toHaveURL(/\/recipes\?tag=Baking$/);
+	await expect(button).toHaveText('Tags (1)');
+	await expect(names).toHaveText(['Apple pie', 'Banana bread']);
+	await chip('Dessert').tap();
+	await expect(page).toHaveURL(/\/recipes\?tag=Baking&tag=Dessert$/);
+	await expect(button).toHaveText('Tags (2)');
+	await expect(button).toHaveAttribute('aria-expanded', 'true');
+	await expect(selected).toHaveText(['Baking', 'Dessert']);
+	await expect(names).toHaveText(['Apple pie']);
+
+	// Back keeps them shown, with the tags it goes back to.
+	await page.goBack();
+	await expect(button).toHaveText('Tags (1)');
+	await expect(selected).toHaveText(['Baking']);
+	await expect(names).toHaveText(['Apple pie', 'Banana bread']);
+
+	// So does Show all recipes, which clears the tags.
+	await chip('Dinner').tap();
+	await expect(paragraph(page, 'No recipes tagged Baking and Dinner.')).toBeVisible();
+	await expect(selected).toHaveText(['Baking', 'Dinner']);
+	await page.getByRole('link', { name: 'Show all recipes' }).click();
+	await expect(page).toHaveURL(/\/recipes$/);
+	await expect(button).toHaveText('Tags');
+	await expect(list.getByRole('link')).toHaveText(['Baking', 'Dessert', 'Dinner']);
+	await expect(selected).toHaveCount(0);
+
+	// Tags again folds them, keeping the tag.
+	await chip('Dessert').tap();
+	await expect(names).toHaveText(['Apple pie']);
+	await button.tap();
+	await expect(button).toHaveAttribute('aria-expanded', 'false');
+	await expect(list).toHaveCount(0);
+	await expect(button).toHaveText('Tags (1)');
+	await expect(names).toHaveText(['Apple pie']);
+
+	// Opened afresh, as from a recipe's tag, they're folded, and Tags says how many are selected.
+	await open(page, '/recipes?tag=Dinner&tag=Baking');
+	await expect(button).toHaveText('Tags (2)');
+	await expect(button).toHaveAttribute('aria-expanded', 'false');
+	await expect(list).toHaveCount(0);
+	await expect(paragraph(page, 'No recipes tagged Dinner and Baking.')).toBeVisible();
+});
+
+test('has no Tags button when no active recipe has a tag and none is selected', async ({
+	page,
+	db,
+	person
+}) => {
+	addRecipe(db, person.householdId, { name: 'Tacos' });
+	addRecipe(db, person.householdId, { name: 'Pumpkin pie', tags: ['Holiday'], archived: true });
+	const names = page.locator('.recipes .name');
+	const { button, chip } = tagChips(page);
+
+	await open(page, '/recipes');
+	await expect(names).toHaveText(['Tacos']);
+	await expect(button).toHaveCount(0);
+	await page.getByRole('link', { name: 'Show archived' }).click();
+	await expect(names).toHaveText(['Pumpkin pie']);
+	await expect(button).toHaveCount(0);
+
+	// A selected tag only archived recipes have still gets its chip, so it can be removed.
+	await open(page, '/recipes?archived=1&tag=Holiday');
+	await expect(button).toHaveText('Tags (1)');
+	await button.tap();
+	await chip('Holiday').tap();
+	await expect(page).toHaveURL(/\/recipes\?archived=1$/);
+	await expect(names).toHaveText(['Pumpkin pie']);
+	await expect(button).toHaveCount(0);
+});
 
 // Several tags at once (section 7, "Recipes"; MEA-42).
 test('filters recipes by several tags, each tapped on and off', async ({ page, db, person }) => {
@@ -2602,9 +2707,10 @@ test('filters recipes by several tags, each tapped on and off', async ({ page, d
 	addRecipe(db, person.householdId, { name: 'Hot cocoa', tags: ['Breakfast', 'Chocolate'] });
 	addRecipe(db, person.householdId, { name: 'Tacos', tags: ['Dinner'] });
 	const names = page.locator('.recipes .name');
-	const { list, chip, selected } = tagChips(page);
+	const { button, list, chip, selected } = tagChips(page);
 
 	await open(page, '/recipes');
+	await button.tap();
 	await expect(list.getByRole('link')).toHaveText([
 		'Baking',
 		'Breakfast',
@@ -2641,6 +2747,9 @@ test('filters recipes by several tags, each tapped on and off', async ({ page, d
 	await expect(selected).toHaveText(['Chocolate', 'Dessert']);
 	await expect(names).toHaveText(['Brownies', 'Chocolate mousse']);
 	await page.reload();
+	await expect(page.locator('html[data-started]')).toBeAttached();
+	await expect(button).toHaveText('Tags (2)');
+	await button.tap();
 	await expect(selected).toHaveText(['Chocolate', 'Dessert']);
 	await expect(names).toHaveText(['Brownies', 'Chocolate mousse']);
 
@@ -2700,12 +2809,13 @@ test('keeps every selected tag with the search, sort and archived switch', async
 	rate.run(person.householdId, appleId, person.userId, 3);
 	rate.run(person.householdId, pecanId, person.userId, 5);
 	const names = page.locator('.recipes .name');
-	const { list, chip, selected } = tagChips(page);
+	const { button, list, chip, selected } = tagChips(page);
 	const search = page.getByLabel('Search recipes');
 	const sort = page.getByLabel('Sort');
 
 	// A link with one tag, like a recipe's tags, then a second tag.
 	await open(page, '/recipes?tag=Dessert');
+	await button.tap();
 	await expect(selected).toHaveText(['Dessert']);
 	await expect(names).toHaveText(['Apple pie', 'Key lime pie', 'Pecan pie']);
 	await chip('Baking').tap();
@@ -2753,6 +2863,8 @@ test('keeps every selected tag with the search, sort and archived switch', async
 	// archived recipes have gets a chip, so it can be removed.
 	await open(page, '/recipes?archived=1&tag=holiday&tag=%20DESSERT%20&tag=Holiday&tag=');
 	await expect(names).toHaveText(['Pumpkin pie']);
+	await expect(button).toHaveText('Tags (2)');
+	await button.tap();
 	await expect(list.getByRole('link')).toHaveText(['Baking', 'Dessert', 'holiday']);
 	await expect(selected).toHaveText(['Dessert', 'holiday']);
 	await chip('holiday').tap();
@@ -2892,13 +3004,14 @@ test('keeps the search, tags and sort across views, and only lists archived reci
 	rate.run(person.householdId, appleId, person.userId, 5);
 	rate.run(person.householdId, pecanId, person.userId, 3);
 	const { list: switcher, view, current } = viewSwitch(page);
-	const { chip, selected } = tagChips(page);
+	const { button, chip, selected } = tagChips(page);
 	const search = page.getByLabel('Search recipes');
 	const sort = page.getByLabel('Sort');
 	const names = page.locator('.recipes .name');
 
 	// Filtered and sorted in the list first.
 	await open(page, '/recipes');
+	await button.tap();
 	await chip('Dessert').tap();
 	await expect(page).toHaveURL(/\/recipes\?tag=Dessert$/);
 	await search.fill('pie');
@@ -2973,9 +3086,10 @@ test.describe('on a computer', () => {
 		addRecipe(db, person.householdId, { name: 'Banana bread', tags: ['Baking'] });
 		addRecipe(db, person.householdId, { name: 'Lemon bars', tags: ['Dessert'] });
 		const names = page.locator('.recipes .name');
-		const { chip, selected } = tagChips(page);
+		const { button, chip, selected } = tagChips(page);
 
 		await open(page, '/recipes');
+		await button.click();
 		await chip('Dessert').click();
 		await expect(names).toHaveText(['Apple pie', 'Lemon bars']);
 		await chip('Baking').click();

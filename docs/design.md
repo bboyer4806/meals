@@ -1753,7 +1753,15 @@ made Sat, Oct 3" (with the year when it isn't this year); Never made cards have 
 has its own order, so it has no Sort. Each switch adds a Back step. Archived recipes are only
 listed: their page has no switch, and Show archived from Grouped, then Show active, comes back to
 List.
-Next, the tags on active recipes are chips that filter the list (MEA-42). Tapping
+Next, the tags on active recipes are chips that filter the list (MEA-42), folded behind a
+**Tags** button so a phone opens on the list rather than a wall of chips (MEA-209). The button
+says how many tags are selected, such as "Tags (2)", or "Tags" when none are, and has an arrow
+that points down while the chips show; screen readers hear whether they show. Tapping it shows or
+hides the chips. With no tags on any active recipe and none selected, there's no Tags button.
+Once shown, the chips stay shown while the list changes on the page, such as after tapping a
+chip, searching, going Back or tapping "Show all recipes". Nothing keeps them shown: they're
+folded whenever Recipes opens from another screen or is reloaded, such as from a recipe's tag, and
+the button still says how many tags are selected. Tapping
 a chip selects it and fills it in, and the list shows only recipes with every selected tag,
 ignoring case. Tapping a selected chip removes just that tag, and removing the last one shows the
 list without a tag filter. Each tap updates the list right away, with no Apply button, and adds a

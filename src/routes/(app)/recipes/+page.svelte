@@ -44,6 +44,12 @@
 		return data.selectedTags.some((selected) => foldCase(selected) === foldCase(tag));
 	}
 
+	// The chips fold behind a Tags button, so a phone opens on the list rather than a wall of chips
+	// (section 7, "Recipes"; MEA-209). Whether they show is this page's own state, not the
+	// address's, so they stay shown while chips, Back and the other links change the list here, and
+	// they're folded whenever Recipes opens from another screen or is reloaded.
+	let tagsShown = $state(false);
+
 	/**
 	 * This list's address with the given search, tags, archived switch and view, keeping the sort.
 	 * Archived recipes are only listed, so their address has no view.
@@ -183,14 +189,25 @@
 {/if}
 
 {#if chips.length > 0}
-	<ul class="chips" aria-label="Filter by tag">
-		{#each chips as tag (tag)}
-			{@const selected = isSelected(tag)}
-			<li>
-				<a class="chip" href={toggled(tag)} aria-current={selected ? 'true' : undefined}>{tag}</a>
-			</li>
-		{/each}
-	</ul>
+	<button
+		type="button"
+		class="tags"
+		aria-expanded={tagsShown}
+		aria-controls="tag-chips"
+		onclick={() => (tagsShown = !tagsShown)}
+	>
+		{data.selectedTags.length > 0 ? `Tags (${data.selectedTags.length})` : 'Tags'}
+	</button>
+	{#if tagsShown}
+		<ul class="chips" id="tag-chips" aria-label="Filter by tag">
+			{#each chips as tag (tag)}
+				{@const selected = isSelected(tag)}
+				<li>
+					<a class="chip" href={toggled(tag)} aria-current={selected ? 'true' : undefined}>{tag}</a>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 {/if}
 
 <p>
@@ -307,6 +324,25 @@
 		background: var(--accent);
 		border-color: var(--accent);
 		color: var(--on-accent);
+	}
+
+	/* On a line of its own, as wide as its words, with the chips under it while they show
+	   (MEA-209). */
+	.tags {
+		display: flex;
+		margin-bottom: 0.75rem;
+	}
+
+	/* Turns down while the chips show, as a store's on the grocery list. Screen readers hear
+	   whether they show from the button instead. */
+	.tags::before {
+		content: '▸' / '';
+		color: var(--muted);
+		transition: transform 0.15s;
+	}
+
+	.tags[aria-expanded='true']::before {
+		transform: rotate(90deg);
 	}
 
 	/* A list card has no margin of its own, so each group's heading needs room from the card

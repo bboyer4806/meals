@@ -80,6 +80,7 @@ test('shows the tags Recipes is filtered by', async ({ page, db, person }) => {
 	addRecipe(db, person.householdId, { name: 'Tacos', tags: ['Mexican', 'Quick'] });
 	addRecipe(db, person.householdId, { name: 'Soup', tags: ['Quick', 'Vegetarian'] });
 	await open(page, '/recipes?tag=Quick');
+	await page.getByRole('button', { name: 'Tags (1)', exact: true }).click();
 
 	const chips = page.getByRole('list', { name: 'Filter by tag' });
 	const chip = (name: string) => chips.getByRole('link', { name, exact: true });
