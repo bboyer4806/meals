@@ -94,7 +94,10 @@ test('sets up a household on first sign-in', async ({ page, db, context, baseURL
 	await page.getByRole('button', { name: 'Create household' }).click();
 
 	await expect(page).toHaveURL(/\/groceries$/);
-	await expect(page.getByRole('banner')).toContainText('The Robins');
+	// Household shows the name, and the header leaves it out (design 7; MEA-306).
+	await open(page, '/household');
+	await expect(page.getByLabel('Household name')).toHaveValue('The Robins');
+	await expect(page.getByRole('banner')).not.toContainText('The Robins');
 	const household = db
 		.prepare('select h.* from households h join users u on u.household_id = h.id where u.id = ?')
 		.get(userId) as { id: number };
@@ -179,7 +182,9 @@ test('asks someone invited by more than one household which to join (MEA-112)', 
 
 	await choice(`Joneses ${tag}`).getByRole('button', { name: 'Join' }).click();
 	await expect(page).toHaveURL(/\/groceries$/);
-	await expect(page.getByRole('banner')).toContainText(`Joneses ${tag}`);
+	await open(page, '/household');
+	await expect(page.getByLabel('Household name')).toHaveValue(`Joneses ${tag}`);
+	await expect(page.getByRole('banner')).not.toContainText(`Joneses ${tag}`);
 	const householdOf = db.prepare('select household_id from users where id = ?').pluck();
 	expect(householdOf.get(userId)).toBe(joneses);
 	expect(db.prepare('select count(*) from invites where email = ?').pluck().get(email)).toBe(0);
