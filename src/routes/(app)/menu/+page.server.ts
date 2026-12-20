@@ -60,17 +60,16 @@ const MONTH_DAY = new Intl.DateTimeFormat('en-US', {
 });
 
 /**
- * "Oct 4 to Oct 10", with the year when it isn't this year ("Mar 7 to Mar 13, 2027") or the
- * week crosses into a new one ("Dec 27, 2026 to Jan 2, 2027").
+ * "Oct 4 to Oct 10", with the year once, after the last date, when it isn't this year ("Mar 7 to
+ * Mar 13, 2027") or the week crosses into a new one ("Dec 27 to Jan 2, 2027"), short enough to
+ * keep together on a 320 px phone (MEA-324).
  */
 function weekLabel(start: string, end: string, today: string): string {
 	const day = (date: string) => MONTH_DAY.format(new Date(`${date}T00:00:00Z`));
 	const year = (date: string) => date.slice(0, 4);
-	if (year(start) !== year(end)) {
-		return `${day(start)}, ${year(start)} to ${day(end)}, ${year(end)}`;
-	}
 	const range = `${day(start)} to ${day(end)}`;
-	return year(end) === year(today) ? range : `${range}, ${year(end)}`;
+	const inThisYear = year(start) === year(today) && year(end) === year(today);
+	return inThisYear ? range : `${range}, ${year(end)}`;
 }
 
 /**
