@@ -103,12 +103,15 @@
 	{:else}
 		<form method="POST" action="/feedback" enctype="multipart/form-data" use:enhance={submit}>
 			<label for="{uid}-message">Feedback</label>
+			<!-- The sheet is for typing feedback, so it opens with focus here rather than on Close
+			     (design 7, "Feedback"; MEA-201). -->
 			<textarea
 				id="{uid}-message"
 				name="message"
 				rows="6"
 				maxlength={MAX_FEEDBACK}
 				aria-describedby="{uid}-count"
+				data-autofocus
 				bind:value={message}
 			></textarea>
 			<div class="count" id="{uid}-count">

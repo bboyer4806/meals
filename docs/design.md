@@ -897,8 +897,9 @@ Moving to an occupied date from the dinner page names its dinners and asks for c
   needs one: up to 30 characters, unique within the date ignoring case. Adding the second
   dinner asks for both labels. When clearing leaves one dinner, its label is removed. A new
   dinner starts as Cooking at home with the usual servings, an empty note and no dishes.
-- Add a dinner asks for the labels the date needs when it opens, and a reload while it's open
-  doesn't change what it asks. When Add dinner is refused, the sheet asks again from the date's
+- Add a dinner asks for the labels the date needs when it opens, with focus in the first one
+  rather than on ✕ (MEA-201), and a reload while it's open doesn't change what it asks. When Add
+  dinner is refused, the sheet asks again from the date's
   dinners as they are now, keeping what was typed (MEA-146). So when someone else added or
   cleared a dinner meanwhile, and the sheet asked for a label too many or too few, nothing is
   added, it says "This day's dinners changed. Check the labels and try again.", and the next try
@@ -921,7 +922,8 @@ Moving to an occupied date from the dinner page names its dinners and asks for c
   date with Kids and Adults dinners counts as one make for each.
 - The picker asks for the groups each time it opens, rather than the date's page sending them,
   so the page and its reload after every change stay small however long the household's history
-  grows (MEA-102). Until they come, it says "Loading past dinners…". Without an answer from Meals
+  grows (MEA-102). Until they come, it says "Loading past dinners…", and once they come, focus
+  moves from ✕ to the search (MEA-201). Without an answer from Meals
   it says "Couldn't reach Meals. Check your connection and try again.", and after an error there
   "Something went wrong. Please try again." (6.11). Opening it again asks again.
 - A copy has exactly the dishes the picked group showed (MEA-85). The type and roles come from
@@ -1490,8 +1492,9 @@ header does.
 feedback" button with a speech-bubble icon at the bottom right, just above the tab bar. Pages
 leave room at the end so it never covers their last row, and printing hides it. It opens a "Send
 feedback" sheet with a Feedback box of up to 2,000 characters, a count such as "120 / 2,000"
-("You've reached the 2,000-character limit." at 2,000), an optional Screenshot, and Send. An
-empty box says "Enter your feedback". Add screenshot opens the device's photo or file picker for
+("You've reached the 2,000-character limit." at 2,000), an optional Screenshot, and Send. The
+sheet opens with focus in the Feedback box rather than on ✕ (MEA-201). An empty box says "Enter
+your feedback". Add screenshot opens the device's photo or file picker for
 one PNG or JPEG of up to 3 MB (3,000,000 bytes), which then shows as a thumbnail with Replace
 and Remove (MEA-44). A larger file says "That screenshot is over 3 MB. Choose a smaller one."
 and any other file, whatever its name says, "The screenshot must be a PNG or JPEG."; the
@@ -2083,7 +2086,8 @@ goes to + Request.
 + Request opens a sheet titled "Request" that asks "Is it a dish or a restaurant?", with Dish and
 Restaurant side by side. The one picked is filled in and shows its fields under them: Dish (with
 suggestions, or a new dish), an optional Note and Request; or Restaurant, an optional Note and
-Request. Each keeps what's typed in it until it's requested, through switching between them too.
+Request. Picking one puts focus in its Dish or Restaurant field (MEA-201). Each keeps what's typed
+in it until it's requested, through switching between them too.
 The sheet asks again each time it opens, and closing it requests nothing. The week shown stays
 open, including through Restore it and request (6.12, MEA-141). While a request is on its way,
 Request reads "Requesting…" and Restore it and request reads "Restoring…", and neither can be

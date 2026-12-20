@@ -3772,6 +3772,31 @@ test('says what each change to the Copy a dinner search leaves (MEA-171)', async
 	]);
 });
 
+test('puts focus in the Copy a dinner search once the past dinners come (MEA-201)', async ({
+	page,
+	db,
+	person
+}) => {
+	const tacos = addRecipe(db, person.householdId, { name: 'Chicken tacos' });
+	const pancakes = addRecipe(db, person.householdId, { name: 'Pancakes' });
+	const now = today();
+	addDinner(db, person.householdId, addDays(now, -1), { dishes: [[tacos, 'main']] });
+	addDinner(db, person.householdId, addDays(now, -2), { dishes: [[pancakes, 'main']] });
+	await open(page, `/menu/${addDays(now, 1)}`);
+	const sheet = page.getByRole('dialog', { name: 'Copy a dinner' });
+	const search = sheet.getByRole('searchbox', { name: 'Search by dish' });
+
+	// Until they come, there's no search, and focus is on ✕, where opening put it.
+	const release = await holdAnswers(page, (url) => url.search === '?/copyGroups');
+	await page.getByRole('button', { name: 'Copy a dinner' }).click();
+	await expect(sheet.getByRole('status')).toHaveText('Loading past dinners…');
+	await expect(sheet.getByRole('button', { name: 'Close' })).toBeFocused();
+	release();
+	await expect(search).toBeFocused();
+	await page.keyboard.type('taco');
+	await expect(sheet.getByRole('listitem').locator('.names')).toHaveText(['Chicken tacos']);
+});
+
 test('moves a dinner to an empty date, and swaps it with a planned one', async ({
 	page,
 	db,
@@ -5336,6 +5361,29 @@ test('asks whether a request is for a dish or a restaurant, from one + Request b
 	await page.keyboard.press('Escape');
 	await expect(sheet).toHaveCount(0);
 	expect(requestIds(db, person.householdId)).toEqual([]);
+});
+
+test('puts focus in the name of the kind picked in + Request, ready to type (MEA-201)', async ({
+	page,
+	person: _
+}) => {
+	await open(page, '/menu');
+	const dishName = requestSheet(page).getByRole('combobox', { name: 'Dish' });
+
+	await plusRequest(page).click();
+	await kindButton(page, 'Dish').click();
+	await expect(dishName).toBeFocused();
+	await page.keyboard.type('Lasagna');
+	await expect(dishName).toHaveValue('Lasagna');
+	await kindButton(page, 'Restaurant').click();
+	await expect(restaurantField(page)).toBeFocused();
+	await page.keyboard.type('Olive Garden');
+	await expect(restaurantField(page)).toHaveValue('Olive Garden');
+
+	// Picked from the keyboard too, keeping what was typed.
+	await kindButton(page, 'Dish').press('Enter');
+	await expect(dishName).toBeFocused();
+	await expect(dishName).toHaveValue('Lasagna');
 });
 
 test('shows each request as one compact row, oldest first: its image, what it asks for, its note and who asked on one line, and ⋯ (MEA-302)', async ({
@@ -7618,6 +7666,43 @@ test("asks again for Add a dinner's labels when someone else changed the day's d
 	await expect(sheet).toBeHidden();
 	await expect(page.getByRole('heading', { name: 'Guests' })).toBeFocused();
 	expect(labels(three)).toEqual(['Adults', 'Guests']);
+});
+
+test("opens Add a dinner, and a request's Add that asks for labels, with focus in the first label (MEA-201)", async ({
+	page,
+	db,
+	person
+}) => {
+	const sheet = page.getByRole('dialog', { name: 'Add a dinner' });
+	const firstLabel = sheet.getByLabel('Label for the dinner already planned');
+	const newLabel = sheet.getByLabel('Label for the new dinner');
+
+	// The day has one dinner, so the sheet asks for both labels, and the first is ready to type in.
+	const date = addDays(today(), 1);
+	addDinner(db, person.householdId, date);
+	await open(page, `/menu/${date}`);
+	await page.getByRole('button', { name: 'Add a dinner' }).click();
+	await expect(firstLabel).toBeFocused();
+	await page.keyboard.type('Adults');
+	await expect(firstLabel).toHaveValue('Adults');
+	await newLabel.fill('Kids');
+	await sheet.getByRole('button', { name: 'Add dinner' }).click();
+	await expect(sheet).toBeHidden();
+
+	// With two, it asks only for the new dinner's label, which is then first.
+	await page.getByRole('button', { name: 'Add a dinner' }).click();
+	await expect(firstLabel).toHaveCount(0);
+	await expect(newLabel).toBeFocused();
+	await sheet.getByRole('button', { name: 'Cancel' }).click();
+
+	// A request's Add asks for labels as Add a dinner does (6.12).
+	askFor(db, person, 'Olive Garden', { at: 1 });
+	const one = addDays(today(), 2);
+	addDinner(db, person.householdId, one);
+	await open(page, `/menu/${one}`);
+	await requestsSection(page).getByRole('button', { name: 'Add Olive Garden' }).click();
+	const labels = page.getByRole('dialog', { name: 'Add Olive Garden' });
+	await expect(labels.getByLabel('Label for the dinner already planned')).toBeFocused();
 });
 
 /** The middle of a day's row on the screen. */

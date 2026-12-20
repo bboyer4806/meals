@@ -22,8 +22,15 @@
 	// (design 7, "Help"; MEA-162).
 	let pressedBackdrop = false;
 
+	// A sheet for typing something marks its field data-autofocus, so it opens with focus there
+	// rather than on Close (MEA-201). Not autofocus: after each navigation SvelteKit focuses the
+	// page's first [autofocus], even one in a closed sheet, which can't take focus, in place of
+	// starting the page's Tab order again.
 	$effect(() => {
-		if (open && !dialog.open) dialog.showModal();
+		if (open && !dialog.open) {
+			dialog.showModal();
+			dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+		}
 		if (!open && dialog.open) dialog.close();
 	});
 

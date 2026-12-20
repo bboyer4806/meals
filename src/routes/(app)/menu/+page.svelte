@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { failureMessage } from '#lib/submit.ts';
-	import { tick } from 'svelte';
+	import { flushSync, tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { afterNavigate, goto, refreshAll } from '$app/navigation';
@@ -127,6 +127,16 @@
 		requestError = '';
 		restaurantError = '';
 		requestOpen = true;
+	}
+
+	/**
+	 * Shows the picked kind's fields with focus in its name, ready to type, rather than on Dish or
+	 * Restaurant (design 7, Menu; MEA-201). At once, while the tap is still being handled: phones
+	 * only open the keyboard for a field focused then.
+	 */
+	function pickKind(kind: 'dish' | 'restaurant') {
+		flushSync(() => (requestKind = kind));
+		document.getElementById(kind === 'dish' ? 'request-name' : 'restaurant-name')!.focus();
 	}
 
 	/** The request is in: the sheets close, the list shows it, and focus goes back to + Request. */
@@ -648,12 +658,12 @@
 		<button
 			type="button"
 			aria-pressed={requestKind === 'dish'}
-			onclick={() => (requestKind = 'dish')}>Dish</button
+			onclick={() => pickKind('dish')}>Dish</button
 		>
 		<button
 			type="button"
 			aria-pressed={requestKind === 'restaurant'}
-			onclick={() => (requestKind = 'restaurant')}>Restaurant</button
+			onclick={() => pickKind('restaurant')}>Restaurant</button
 		>
 	</div>
 	{#if requestKind === 'dish'}
