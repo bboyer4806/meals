@@ -7546,6 +7546,12 @@ test('plans two dinners on a day, each with its own label, dishes, Save and Clea
 	await expect(page.getByLabel('Note', { exact: true })).toHaveValue('Early');
 	expect(labels()).toEqual([null]);
 	expect(dinnerRow(db, person.householdId, date)?.id).not.toBe(adultsId);
+
+	// Dinner help tells people about it, and that moving the date moves them all (MEA-203).
+	await page.getByRole('banner').getByRole('button', { name: 'Help', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Help: Dinner' })).toContainText(
+		"Add a dinner plans another for this day, up to 5, and asks for labels such as Kids and Adults. Tap the date at the top to move all of this day's dinners to another day. If that day has a dinner, the two days swap."
+	);
 });
 
 test("asks again for Add a dinner's labels when someone else changed the day's dinners (MEA-146)", async ({

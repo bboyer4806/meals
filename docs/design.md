@@ -2291,14 +2291,21 @@ the household's own data (4.5).
 **What's new.** What each release changed, newest first, in words for the people using the
 app; every household sees the same page. Each release's heading is its version, such as "1.2"
 for the "Meals 1.2" sprint, then "Released" with its date and one line per change people will
-notice. Internal changes, such as tests or instruction files, aren't listed, and the page never
-says "sprint". Releases live in `src/lib/whats-new.ts`, and when a sprint closes, one pull
-request adds its release. When the person hasn't seen the newest release and it came out after
-the day their account was created (in the household's time zone), a dot, read by screen readers
-as "new", shows on More and on What's new. What they've seen is the release in their
-`whats_new_seen` and every release below it in the list, which tells apart releases on the same
-day: someone who saw 1.3 still gets a dot for 1.4 (MEA-25). Opening the page records the newest
-release's version, which clears the dot on every device. The link doesn't preload on hover, as
+notice. On a phone and on a computer alike, the three newest releases show in full, or every
+release when there are fewer than three. Each older one is folded to a header of its version, its
+"Released" line and an arrow that points down while its lines show (MEA-304). A tap or click
+anywhere on that header, out to the card's edges, or Enter or Space while it has focus, shows or
+hides its lines, and screen readers hear whether it's expanded. Each opens and closes on its own,
+leaving the others as they are, and nothing keeps which are open: they're all folded whenever
+the page opens, such as from More, by going Back to it or by reloading it. Internal changes, such
+as tests or instruction files, aren't listed, and the page never says "sprint". Releases live in
+`src/lib/whats-new.ts`, and when a sprint closes, one pull request adds its release. When the
+person hasn't seen the newest release and it came out after the day their account was created (in
+the household's time zone), a dot, read by screen readers as "new", shows on More and on What's
+new. What they've seen is the release in their `whats_new_seen` and every release below it in the
+list, which tells apart releases on the same day: someone who saw 1.3 still gets a dot for 1.4
+(MEA-25). Opening the page records the newest release's version, which clears the dot on every
+device; opening or closing a release on it records nothing. The link doesn't preload on hover, as
 that would run the page's load and clear the dot without anyone opening it.
 
 **Admin.** Only the `ADMIN_EMAIL` account can open it (4.5). Its sections are Backups, Email, AI
