@@ -477,10 +477,10 @@ got; 0 until it gets the first; 6.18), `default_dish_photos_added_at` (when its 
 default dishes' photos, which happens once; empty until then; 6.19).
 The time zone is saved by its canonical name, the one Node gives it, from setup, Household and an
 AI assistant's change alike (6.17, MEA-272): `america/chicago` and `US/Central` are saved as
-`America/Chicago`. These are the names the time zone picker lists, and the names of one zone share
-one date formatter. Node keeps some older names, such as `Asia/Calcutta` for the zone IANA now
-calls `Asia/Kolkata`. Until MEA-272, a time zone was saved as sent. Each then became its canonical
-name.
+`America/Chicago`. These are the names the time zone picker sends, under labels such as "Chicago
+(Central Time)" (6.1), and the names of one zone share one date formatter. Node keeps some older
+names, such as `Asia/Calcutta` for the zone IANA now calls `Asia/Kolkata`. Until MEA-272, a time
+zone was saved as sent. Each then became its canonical name.
 
 **users:** `household_id` (empty only until they join or set up a household; 6.1), `google_sub`
 (Google's permanent account ID, unique), `email` (unique, lowercase), `name`,
@@ -628,13 +628,30 @@ and proposals at it, so revoking it deletes them too.
    household can ask a member to invite that address, reload the page and choose Join
    (MEA-213). It lists each household that invited them, by name, with Join, and for someone
    with an invite for a new household, or the admin, the form to set one up (household name,
-   usual servings, time zone). Nobody else can set up a household. Invites from several
-   households can wait there at once, and the person joins none of them, not even the first to
-   invite them, until they choose one with Join. Joining or setting up a household uses up
-   every invite for their email: each household's, and the admin's for a new household. Join
-   on an invite that was cancelled after the page opened says "That invite was cancelled." and
-   shows the invites as they are now. When none is left, the page says there's no invite
-   waiting for their address, with Use another account.
+   usual servings, starting at 4, and time zone, starting at the browser's; MEA-308). Nobody
+   else can set up a household. Invites from several households can wait there at once, and the
+   person joins none of them, not even the first to invite them, until they choose one with
+   Join. Joining or setting up a household uses up every invite for their email: each
+   household's, and the admin's for a new household. Join on an invite that was cancelled after
+   the page opened says "That invite was cancelled." and shows the invites as they are now. When
+   none is left, the page says there's no invite waiting for their address, with Use another
+   account.
+
+   Setup and Household offer the same list of time zones (MEA-308). Each shows its city, then its
+   zone's English name, with no UTC offset: "New York (Eastern Time)". The zone's name leaves out
+   "Standard" and the place Intl sometimes adds, so Phoenix is "Phoenix (Mountain Time)" and
+   Vancouver "Vancouver (Pacific Time)". A city in a region names it too, as "Knox, Indiana
+   (Central Time)", and cities Node knows by a former name show their names now, such as Kolkata
+   and Kyiv. A time zone that names no city shows as it is, such as UTC. The list goes west to
+   east by standard offset, the offset without daylight saving time, then alphabetically by city,
+   so it's in the same order all year. Setup starts at the browser's time zone and Household at
+   the household's, and what's picked stays when the page's data reloads. When the list doesn't
+   have the time zone it starts at, that one is added in its place and stays after another is
+   picked, so it can be picked again: UTC, or a browser's name for a zone Node lists by another,
+   such as Asia/Kolkata for Asia/Calcutta, which then shows that zone's label twice. Each sends
+   its name, such as America/New_York, which is saved by its canonical name (section 5). The
+   server builds the list, so the labels are the same in a browser whose time zone data names a
+   few zones differently.
 4. Members (all equal; E2) can invite by email, cancel invites, and remove other
    members. Each household's invites stand on their own, so another household's invite to
    the same email never stops one (MEA-112). Inviting fails if the email already belongs to
@@ -1464,7 +1481,7 @@ header does.
 | ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Sign in          | `/login`                             | "Sign in with Google", and above it, after a sign-in that didn't finish, why (6.1).                                                  |
 | Invite-only      | `/not-invited`                       | Shown to an account without an invite, with the email it used.                                                                      |
-| Household setup  | `/setup`                             | After signing in without a household: the households that invited them, each with Join, and for a new household, name, usual servings and time zone (6.1). |
+| Household setup  | `/setup`                             | After signing in without a household: the households that invited them, each with Join, and for a new household, name, usual servings, starting at 4, and time zone, starting at the browser's and listed by city and zone name, such as "New York (Eastern Time)" (6.1, MEA-308). |
 | Grocery list     | `/groceries`                         | See below.                                                                                                                           |
 | Grocery History  | `/groceries/history`                 | "‹ Groceries", then received lines by date, newest first, with each line’s note, searchable by item. Show older, under the newest 100, adds the next 100 below them, keeping the reader's place and the search, and adds no Back step (MEA-137). |
 | Items            | `/groceries/items`                   | "‹ Groceries", then the catalog: rename, notes, image, archive and restore. Shows each item's image, default store and when and where it was last bought. Saving, archiving or restoring an item keeps the page's address, and with it the list's search and whether it shows archived items (MEA-131). A link to one item, such as from Reports, opens its sheet (see Reports below). |
@@ -1480,7 +1497,7 @@ header does.
 | Completed requests | `/menu/completed`                  | "‹ Menu", which goes to this week, then the completed requests newest first (6.12), or "No completed requests yet.", each with its dish, linked to its recipe, or "Eating out" and the restaurant's name, then its note and "Asked by", each on a line of its own, then "Completed" and the date, such as "Completed Sat, Nov 7" (with the year when it isn't this year), and no buttons. The link under the Menu's Requests opens it (MEA-316). |
 | Pantry checklist | `/pantry`                            | Section 6.8. Hidden for now: nothing leads to it, and the page is not found.                                                         |
 | Reports          | `/reports`                           | See below.                                                                                                                           |
-| Household        | `/household`                         | Name, usual servings and time zone, where what's typed stays until Save, also when the page's data reloads (6.11, MEA-130), and each Save says "Saved.", which screen readers hear every time (MEA-172); members; invites; stores, where the store name or Add keeps focus once a store is added, for the next one (MEA-167). |
+| Household        | `/household`                         | Name, usual servings and time zone, listed as on setup (6.1, MEA-308), where what's typed stays until Save, also when the page's data reloads (6.11, MEA-130), and each Save says "Saved.", which screen readers hear every time (MEA-172); members; invites; stores, where the store name or Add keeps focus once a store is added, for the next one (MEA-167). |
 | What's new       | `/whats-new`                         | See below.                                                                                                                           |
 | Admin            | `/admin`                             | Invite households, list households with their members and invites, last backup date, send a test email, AI assistants. See below.   |
 | Connect an assistant | `/oauth/authorize`               | "Connect ChatGPT to Meals?" (or Claude): what it will be able to do, Allow and Deny. Admin only (6.17).                             |

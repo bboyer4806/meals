@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { z } from 'zod';
+import { timeZoneOptions } from '#lib/dates.ts';
 import { requireUser } from '#lib/server/auth/guards.ts';
 import { config } from '#lib/server/config.ts';
 import { createHousehold, joinHousehold, setupChoices } from '#lib/server/data/households.ts';
@@ -17,7 +18,7 @@ export function load({ locals }) {
 		name: user.name,
 		email: user.email,
 		...setupChoices(user.id, config().ADMIN_EMAIL),
-		timeZones: Intl.supportedValuesOf('timeZone')
+		timeZones: timeZoneOptions(Date.now())
 	};
 }
 

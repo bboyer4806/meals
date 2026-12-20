@@ -55,6 +55,7 @@
 				<label for="name">Household name</label>
 				<input id="name" name="name" required maxlength="60" placeholder="The Smiths" />
 			</div>
+			<!-- Servings start at 4, so setting up takes less typing (6.1, MEA-308). -->
 			<div class="field">
 				<label for="defaultServings">Usual number of servings</label>
 				<input
@@ -64,6 +65,7 @@
 					inputmode="numeric"
 					min="1"
 					max="50"
+					value="4"
 					required
 				/>
 				<p class="muted">How many people you usually cook dinner for.</p>
