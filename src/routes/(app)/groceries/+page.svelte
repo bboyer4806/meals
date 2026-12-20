@@ -3,6 +3,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
+	import AddPrompt from '#lib/components/AddPrompt.svelte';
 	import ConfirmButton from '#lib/components/ConfirmButton.svelte';
 	import ItemInput from '#lib/components/ItemInput.svelte';
 	import ItemThumb from '#lib/components/ItemThumb.svelte';
@@ -10,8 +11,8 @@
 	import Tour from '#lib/components/Tour.svelte';
 	import { Drag } from '#lib/drag.svelte.ts';
 	import { ALREADY_RECEIVED, COLLAPSED_COOKIE } from '#lib/groceries.ts';
-	import { keepFocus, keepPage, problemIn } from '#lib/submit.ts';
-	import { foldCase, formatQuantity, joinAnd, normalizeName } from '#lib/text.ts';
+	import { keepFocus, keepPage, oneAtATime, problemIn } from '#lib/submit.ts';
+	import { foldCase, formatQuantity, normalizeName } from '#lib/text.ts';
 
 	let { data, form } = $props();
 
@@ -24,11 +25,6 @@
 		return line.unit ? `${formatQuantity(line.quantity)} ${line.unit}` : formatQuantity(line.quantity);
 	}
 
-	/** What an item's lines come to, one amount for each unit: "3 cups and 1 jar" (design 6.4). */
-	function amounts(list: { quantity: number; unit: string | null }[]) {
-		return joinAnd(list.map(amount));
-	}
-
 	// Changes on their way, by what sent them: 'add' for the add bar and its question, a store
 	// group's key for its Mark all, 'sheet' for a line's sheet, a line's id for checking it off,
 	// from its circle or "Where did you get it?", and `undo-<id>` for undoing that. Sending one
@@ -36,29 +32,13 @@
 	// (design 7, Grocery list; MEA-133).
 	const sending = new SvelteSet<string | number>();
 
-	/** Sends a form as `submit` does, unless `key` already has a change on its way. */
-	function oneAtATime(key: string | number, submit: SubmitFunction): SubmitFunction {
-		return async (input) => {
-			if (sending.has(key)) return input.cancel();
-			sending.add(key);
-			const callback = await submit(input);
-			return async (options) => {
-				try {
-					await (callback ? callback(options) : options.update());
-				} finally {
-					sending.delete(key);
-				}
-			};
-		};
-	}
-
 	/**
 	 * Sends a form whose messages show as `action`'s: the add bar's, or a store's Mark all in its
 	 * group, named by the group's key. When it can't be done, its message shows there as the
 	 * server's would, and the page and what was typed stay (MEA-111).
 	 */
 	function send(action: string, submit?: SubmitFunction): SubmitFunction {
-		return oneAtATime(action, keepPage((error) => (form = { action, error }), submit));
+		return oneAtATime(sending, action, keepPage((error) => (form = { action, error }), submit));
 	}
 
 	// Add bar
@@ -157,15 +137,12 @@
 
 	let prompt = $state<Prompt | null>(null);
 	let promptOpen = $state(false);
-	// Rebuilt for every question, so an answer abandoned last time doesn't come back.
-	let promptKey = $state(0);
 	let promptError = $state('');
 	// What the add bar held when the prompt's question was first asked.
 	let promptSent: AddFields | null = null;
 
 	function ask(question: Prompt) {
 		prompt = question;
-		promptKey += 1;
 		promptError = '';
 		promptOpen = true;
 	}
@@ -192,7 +169,7 @@
 	// The prompt's own forms: errors show in the prompt, and success clears the add bar only
 	// where it still holds the item the prompt was about. Each is an add, so it waits for the
 	// add bar's, and the add bar for it.
-	const submitPrompt = oneAtATime('add', () => {
+	const submitPrompt = oneAtATime(sending, 'add', () => {
 		return async ({ result, update }) => {
 			const problem = problemIn(result);
 			if (problem !== null) {
@@ -236,7 +213,7 @@
 	 * checking off a line this page has checked off before.
 	 */
 	function lineSubmit(where: Where, key: string | number, repeat = false): SubmitFunction {
-		return oneAtATime(key, () => {
+		return oneAtATime(sending, key, () => {
 			return async ({ result, update }) => {
 				const message = lineFailure(result);
 				if (repeat && message === ALREADY_RECEIVED) {
@@ -787,80 +764,16 @@
 	{/if}
 </Sheet>
 
-<Sheet bind:open={promptOpen} title={prompt?.itemName ?? ''}>
-	{#if promptError}<p class="error" role="alert">{promptError}</p>{/if}
-	{#key promptKey}
-		{#if prompt?.kind === 'duplicate' && prompt.status === 'to_order'}
-			<p>
-				Already on the list: {amounts(prompt.amounts)}{prompt.storeName ? ` at ${prompt.storeName}` : ''}.
-			</p>
-			<form method="POST" action="?/add" use:enhance={submitPrompt}>
-				<input type="hidden" name="itemName" value={prompt.asked.itemName} />
-				<input type="hidden" name="store" value={prompt.asked.store} />
-				<input type="hidden" name="resolution" value="update" />
-				<p><strong>Change it to</strong></p>
-				<div class="row">
-					<label class="visually-hidden" for="merge-quantity">Quantity</label>
-					<input
-						class="qty"
-						id="merge-quantity"
-						name="quantity"
-						type="number"
-						inputmode="decimal"
-						step="any"
-						min="0"
-						required
-						value={prompt.suggestedQuantity}
-					/>
-					<label class="visually-hidden" for="merge-unit">Unit</label>
-					<input
-						class="unit grow"
-						id="merge-unit"
-						name="unit"
-						maxlength="20"
-						placeholder="Unit"
-						value={prompt.suggestedUnit ?? ''}
-					/>
-				</div>
-				<div class="row actions">
-					<button class="primary">Update</button>
-					<button type="button" onclick={() => (promptOpen = false)}>Cancel</button>
-				</div>
-			</form>
-		{:else if prompt?.kind === 'duplicate'}
-			<p>
-				Already ordered: {amounts(prompt.amounts)}{prompt.storeName ? ` from ${prompt.storeName}` : ''}.
-			</p>
-			<form method="POST" action="?/add" use:enhance={submitPrompt}>
-				{@render askedFields(prompt.asked, 'add')}
-				<div class="row actions">
-					<button class="primary">Add {amount(prompt.asked)} more to order</button>
-					<button type="button" onclick={() => (promptOpen = false)}>Cancel</button>
-				</div>
-			</form>
-		{:else if prompt?.kind === 'archived'}
-			<p>{prompt.itemName} is archived. Restore it and add it to the list?</p>
-			<form method="POST" action="?/add" use:enhance={submitPrompt}>
-				{@render askedFields(prompt.asked, 'restore')}
-				<div class="row actions">
-					<button class="primary">Restore and add</button>
-					<button type="button" onclick={() => (promptOpen = false)}>Cancel</button>
-				</div>
-			</form>
-		{/if}
-	{/key}
-</Sheet>
-
-{#snippet askedFields(
-	asked: { itemName: string; quantity: number; unit: string | null; store: string },
-	resolution: string
-)}
-	<input type="hidden" name="itemName" value={asked.itemName} />
-	<input type="hidden" name="quantity" value={asked.quantity} />
-	<input type="hidden" name="unit" value={asked.unit ?? ''} />
-	<input type="hidden" name="store" value={asked.store} />
-	<input type="hidden" name="resolution" value={resolution} />
-{/snippet}
+<!-- The question about an item already on the list or an archived one (design 6.4). Its answers
+     send the add bar's item and store as they were when it was asked. -->
+<AddPrompt
+	bind:open={promptOpen}
+	{prompt}
+	error={promptError}
+	action="?/add"
+	fields={prompt ? { itemName: prompt.asked.itemName, store: prompt.asked.store } : {}}
+	submit={submitPrompt}
+/>
 
 <Sheet bind:open={pickOpen} title="Where did you get it?">
 	{#if picking}

@@ -41,6 +41,7 @@ export const HELP: Record<HelpRouteId, Help> = {
 		points: [
 			'Everything your household checked off as received, by date, newest first.',
 			'Search for an item to see when you last bought it.',
+			'Tap Add again to put an item back on the list in the same amount, at the same store if you still use it.',
 			'Show older shows earlier dates.',
 			'‹ Groceries goes back to the list.'
 		]

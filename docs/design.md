@@ -827,6 +827,16 @@ for any line leaving To Order.
   oldest, with that quantity and unit, and deletes the others, whose party quantities move to it
   (6.15), so the list asks for what was typed and no more (MEA-225). If the item only has an
   Ordered line, the warning offers to add a new To Order line instead (Q22).
+- Add again on a line in Grocery History (section 7) adds its item as the add bar would, with the
+  line's quantity and unit and without its note (MEA-295). The store is the one it was received
+  at, or once that's archived, the item's usual store, as the add bar fills it in, which is No
+  store when that's archived too or the item has none (6.3, 6.10). It asks what the add bar asks:
+  whether to restore an archived item, and the warnings above, whose suggested sum includes the
+  line's amount. Cancel leaves the list as it was. Adding again changes no usual store, and the
+  line stays in history as it was. Add again sends only the line's id, and Meals works out the rest
+  from the line, which must be the household's and still received: one whose check-off was undone
+  since isn't history anymore. An answer to a question also sends the amount it was about, as the
+  add bar's answers do.
 
 ### 6.5 Amounts and units
 
@@ -1023,7 +1033,7 @@ the server, from a later return, a save or another page, and an earlier check th
 afterward doesn't bring it back. A page that did reload doesn't reload again when the connection
 comes back. If two people change the same thing, the last save wins.
 
-A change on the Grocery list, Items, Household or a recipe that gets no answer from Meals, such as
+A change on the Grocery list, Grocery History, Items, Household or a recipe that gets no answer from Meals, such as
 a line's circle tapped with one bar of signal, leaves the page as it is, with any open sheet and
 what was typed, and says "Couldn't reach Meals. Check your connection and try again." where that
 form shows its other messages: beside the line, in its sheet, under the add bar, or in the store's
@@ -1531,7 +1541,7 @@ header does.
 | Invite-only      | `/not-invited`                       | Shown to an account without an invite, with the email it used.                                                                      |
 | Household setup  | `/setup`                             | After signing in without a household: the households that invited them, each with Join, and for a new household, name, usual servings, starting at 4, and time zone, starting at the browser's and listed by city and zone name, such as "New York (Eastern Time)" (6.1, MEA-308). |
 | Grocery list     | `/groceries`                         | See below.                                                                                                                           |
-| Grocery History  | `/groceries/history`                 | "‹ Groceries", then received lines by date, newest first, with each line’s note, searchable by item. Show older, under the newest 100, adds the next 100 below them, keeping the reader's place and the search, and adds no Back step (MEA-137). |
+| Grocery History  | `/groceries/history`                 | "‹ Groceries", then received lines by date, newest first, with each line’s store and note, and Add again (see below), searchable by item. Show older, under the newest 100, adds the next 100 below them, keeping the reader's place and the search, and adds no Back step (MEA-137). |
 | Items            | `/groceries/items`                   | "‹ Groceries", then the catalog: rename, notes, image, archive and restore. Shows each item's image, default store and when and where it was last bought. Saving, archiving or restoring an item keeps the page's address, and with it the list's search and whether it shows archived items (MEA-131). A link to one item, such as from Reports, opens its sheet (see Reports below). |
 | Party lists      | `/groceries/parties`                 | "‹ Groceries", then New list and the household's party lists, each with how many of its things are bought (6.15). |
 | Party list       | `/groceries/parties/[id]`            | "‹ Party lists", the name with Edit, an add form, Add all to Groceries, and the things with their circles, amounts, what's bought and on Groceries, and Add to Groceries (6.15). Tapping a thing opens a sheet with its quantity, Save and Remove. When a thing's circle or Add to Groceries finds that someone else removed it, the list doesn't reload, so the row stays where it was, with its buttons dimmed, and says "This item has been removed by a user" until the list next reloads, as the Grocery list does (MEA-136, MEA-280). Its sheets say the same, and the list reloads behind them. |
@@ -1722,6 +1732,22 @@ the line stays in its group and says why beside it, as its circle does: that Mea
 reached, that someone else archived the store, with the list then as it is now (6.11), or for a
 line someone else deleted, "This line is no longer on the list." (MEA-136). Received lines don't
 drag. With a keyboard or a screen reader, a line's sheet changes its store.
+
+**Grocery History.** Each line shows its item's image, its name and amount, keeping the amount's
+number and unit together, as "1 bunch", then its store under the name and its note under that, so
+on a phone the name has the room beside Add again, at the end of the line (MEA-295). Add again,
+which screen readers hear as "Add again: Tortillas", puts the line's item back on the list (6.4).
+It's dimmed until that's done, and tapping it again meanwhile does nothing, so nothing is added
+twice. Then "Added", in the bold green of the Menu's "Saved", takes the button's place and room,
+so the line doesn't move, until the page next opens. A question it asks, about an archived item
+or one already on the list, is the Grocery list's, in a sheet, and Cancel, ✕ or Escape closes it
+and changes nothing. The page doesn't reload, since nothing on it changes, so the search, the
+place in the list and the lines Show older added stay as they are. When Meals can't be reached or
+something goes wrong, the line says so under it, or the sheet at its top (6.11), and Add again
+can be tapped again. A line no longer received, as when its check-off was undone since, says
+"This line is no longer in Grocery History." Focus lost as the button goes moves to Added, and
+closing a question gives it back to the button, so someone with a keyboard or a screen reader goes
+on from that line (MEA-167).
 
 **Item images.** An item can have one image, so the household can tell items apart at a glance
 (MEA-50). A standard item starts with a photo (6.14). An item's sheet on Items has Image above Name and Notes. Add image picks a photo or file

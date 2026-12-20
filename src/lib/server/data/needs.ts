@@ -263,9 +263,11 @@ export type AddInput = {
 /** A quantity and its unit, or with no unit, a count (6.5). */
 export type Amount = { quantity: number; unit: string | null };
 
-export type AddResult =
-	| { kind: 'added' }
-	| { kind: 'updated' }
+/**
+ * What an add asks before it's done: whether to restore an archived item (6.10), or what to do
+ * about the item's lines already on the list (6.4, Q22).
+ */
+export type AddQuestion =
 	| { kind: 'archived'; itemName: string }
 	| {
 			kind: 'duplicate';
@@ -277,6 +279,8 @@ export type AddResult =
 			suggestedQuantity: number;
 			suggestedUnit: string | null;
 	  };
+
+export type AddResult = { kind: 'added' } | { kind: 'updated' } | AddQuestion;
 
 /**
  * What lines of an item, oldest first, come to, as the question about an item already on the list
@@ -400,6 +404,54 @@ export function addNeed(householdId: number, input: AddInput, now: number): AddR
 			})
 			.run();
 		return { kind: 'added' };
+	});
+}
+
+/**
+ * Add again on a received line in Grocery History, or an answer to the question it asked, which
+ * sends the amount the question was about (6.4, MEA-295).
+ */
+export type AgainInput =
+	| { id: number; resolution: 'none' }
+	| { id: number; resolution: 'restore' | 'update' | 'add'; quantity: number; unit: string | null };
+
+/**
+ * The store Add again puts a received line's item at (6.4): the one it was received at, or once
+ * that's archived, the item's usual store, as the add bar fills in, which is No store when that's
+ * archived too or the item has none (6.3).
+ */
+function storeAgain(householdId: number, line: GroceryLine): StoreChoice {
+	if (line.storeId !== null && getStore(householdId, line.storeId).archivedAt === null) {
+		return line.storeId;
+	}
+	return 'usual';
+}
+
+/**
+ * Adds a received line's item to the list again, from Grocery History (6.4, MEA-295), as the add
+ * bar adds it: with the line's amount, or the one an answer sends, at storeAgain's store and
+ * without the line's note. It asks the add bar's questions, finds the item by its name as the
+ * add bar does, and leaves the line as it is. A line that isn't received, such as one whose
+ * check-off was undone since, isn't history, so it's not found. Returns what the add did or asks,
+ * with the amount it was for.
+ */
+export function addAgain(
+	householdId: number,
+	input: AgainInput,
+	now: number
+): { result: AddResult; asked: Amount } {
+	return transaction(() => {
+		const line = getLine(householdId, input.id);
+		if (line.status !== 'received') error(404, 'Not found');
+		const from = input.resolution === 'none' ? line : input;
+		const asked = { quantity: from.quantity, unit: from.unit };
+		const store = storeAgain(householdId, line);
+		const result = addNeed(
+			householdId,
+			{ itemName: line.itemName, ...asked, store, resolution: input.resolution },
+			now
+		);
+		return { result, asked };
 	});
 }
 
