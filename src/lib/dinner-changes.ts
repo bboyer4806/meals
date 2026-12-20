@@ -3,7 +3,12 @@ import { page } from '$app/state';
 import { tick } from 'svelte';
 import type { SubmitFunction } from '$app/forms';
 
-/** One coordinator per date page, shared by its forms and its draft snapshots. */
+/**
+ * One coordinator for each date the page shows, shared by that date's forms and its draft
+ * snapshots. Another date gets a new one, so nothing sent from it waits for, or goes with, a
+ * change still on its way from the date before, whose answer comes back to the coordinator it was
+ * sent through (design 7, Dinner; MEA-322).
+ */
 export function dinnerChanges(isUnplanned: () => boolean) {
 	// How many of this page's own changes are on their way, each from when it's sent until the
 	// reload after it settles, or the page it goes to opens. Any reload meanwhile can show what
@@ -80,7 +85,8 @@ export function dinnerChanges(isUnplanned: () => boolean) {
 	 * Once the change planning the date is done, sends again what waited for it, each made as the
 	 * person made it, so a switch or a copy that would now take dishes off asks first. When that
 	 * change didn't go through, nothing that waited is sent: the page says why, and the person
-	 * can make them again.
+	 * can make them again. Nor is what waited in a form that went with the date's page, after a
+	 * swipe, Back or Forward to another date (MEA-322).
 	 */
 	async function endPlanning(sendAgain: boolean): Promise<void> {
 		planning = null;
@@ -90,6 +96,7 @@ export function dinnerChanges(isUnplanned: () => boolean) {
 		// Once the forms show the dinner just planned.
 		await tick();
 		for (const [form, submitter] of waited) {
+			if (!form.isConnected) continue;
 			if (submitter) submitter.click();
 			else form.requestSubmit();
 		}

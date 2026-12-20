@@ -2180,9 +2180,11 @@ why, and the types show what's saved (MEA-145). On a date with no dinner, what's
 done while the change that plans it is still on its way, such as picking a dish or tapping Save
 just after a type, waits for it, then goes to the dinner it planned as if done then, so quick
 changes in a row all go through; a switch that would now take a dish off asks first. When that
-change is refused, what waited isn't sent, and the page says why (MEA-128). Save on the servings
-or restaurant and note goes to the dinner's week, where that dinner's line says "Saved" for 3
-seconds, scrolled so that line is on screen, clear of the header and tabs; on a date with no
+change is refused, what waited isn't sent, and the page says why (MEA-128). Only what's done on
+that date waits for it, and what waited isn't sent once the person has left it by a swipe, Back
+or Forward, as leaving asks about anything typed and Back brings it back (MEA-322). Save on the
+servings or restaurant and note goes to the dinner's week, where that dinner's line says "Saved"
+for 3 seconds, scrolled so that line is on screen, clear of the header and tabs; on a date with no
 dinner it plans it as the type shown. A day before today is one line for all its dinners, and a
 card's only dinner is the whole card, either of which goes to the middle of the screen (MEA-192),
 and a card taller than the screen, as with a long note, shows its top, with "Saved", just under
@@ -2259,7 +2261,9 @@ opens another date leaves that date's page as the person has it (MEA-319). A ref
 Clear after someone put another dinner on the date, or a dish added after someone switched the
 dinner to Eating out, says nothing there, and a Clear that goes through leaves focus where the
 person put it, not on that date's heading or "Not planned yet." Going back to the first date shows
-its dinners as they are now, with no message.
+its dinners as they are now, with no message. What's done on the other date goes at once, also
+while a change that plans the first date is still on its way, and that change's answer, whether it
+went through or not, never holds, sends again or drops it (MEA-322).
 
 **Reports.** Five reports show a household its habits from what Meals already keeps, the Menu and
 Grocery History, so nobody tracks anything new (MEA-14). More opens it. They're stacked on one page
