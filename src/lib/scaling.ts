@@ -1,4 +1,6 @@
 import { exactAmount, kitchenAmount, type ShownAmount } from './amounts.ts';
+import { WORD_UNITS } from './ingredient-text.ts';
+import { foldCase } from './text.ts';
 import { bestUnit, knownUnit, toBase, unitLabel, type UnitKind } from './units.ts';
 
 // Showing a recipe's amounts at other servings (design 6.6).
@@ -12,7 +14,8 @@ export function scaleFactor(targetServings: number, recipeServings: number): num
  * One ingredient's amount as shown, or null when it has no amount (never scaled, Q33). At the
  * recipe's own servings it's exactly as entered. Otherwise volumes and weights are converted to
  * the unit whose range contains them, and every amount is rounded to kitchen fractions. Custom
- * units and counts keep their unit.
+ * units and counts keep their unit, though a common word unit follows the number shown, as cup and
+ * cups do: "1 clove", "2 cloves" (MEA-208).
  */
 export function showAmount(
 	amount: number | null,
@@ -20,9 +23,35 @@ export function showAmount(
 	factor: number
 ): string | null {
 	if (amount === null) return null;
-	const known = unit === null || factor === 1 ? undefined : knownUnit(unit);
+	// A count has no unit to change, and at the recipe's own servings a unit stays as entered.
+	if (unit === null || factor === 1) return withUnit(scaled(amount, factor), unit);
+	const known = knownUnit(unit);
 	if (known) return showInBestUnit(known.kind, toBase(amount * factor, known));
-	return withUnit(scaled(amount, factor), unit);
+	const shown = kitchenAmount(amount * factor);
+	return `${shown.text} ${customUnitLabel(unit, shown.value)}`;
+}
+
+// Each form of the common word units (ingredient-text.ts), singular or plural, with the ending
+// the plural adds to the singular: "s" or "es".
+const wordUnitForms = new Map<string, { isPlural: boolean; ending: string }>(
+	WORD_UNITS.flatMap(([singular, plural]) => {
+		const ending = plural.slice(singular.length);
+		return [
+			[singular, { isPlural: false, ending }],
+			[plural, { isPlural: true, ending }]
+		] as const;
+	})
+);
+
+/**
+ * A custom unit as shown after a scaled amount (6.6): a common word unit in the singular for 1 or
+ * less and in the plural above 1. It's matched ignoring case and keeps its letters, so "Cloves"
+ * says "Clove". Any other unit shows as stored, including g, kg and ml.
+ */
+function customUnitLabel(unit: string, amount: number): string {
+	const form = wordUnitForms.get(foldCase(unit));
+	if (form === undefined || form.isPlural === (amount > 1)) return unit;
+	return form.isPlural ? unit.slice(0, -form.ending.length) : unit + form.ending;
 }
 
 /**

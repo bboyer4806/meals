@@ -6,28 +6,33 @@ import { knownUnit, normalizeUnit } from './units.ts';
 
 export type IngredientParts = { amount: string; unit: string; item: string; prepNote: string };
 
-// Units that aren't known units (6.5) but often follow an amount, singular and plural.
-const COMMON_UNITS = new Set(
-	[
-		'bottle',
-		'bunch',
-		'can',
-		'clove',
-		'dash',
-		'g',
-		'handful',
-		'head',
-		'jar',
-		'kg',
-		'ml',
-		'package',
-		'piece',
-		'pinch',
-		'slice',
-		'sprig',
-		'stick'
-	].flatMap((unit) => [unit, /(?:ch|sh)$/.test(unit) ? `${unit}es` : `${unit}s`])
-);
+/**
+ * Words that aren't known units (6.5) but often follow an amount, as singular and plural. A scaled
+ * amount shows the one that matches it (6.6, MEA-208).
+ */
+export const WORD_UNITS: readonly (readonly [singular: string, plural: string])[] = [
+	'bottle',
+	'bunch',
+	'can',
+	'clove',
+	'dash',
+	'handful',
+	'head',
+	'jar',
+	'package',
+	'piece',
+	'pinch',
+	'slice',
+	'sprig',
+	'stick'
+].map((unit) => [unit, /(?:ch|sh)$/.test(unit) ? `${unit}es` : `${unit}s`] as const);
+
+// Units that aren't known units but often follow an amount: the word units, and g, kg and ml, also
+// with an s.
+const COMMON_UNITS = new Set([
+	...WORD_UNITS.flat(),
+	...['g', 'kg', 'ml'].flatMap((unit) => [unit, `${unit}s`])
+]);
 
 // One amount as parseAmount reads it: "1 1/2", "1-1/2", "1/2", "1½", "½", "1.5" or ".5". Also
 // a whole number and a fraction joined by "and" or "&", as in "1 and 1/2" or "1 & ½" (MEA-242),

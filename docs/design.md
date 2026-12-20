@@ -841,7 +841,12 @@ for any line leaving To Order.
   - pint, quart and fl oz are never picked automatically
 - Numbers round to the nearest kitchen fraction: a whole number plus 1/8, 1/4, 1/3, 1/2,
   2/3 or 3/4. Anything above zero shows as at least 1/8.
-- Custom units and counts are scaled and rounded the same way and keep their unit.
+- Custom units and counts are scaled and rounded the same way and keep their unit. A common word
+  unit, one `src/lib/ingredient-text.ts` lists with its plural (can, clove, slice, stick and
+  others), takes the singular for 1 or less and the plural above 1, by the number shown after
+  rounding, as cup and cups do: 1/2 can, 1 clove, 2 cloves, 3 slices (MEA-208). It's matched
+  ignoring case and keeps its letters: "Cloves" says "Clove". Abbreviations (g, kg, ml) and other
+  custom units stay as typed, and so does every custom unit at the recipe's own servings.
 - Ingredients with no amount are never scaled (Q33).
 - A count of 1 or less names the item in the singular when it's one of the standard items (6.13)
   that recipes count one at a time, listed in `src/lib/recipe-view.ts`: 1 Egg, 1 Yellow Onion,
@@ -863,6 +868,7 @@ for any line leaving To Order.
 | 8 oz             | ×3     | 1 1/2 lb   |
 | 1 quart          | ×2     | 8 cups     |
 | 2 cloves         | ×1 1/2 | 3 cloves   |
+| 2 cloves         | ×1/2   | 1 clove    |
 | 1 (eggs, a count) | ×1 1/2 | 1 1/2     |
 | salt (no amount) | any    | salt       |
 
