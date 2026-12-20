@@ -49,6 +49,25 @@ export async function open(page: Page, path: string) {
 }
 
 /**
+ * A dinner's More actions on its date's page, whose dropdown has Add to party list, on a dinner
+ * with dishes, then Clear (design 7, Dinner; MEA-303).
+ */
+export function moreActions(scope: Page | Locator): Locator {
+	return scope.locator('summary', { hasText: 'More actions' });
+}
+
+/** The dropdown More actions opens, while it's open. */
+export function actionsMenu(scope: Page | Locator): Locator {
+	return scope.getByRole('group', { name: 'More actions' });
+}
+
+/** Opens a dinner's More actions and picks one of its actions, which opens its sheet. */
+export async function pickAction(scope: Page | Locator, name: 'Add to party list' | 'Clear') {
+	await moreActions(scope).click();
+	await actionsMenu(scope).getByRole('button', { name, exact: true }).click();
+}
+
+/**
  * Collects what a status says each time a screen reader would announce it: when its words change,
  * and when they're put in again as new text. Returns a function that reads them so far.
  */

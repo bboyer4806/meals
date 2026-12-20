@@ -9,8 +9,8 @@
 
 	// Move to another date (design 2.2.2): "we didn't make Tuesday's dinner, let's do it
 	// Wednesday", so the next day is filled in. All of the date's dinners move together, and any
-	// already on that date swap places with them (6.9). The page then opens the new date. The
-	// date at the top of the page opens it (7).
+	// already on that date swap places with them (6.9). The page then opens the new date. Move,
+	// beside the date at the top of the page, opens it (7; MEA-303).
 	let {
 		date,
 		today,

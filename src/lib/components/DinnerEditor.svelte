@@ -26,16 +26,16 @@
 	} from '../menu.ts';
 	import { MAX_SERVINGS } from '../recipe-view.ts';
 	import AddToPartyList from './AddToPartyList.svelte';
-	import ConfirmButton from './ConfirmButton.svelte';
+	import ConfirmSheet from './ConfirmSheet.svelte';
 	import CopyDinner from './CopyDinner.svelte';
 	import DinnerDetails from './DinnerDetails.svelte';
 	import DinnerDishes, { notAdded } from './DinnerDishes.svelte';
 	import Sheet from './Sheet.svelte';
 
 	// One dinner on a date's page (design 7, Dinner; 6.9): its type, dishes, servings or
-	// restaurant, and note, Copy a dinner, Add to party list and Clear. Each of a date's dinners has
-	// its own, and a change to one never changes another. Its forms send the dinner's id, so they act
-	// on this dinner only.
+	// restaurant, and note, Copy a dinner, and More actions with Add to party list and Clear. Each
+	// of a date's dinners has its own, and a change to one never changes another. Its forms send
+	// the dinner's id, so they act on this dinner only.
 	let {
 		dinner,
 		editing,
@@ -248,6 +248,44 @@
 			oncleared();
 		};
 	};
+
+	// More actions (design 7, Dinner; MEA-303): a dropdown with Add to party list, on a dinner with
+	// dishes, then Clear, each opening its sheet for this dinner. As the header's More does, it
+	// closes on a tap outside it or Escape, and also when another dropdown opens, on More actions
+	// again, or when an action is picked.
+	let actions = $state<HTMLDetailsElement>();
+	let actionsButton = $state<HTMLElement>();
+	let actionsMenu = $state<HTMLElement>();
+	let partyList = $state<ReturnType<typeof AddToPartyList>>();
+	let clearOpen = $state(false);
+
+	/** Closes More actions. Focus in it goes back to More actions, as in the header's More. */
+	function closeActions(): void {
+		if (!actions?.open) return;
+		if (actions.contains(document.activeElement)) actionsButton?.focus();
+		actions.open = false;
+	}
+
+	/**
+	 * Closes More actions and opens the picked action's sheet. Focus goes to More actions first,
+	 * since the action is hidden once More actions closes, so closing the sheet gives it back there.
+	 */
+	function pick(openSheet: () => void): void {
+		actionsButton?.focus();
+		closeActions();
+		openSheet();
+	}
+
+	/** Another dropdown opened, such as another dinner's More actions or the header's More. */
+	function otherOpened(event: Event): void {
+		const opened = event.target;
+		if (opened !== actions && opened instanceof HTMLDetailsElement && opened.open) closeActions();
+	}
+
+	/** Shows the dropdown as it opens, scrolling just far enough to clear the tab bar. */
+	function opened(): void {
+		if (actions?.open) actionsMenu?.scrollIntoView({ block: 'nearest' });
+	}
 </script>
 
 <!-- Which dinner this is, so a change meant for it isn't made to another one. -->
@@ -255,8 +293,18 @@
 	{#if dinner}<input type="hidden" name="dinnerId" value={dinner.id} />{/if}
 {/snippet}
 
-<!-- Any form sent, as the person goes on, takes the last failure's message away. -->
-<svelte:document onsubmit={() => (typeError = '')} />
+<!-- Any form sent, as the person goes on, takes the last failure's message away. A tap outside More
+     actions, Escape, or another dropdown opening closes it (MEA-303). -->
+<svelte:document
+	onsubmit={() => (typeError = '')}
+	onpointerdown={(event) => {
+		if (!actions?.contains(event.target as Node)) closeActions();
+	}}
+	onkeydown={(event) => {
+		if (event.key === 'Escape') closeActions();
+	}}
+	ontogglecapture={otherOpened}
+/>
 
 <section class="dinner" class:labeled aria-labelledby={labeled ? `${uid}-heading` : undefined}>
 	{#if labeled}
@@ -314,23 +362,38 @@
 
 	<div class="actions">
 		<CopyDinner dinnerId={dinner?.id} {dishCount} {today} {send} />
-		<!-- Only Cooking at home and Bringing a dish have dishes (6.9). -->
-		{#if dinner && dishCount > 0}
-			<AddToPartyList {dinner} {partyLists} {onlost} />
+		{#if dinner}
+			<details class="more" bind:this={actions} ontoggle={opened}>
+				<summary class="button" bind:this={actionsButton}>More actions</summary>
+				<div class="menu" role="group" aria-label="More actions" bind:this={actionsMenu}>
+					<!-- Only Cooking at home and Bringing a dish have dishes (6.9). -->
+					{#if dishCount > 0}
+						<button type="button" onclick={() => pick(() => partyList?.show())}>
+							Add to party list
+						</button>
+					{/if}
+					<button type="button" class="danger" onclick={() => pick(() => (clearOpen = true))}>
+						Clear
+					</button>
+				</div>
+			</details>
+			<!-- Its sheet and its message stay out of the dropdown, which hides what's in it. -->
+			{#if dishCount > 0}
+				<AddToPartyList {dinner} {partyLists} opener={actionsButton} {onlost} bind:this={partyList} />
+			{/if}
 		{/if}
 	</div>
 
 	{#if dinner}
-		<form class="clear" method="POST" action="?/clear" use:enhance={send(submitClear)}>
+		<form method="POST" action="?/clear" use:enhance={send(submitClear)}>
 			{@render shownDinner()}
-			<ConfirmButton
-				label="Clear"
-				title={labeled ? `Clear ${dinner.label}?` : undefined}
+			<ConfirmSheet
+				bind:open={clearOpen}
+				title={labeled ? `Clear ${dinner.label}?` : 'Clear'}
 				message={labeled
 					? `Clear ${dinner.label}? Its dishes stay in your recipes.`
 					: 'Clear this dinner? The date goes back to not planned. Its dishes stay in your recipes.'}
 				confirmLabel="Clear"
-				danger
 			/>
 		</form>
 	{/if}
@@ -401,15 +464,63 @@
 		}
 	}
 
+	/* Copy a dinner and More actions side by side, also on a 320 px phone, with Add to party
+	   list's message under them. A date with no dinner has Copy a dinner alone, across the row
+	   (MEA-303). */
 	.actions {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
 		gap: 0.5rem;
 	}
 
-	.clear {
-		margin-top: 1.5rem;
-		padding-top: 1rem;
-		border-top: 1px solid var(--border);
+	.actions > :global(button),
+	.more summary {
+		padding-inline: 0.5rem;
+	}
+
+	.more {
+		position: relative;
+	}
+
+	/* A button like Copy a dinner, as the header's More is. */
+	.more summary {
+		display: flex;
+		list-style: none;
+	}
+
+	.more summary::-webkit-details-marker {
+		display: none;
+	}
+
+	/* Under More actions, ending at its right edge, over what's below it, as the header's More
+	   menu is. Like the rest of the page, it's under the header, the tab bar and the feedback
+	   button. */
+	.menu {
+		position: absolute;
+		top: calc(100% + 6px);
+		right: 0;
+		z-index: 10;
+		min-width: 12rem;
+		display: flex;
+		flex-direction: column;
+		padding: 0.5rem;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		box-shadow: var(--shadow);
+	}
+
+	.menu button {
+		justify-content: flex-start;
+		padding: 0 0.75rem;
+		border: none;
+		border-radius: 8px;
+		background: none;
+		font-weight: 600;
+		text-align: start;
+	}
+
+	.menu button:hover {
+		background: var(--surface-sunk);
 	}
 </style>
