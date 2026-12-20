@@ -28,6 +28,7 @@ describe('the table in design 6.6', () => {
 		{ amount: '8', unit: 'oz', from: 4, to: 12, shown: '1 1/2 lb' }, // ×3
 		{ amount: '1', unit: 'quart', from: 4, to: 8, shown: '8 cups' }, // ×2
 		{ amount: '2', unit: 'cloves', from: 4, to: 6, shown: '3 cloves' }, // ×1 1/2
+		{ amount: '2', unit: 'cloves', from: 4, to: 2, shown: '1 clove' }, // ×1/2
 		{ amount: '1', unit: '', from: 4, to: 6, shown: '1 1/2' } // ×1 1/2, eggs (a count)
 	];
 
@@ -63,6 +64,11 @@ describe('showAmount at the recipe servings', () => {
 		expect(showAmount(1.0004, 'cup', 1)).toBe('1 cup');
 		expect(showAmount(1.006, 'cup', 1)).toBe('1.006 cups');
 		expect(showAmount(0.5, 'gallon', 1)).toBe('1/2 gallon');
+	});
+
+	it("keeps a common word unit as entered, even where it doesn't match the number", () => {
+		expect(showAmount(1, 'cloves', 1)).toBe('1 cloves');
+		expect(showAmount(2, 'clove', 1)).toBe('2 clove');
 	});
 });
 
@@ -115,13 +121,41 @@ describe('showAmount when scaled', () => {
 		expect(showAmount(1, null, 0.01)).toBe('1/8');
 	});
 
-	it('scales custom units and counts without converting, keeping the unit as typed', () => {
+	it('scales custom units and counts without converting', () => {
 		expect(showAmount(100, 'g', 2)).toBe('200 g');
 		expect(showAmount(2, 'cloves', 1.25)).toBe('2 1/2 cloves');
-		expect(showAmount(1, 'Clove', 3)).toBe('3 Clove');
 		expect(showAmount(3, null, 0.5)).toBe('1 1/2');
 		expect(showAmount(1, null, 1 / 3)).toBe('1/3');
 		expect(showAmount(2, null, 2)).toBe('4');
+	});
+
+	it('shows a common word unit in the singular for 1 or less and the plural above (MEA-208)', () => {
+		expect(showAmount(1, 'clove', 2)).toBe('2 cloves');
+		expect(showAmount(2, 'cloves', 0.5)).toBe('1 clove');
+		expect(showAmount(2, 'cans', 0.25)).toBe('1/2 can');
+		expect(showAmount(1, 'slice', 3)).toBe('3 slices');
+		expect(showAmount(1, 'pinch', 2)).toBe('2 pinches');
+		expect(showAmount(4, 'bunches', 0.25)).toBe('1 bunch');
+	});
+
+	it('follows the rounded number for a word unit', () => {
+		// 1.05 cloves shows as 1, and 1.2 as 1 1/4.
+		expect(showAmount(1, 'cloves', 1.05)).toBe('1 clove');
+		expect(showAmount(2, 'clove', 0.6)).toBe('1 1/4 cloves');
+	});
+
+	it('matches a word unit ignoring case and keeps its letters', () => {
+		expect(showAmount(1, 'Clove', 3)).toBe('3 Cloves');
+		expect(showAmount(2, 'Cloves', 0.5)).toBe('1 Clove');
+		expect(showAmount(2, 'STICKS', 0.5)).toBe('1 STICK');
+	});
+
+	it('keeps g, kg, ml and any other custom unit as typed', () => {
+		expect(showAmount(1, 'kg', 3)).toBe('3 kg');
+		expect(showAmount(2, 'kgs', 0.5)).toBe('1 kgs');
+		expect(showAmount(250, 'ml', 2)).toBe('500 ml');
+		expect(showAmount(1, 'Large can', 2)).toBe('2 Large can');
+		expect(showAmount(2, 'bags', 0.5)).toBe('1 bags');
 	});
 });
 

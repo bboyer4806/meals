@@ -2011,6 +2011,8 @@ test('scales the amounts with the servings control and warns on steps with amoun
 	await expect(page.getByText('Scaled from 2 servings.')).toBeVisible();
 	await expect(ingredients(page).nth(0)).toHaveText('2 tbsp Milk');
 	await expect(ingredients(page).nth(3)).toHaveText('8 oz Beef');
+	// A common word unit matches the number shown (MEA-208).
+	await expect(ingredients(page).nth(6)).toHaveText('1 clove Garlic');
 	await expect(ingredients(page).nth(8)).toHaveText('Salt');
 	// Only the step with an amount is marked.
 	await expect(steps(page).nth(0)).toContainText("Amounts in this step aren't scaled.");
