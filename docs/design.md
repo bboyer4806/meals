@@ -1900,8 +1900,12 @@ under the name, Cook and Request, the Ratings card, and Print and Archive.
 **Edit recipe.** Name, photo (take or choose; resized on the phone), servings
 (pre-filled with the household's usual number for a new recipe), prep and cook minutes,
 tags (with suggestions), ingredients, steps (one per line in a single text box), notes,
-source, and nutrition. Each ingredient row has an amount, a unit (pick a known unit or
-type your own), an item (with suggestions, or a new one) and a prep note. The prep note goes
+source, and nutrition. The household's other tags show under Tags as chips to tap only while
+focus is in Tags or on one of them, or while some of them finish the tag being typed, which then
+show alone, so on a phone they don't put the ingredients a screen further down (MEA-210). Tapping
+one adds it and gives focus to the next, and a tap or click elsewhere closes them once it's done,
+so it lands where it was aimed (MEA-151). Each ingredient row has an amount, a unit (pick a known
+unit or type your own), an item (with suggestions, or a new one) and a prep note. The prep note goes
 under the amount and unit, across the row, on a screen too narrow for it to show about 11
 letters beside them, such as a 320 px phone (MEA-159). Rows move with
 up and down buttons, and "Add section" inserts a heading. Remove takes a row out and gives focus
