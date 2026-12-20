@@ -2,7 +2,7 @@
 	import { failureMessage } from '#lib/submit.ts';
 	import { tick } from 'svelte';
 	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
-	import { reloadDinner } from '../dinner-changes.ts';
+	import { finishedElsewhere, reloadDinner, stillShowing } from '../dinner-changes.ts';
 	import {
 		DAY_CHANGED,
 		DINNER_CHANGED,
@@ -165,8 +165,11 @@
 			removable = null;
 			const fromSheet = open;
 			const request = current();
+			const showing = stillShowing();
 			return async ({ result, update }) => {
 				try {
+					// Once another page shows, the answer leaves it as the person has it (MEA-323).
+					if (await finishedElsewhere(result, showing)) return;
 					const message = failureIn(result);
 					if (message !== null) {
 						if (fromSheet) sheetProblem = message === DINNER_CHANGED ? DAY_CHANGED : message;
@@ -185,6 +188,9 @@
 					}
 					open = false;
 					await update({ navigate: false, reset: false });
+					// The note goes on the dinner only while its date shows, not on the date a swipe,
+					// Back or Forward opened meanwhile (MEA-323).
+					if (!showing()) return;
 					await tick();
 					const { dinnerId } = result.data as { dinnerId: number };
 					onadded(dinnerId, request.note);
@@ -220,8 +226,10 @@
 		problem = '';
 		sheetProblem = '';
 		status = '';
+		const showing = stillShowing();
 		return async ({ result, update }) => {
 			try {
+				if (await finishedElsewhere(result, showing)) return;
 				open = false;
 				if (result.type === 'failure') {
 					problem = failureMessage(result.data);
@@ -327,7 +335,7 @@
 	{/if}
 </Sheet>
 
-<EditRequest {dishes} bind:this={editor} />
+<EditRequest {dishes} {stillShowing} bind:this={editor} />
 
 <style>
 	/* Set apart from the dinners above it. A long name without spaces still wraps. */

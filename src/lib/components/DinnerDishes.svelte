@@ -14,7 +14,7 @@
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
-	import { reloadDinner, stillShowing } from '../dinner-changes.ts';
+	import { finishedElsewhere, reloadDinner, stillShowing } from '../dinner-changes.ts';
 	import { DISH_ROLES, DISH_ROLE_LABELS, NO_DISHES, defaultRole, type DishRole } from '../menu.ts';
 	import type { Dinner } from '../server/data/dinners.ts';
 	import ItemInput from './ItemInput.svelte';
@@ -117,6 +117,8 @@
 		showing: () => boolean
 	): Promise<boolean> {
 		try {
+			// Once another page shows, the answer leaves it as the person has it (MEA-323).
+			if (await finishedElsewhere(result, showing)) return false;
 			const message = failureIn(result, GONE);
 			if (message !== null) {
 				rowError = { dishId, message };
@@ -278,6 +280,7 @@
 		const showing = stillShowing();
 		return async ({ result, update }) => {
 			try {
+				if (await finishedElsewhere(result, showing)) return;
 				const message = failureIn(result, GONE);
 				if (message !== null) {
 					addError = message;
@@ -313,6 +316,7 @@
 		const showing = stillShowing();
 		return async ({ result, update }) => {
 			try {
+				if (await finishedElsewhere(result, showing)) return;
 				const message = failureIn(result, 'That dish is no longer in your recipes.');
 				if (message !== null) {
 					restoreError = message;

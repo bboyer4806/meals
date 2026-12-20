@@ -2177,14 +2177,15 @@ the dish is already on that dinner, Remove request beside the message, or under 
 fit, removes the request and leaves them as they are too (6.12, MEA-198). The type,
 dishes, copying, moving, clearing and adding a request save as soon as they're made, and keep
 anything typed in the servings, restaurant and note for Save. When one of them, or Add a dinner,
-Add to party list or Remove request, is still on its way as the person leaves the page, by ‹ Week
-of, a tab, Back or a swipe, it finishes without taking them back to the date. They stay where they
-went, which reloads, so the week shows the change (MEA-231, MEA-315). Moving still opens the new
-date. Save on its way finishes without taking them back to the date too. An error from Meals, or no
-answer, for Save or Move once they've left leaves where they went as it was, with no error page and
-no reload, since a reload needs Meals too (6.11, MEA-320). A type picked fills in at once, and
-the other types are dimmed and can't be tapped until it's saved. When it can't be, the page says
-why, and the types show what's saved (MEA-145). On a date with no dinner, what's
+Add to party list, Remove request or a request's Edit, is still on its way as the person leaves
+the page, by ‹ Week of, a tab, Back or a swipe, it finishes without taking them back to the date.
+They stay where they went, which reloads, so the week shows the change (MEA-231, MEA-315), with no
+message there, and what's typed there and focus as they have them (MEA-323). Moving still opens
+the new date. Save on its way finishes without taking them back to the date too. An error from
+Meals, or no answer, for any of them once they've left leaves where they went as it was, with no
+error page and no reload, since a reload needs Meals too (6.11, MEA-320, MEA-323). A type picked
+fills in at once, and the other types are dimmed and can't be tapped until it's saved. When it
+can't be, the page says why, and the types show what's saved (MEA-145). On a date with no dinner, what's
 done while the change that plans it is still on its way, such as picking a dish or tapping Save
 just after a type, waits for it, then goes to the dinner it planned as if done then, so quick
 changes in a row all go through; a switch that would now take a dish off asks first. When that
@@ -2267,11 +2268,13 @@ showed. With reduced motion, the page still follows the finger, and when it lift
 into place, or straight to the date beside. A change still on its way as a swipe, Back or Forward
 opens another date leaves that date's page as the person has it (MEA-319). A refused one, such as
 Clear after someone put another dinner on the date, or a dish added after someone switched the
-dinner to Eating out, says nothing there, and a Clear that goes through leaves focus where the
-person put it, not on that date's heading or "Not planned yet." Going back to the first date shows
-its dinners as they are now, with no message. What's done on the other date goes at once, also
-while a change that plans the first date is still on its way, and that change's answer, whether it
-went through or not, never holds, sends again or drops it (MEA-322).
+dinner to Eating out, says nothing there. One that goes through leaves focus where the person put
+it, not at the top of the page, and what's typed there as it is: a Clear doesn't move focus to
+that date's heading or "Not planned yet.", nor Add a dinner to that date's last dinner. An error
+from Meals, or no answer, leaves that page as it was, with no error page (MEA-323). Going back to
+the first date shows its dinners as they are now, with no message. What's done on the other date
+goes at once, also while a change that plans the first date is still on its way, and that change's
+answer, whether it went through or not, never holds, sends again or drops it (MEA-322).
 
 **Reports.** Five reports show a household its habits from what Meals already keeps, the Menu and
 Grocery History, so nobody tracks anything new (MEA-14). More opens it. They're stacked on one page

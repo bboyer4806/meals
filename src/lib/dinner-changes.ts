@@ -1,7 +1,7 @@
 import { refreshAll } from '$app/navigation';
 import { page } from '$app/state';
 import { tick } from 'svelte';
-import type { SubmitFunction } from '$app/forms';
+import type { ActionResult, SubmitFunction } from '$app/forms';
 
 /**
  * One coordinator for each date the page shows, shared by that date's forms and its draft
@@ -112,11 +112,32 @@ export function dinnerChanges(isUnplanned: () => boolean) {
  * Called as a change is sent from a date's page, gives what says whether that date's page still
  * shows. A swipe, Back or Forward to another date keeps the page and rebuilds only the date's
  * part, so an answer that comes after one would otherwise put its message, or focus, on the other
- * date's page. Such an answer reloads that page and stops instead (design 7, Dinner; MEA-319).
+ * date's page. Such an answer leaves that page as the person has it instead, as
+ * finishedElsewhere() does (design 7, Dinner; MEA-319).
  */
 export function stillShowing(): () => boolean {
 	const date = page.params.date;
 	return () => page.params.date === date;
+}
+
+/**
+ * The first thing done with the answer to a change sent from a date's page, given what
+ * stillShowing() gave as it was sent. Once that date's page no longer shows, after a swipe, Back
+ * or Forward to another date or after leaving for another page, the answer leaves the page the
+ * person is on as they have it: no message, no error page, and what's typed and focus where they
+ * are. That page reloads, so it shows what the change did, or what someone else did when it
+ * didn't go through, but not after an error, since a reload needs Meals too (6.11). A redirect,
+ * such as to sign in again, is the form's to follow. True when the answer is dealt with here, so
+ * the form does nothing more with it (design 7, Dinner; MEA-320, MEA-323).
+ */
+export async function finishedElsewhere(
+	result: ActionResult,
+	showing: () => boolean
+): Promise<boolean> {
+	if (showing() || result.type === 'redirect') return false;
+	// A 404 is something someone else took away meanwhile, which the reload shows.
+	if (result.type !== 'error' || result.status === 404) await reloadDinner();
+	return true;
 }
 
 /** SvelteKit batches concurrent refreshes. Wait for the affected editor to settle as well. */

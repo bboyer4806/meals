@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { deserialize, enhance, type SubmitFunction } from '$app/forms';
-	import { reloadDinner } from '../dinner-changes.ts';
+	import { finishedElsewhere, reloadDinner, stillShowing } from '../dinner-changes.ts';
 	import { filterCopyGroups } from '../copy-groups.ts';
 	import { formatDateLabel } from '../dates.ts';
 	import { DINNER_TYPE_LABELS } from '../menu.ts';
@@ -130,7 +130,10 @@
 
 	const submit: SubmitFunction = () => {
 		problem = '';
+		const showing = stillShowing();
 		return async ({ result, update }) => {
+			// Once another page shows, the answer leaves it as the person has it (MEA-323).
+			if (await finishedElsewhere(result, showing)) return;
 			if (result.type === 'failure') {
 				problem = failureMessage(result.data);
 				// Shows this dinner's dishes and the past dinners as they are now.
