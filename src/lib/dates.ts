@@ -106,3 +106,128 @@ export function canonicalTimeZone(timeZone: string): string {
 	// would catch.
 	return new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone;
 }
+
+/** A time zone as the time zone pickers offer it (6.1, MEA-308). */
+export type TimeZoneOption = {
+	/** Its name, such as America/New_York, which the picker sends. */
+	id: string;
+	/** What the picker shows, such as "New York (Eastern Time)". */
+	label: string;
+	/** Its standard offset, which orders the pickers (standardOffset). */
+	offset: number;
+};
+
+/** The offset from UTC, in minutes, that a "longOffset" formatter gives at `ms`. */
+function offsetAt(formatter: Intl.DateTimeFormat, ms: number): number {
+	const name = formatter.formatToParts(ms).find((part) => part.type === 'timeZoneName')?.value;
+	const match = /^GMT(?:([+-])(\d\d):(\d\d))?$/.exec(name ?? '');
+	if (!match) throw new Error(`Not an offset: ${name}`);
+	const [, sign, hours, minutes] = match;
+	if (!sign) return 0;
+	return (sign === '-' ? -1 : 1) * (Number(hours) * 60 + Number(minutes));
+}
+
+/**
+ * A time zone's standard offset from UTC in `now`'s year, in minutes, such as -300 for New York
+ * and 345 for Kathmandu: the lower of its offsets on January 1 and July 1, as daylight saving
+ * time adds to it in summer, north or south of the equator. It orders the time zone pickers, so
+ * daylight saving time never reorders them (6.1, MEA-308).
+ */
+export function standardOffset(timeZone: string, now: number): number {
+	const year = new Date(now).getUTCFullYear();
+	const formatter = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' });
+	return Math.min(
+		offsetAt(formatter, Date.UTC(year, 0, 1)),
+		offsetAt(formatter, Date.UTC(year, 6, 1))
+	);
+}
+
+// Places Node names by a former name, or with its words run together, and the names people know
+// them by (MEA-308).
+const PLACES: Record<string, string> = {
+	'Africa/Asmera': 'Asmara',
+	'America/Coral_Harbour': 'Atikokan',
+	'America/Godthab': 'Nuuk',
+	'Antarctica/DumontDUrville': 'Dumont d’Urville',
+	'Asia/Calcutta': 'Kolkata',
+	'Asia/Katmandu': 'Kathmandu',
+	'Asia/Rangoon': 'Yangon',
+	'Asia/Saigon': 'Ho Chi Minh City',
+	'Atlantic/Faeroe': 'Faroe',
+	'Europe/Kiev': 'Kyiv',
+	'Pacific/Enderbury': 'Kanton',
+	'Pacific/Ponape': 'Pohnpei',
+	'Pacific/Truk': 'Chuuk'
+};
+
+/**
+ * A time zone's English name at `now`, without "Standard" or the place Intl adds in parentheses,
+ * so it's the same all year and for every place in it: "Central Time" for Central Standard Time
+ * and for Central Time (Canada).
+ */
+function zoneName(timeZone: string, now: number): string {
+	const name = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longGeneric' })
+		.formatToParts(now)
+		.find((part) => part.type === 'timeZoneName')?.value;
+	if (!name) throw new Error(`No name for ${timeZone}`);
+	return name.replace(' Standard Time', ' Time').replace(/ \(.+\)$/, '');
+}
+
+/**
+ * How the time zone pickers show a time zone: its place, then the zone's name, such as "New York
+ * (Eastern Time)" and "Knox, Indiana (Central Time)". A name for no place, such as UTC, shows as
+ * it is (6.1, MEA-308).
+ */
+export function timeZoneLabel(timeZone: string, now: number): string {
+	const [area, ...parts] = timeZone.split('/');
+	if (parts.length === 0 || area === 'Etc') return timeZone;
+	const place = PLACES[timeZone] ?? parts.reverse().join(', ').replaceAll('_', ' ');
+	return `${place} (${zoneName(timeZone, now)})`;
+}
+
+function timeZoneOption(id: string, now: number): TimeZoneOption {
+	return { id, label: timeZoneLabel(id, now), offset: standardOffset(id, now) };
+}
+
+const placeOrder = new Intl.Collator('en');
+
+/** West to east by standard offset, then alphabetically by place, which starts each label. */
+function compareTimeZones(a: TimeZoneOption, b: TimeZoneOption): number {
+	return a.offset - b.offset || placeOrder.compare(a.label, b.label);
+}
+
+/** `timeZones` as the time zone pickers offer them, in order (6.1, MEA-308). */
+export function orderTimeZones(timeZones: string[], now: number): TimeZoneOption[] {
+	return timeZones.map((id) => timeZoneOption(id, now)).sort(compareTimeZones);
+}
+
+// The time zone pickers' list and the year it's for. It takes a while to build, with formatters
+// for over 400 time zones, and only a new year can change it.
+let pickerList: { year: number; options: TimeZoneOption[] } | undefined;
+
+/**
+ * Every time zone Node lists, as the time zone pickers offer them, in order. Pages build it on the
+ * server and send it, so the labels don't change with a browser that names a few zones otherwise
+ * (6.1, MEA-308).
+ */
+export function timeZoneOptions(now: number): TimeZoneOption[] {
+	const year = new Date(now).getUTCFullYear();
+	if (pickerList?.year !== year) {
+		pickerList = { year, options: orderTimeZones(Intl.supportedValuesOf('timeZone'), now) };
+	}
+	return pickerList.options;
+}
+
+/**
+ * The pickers' `options`, with `timeZone` in its place when they don't have it, such as UTC or a
+ * name a browser gives a time zone that Node lists by another, so it stays selectable (6.1,
+ * MEA-308).
+ */
+export function withTimeZone(
+	options: TimeZoneOption[],
+	timeZone: string,
+	now: number
+): TimeZoneOption[] {
+	if (options.some((option) => option.id === timeZone)) return options;
+	return [...options, timeZoneOption(timeZone, now)].sort(compareTimeZones);
+}

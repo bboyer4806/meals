@@ -33,15 +33,16 @@ function day(page: Page, date: string) {
 	return page.locator(`a.day[href="/menu/${date}"]`);
 }
 
-/** "Oct 4 to Oct 10", with the year when it isn't this year's or the week crosses into a new one. */
+/**
+ * "Oct 4 to Oct 10", with the year once, after the last date, when it isn't this year's or the
+ * week crosses into a new one ("Dec 27 to Jan 2, 2027"; MEA-324).
+ */
 function weekRange(start: string): string {
 	const end = addDays(start, 6);
 	const year = (date: string) => date.slice(0, 4);
-	if (year(start) !== year(end)) {
-		return `${monthDay(start)}, ${year(start)} to ${monthDay(end)}, ${year(end)}`;
-	}
 	const range = `${monthDay(start)} to ${monthDay(end)}`;
-	return year(end) === year(today()) ? range : `${range}, ${year(end)}`;
+	const inThisYear = year(start) === year(today()) && year(end) === year(today());
+	return inThisYear ? range : `${range}, ${year(end)}`;
 }
 
 function types(page: Page) {
