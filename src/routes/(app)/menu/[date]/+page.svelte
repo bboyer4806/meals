@@ -110,8 +110,14 @@
 	const CLEARED_OR_MOVED =
 		'Someone cleared or moved this dinner. Save to plan it again with what you typed.';
 
-	const changes = dinnerChanges(() => dinners.length === 0);
-	const { send } = changes;
+	// The changes sent from the date showing go through a coordinator of their own, made again
+	// below for each date the page opens, as the date's part of the page is rebuilt. What's sent
+	// after a swipe, Back or Forward then goes at once, also while a change from the date before is
+	// still on its way. That change isn't one of this date's own, and its answer never holds, sends
+	// again or drops what's sent here (design 7, Dinner; MEA-322).
+	const noDinner = () => dinners.length === 0;
+	let changes = $state.raw(dinnerChanges(noDinner));
+	const send = $derived(changes.send);
 
 	// What's typed in a dinner's forms and not saved, under the dinner they're for (MEA-202,
 	// MEA-240, MEA-256).
@@ -388,13 +394,15 @@
 	}
 
 	// After each load and before the page updates, while the editors about to go still hold what
-	// was typed in them.
+	// was typed in them, and before another date's forms are made, so they send through its own
+	// changes (MEA-322).
 	let loadedDate = untrack(() => data.date);
 	$effect.pre(() => {
 		const now = { date: data.date, dinners: data.dinners };
 		untrack(() => {
 			if (now.date !== loadedDate) {
 				loadedDate = now.date;
+				changes = dinnerChanges(noDinner);
 				slots = freshSlots(now.dinners);
 				finding = [];
 				moved = [];

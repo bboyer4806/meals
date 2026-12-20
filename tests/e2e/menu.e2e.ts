@@ -10141,6 +10141,186 @@ test.describe('swiping between dates', () => {
 		expect(errors).toEqual([]);
 	});
 
+	// What's done on the date a swipe, Back or Forward opens goes at once, also while a change
+	// planning the date before is still on its way. That change's answer, whether it went through
+	// or not, never holds, sends again or drops it, and what waited for it on the date before goes
+	// with that date's page (design 7, Dinner; MEA-322).
+
+	/** The pages the details form's saves were sent from, as they're sent. */
+	function savesFrom(page: Page): string[] {
+		const sent: string[] = [];
+		page.on('request', (request) => {
+			const url = new URL(request.url());
+			if (url.search === '?/details') sent.push(url.pathname);
+		});
+		return sent;
+	}
+
+	test('saves on the next date while a type planning the date is on its way, and keeps it when the type is refused (MEA-322)', async ({
+		page,
+		db,
+		person
+	}) => {
+		const date = addDays(today(), 1);
+		const next = addDays(date, 1);
+		addDinner(db, person.householdId, next, { type: 'leftovers', note: 'Soup' });
+		const saves = savesFrom(page);
+		await open(page, `/menu/${date}`);
+		await showsDate(page, date);
+
+		// Someone plans the date after the page opened, so the type is refused. Its answer is held
+		// back while the person swipes to the next date and saves there.
+		const pizza = addDinner(db, person.householdId, date, { type: 'eat_out', note: 'Pizza' });
+		const typeAnswered = await holdAnswers(page, (url) => url.search === '?/type');
+		const typeSent = page.waitForRequest((request) => new URL(request.url()).search === '?/type');
+		await typeButton(page, 'Bringing a dish').click();
+		await typeSent;
+		await swipe(note(page), -200);
+		await showsDate(page, next, 'Soup');
+		await note(page).fill('Soup and bread');
+		await saveToWeek(page, next);
+		expect(saves).toEqual([`/menu/${next}`]);
+
+		// The refusal comes once the week shows, which reloads, and changes nothing there.
+		const reloaded = page.waitForResponse(
+			(response) => new URL(response.url()).pathname === '/menu/__data.json'
+		);
+		typeAnswered();
+		await reloaded;
+		await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sundayOf(next)}$`));
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		expect(saves).toEqual([`/menu/${next}`]);
+		expect(dinnerRows(db, person.householdId, next)).toEqual([
+			expect.objectContaining({ type: 'leftovers', note: 'Soup and bread' })
+		]);
+		expect(dinnerRows(db, person.householdId, date)).toEqual([
+			expect.objectContaining({ id: pizza, type: 'eat_out', note: 'Pizza' })
+		]);
+	});
+
+	test('changes the date Back goes to at once while a type planning the date is on its way, and sends nothing that waited there (MEA-322)', async ({
+		page,
+		db,
+		person
+	}) => {
+		const date = addDays(today(), 1);
+		const next = addDays(date, 1);
+		addDinner(db, person.householdId, next, { type: 'leftovers', note: 'Soup' });
+		const saves = savesFrom(page);
+		const questions: string[] = [];
+		page.on('dialog', (dialog) => {
+			questions.push(dialog.message());
+			void dialog.accept();
+		});
+		// Chromium's warning when a form no longer on the page is sent again, which it refuses.
+		const unsendable: string[] = [];
+		page.on('console', (message) => {
+			if (message.text().includes('the form is not connected')) unsendable.push(message.text());
+		});
+		await open(page, `/menu/${next}`);
+		await swipe(note(page), 200);
+		await showsDate(page, date);
+
+		// The type plans the date, and its answer is held back. Save, tapped meanwhile, waits for
+		// it (MEA-128), and the person goes Back to the next date, leaving what was typed.
+		const typeAnswered = await holdAnswers(
+			page,
+			(url) => url.pathname === `/menu/${date}` && url.search === '?/type'
+		);
+		await note(page).fill('Bring the big bowl');
+		await typeButton(page, 'Bringing a dish').click();
+		await expect.poll(() => dinnerRow(db, person.householdId, date)?.type).toBe('going');
+		await page.getByRole('button', { name: 'Save' }).click();
+		await page.goBack();
+		await showsDate(page, next, 'Soup');
+
+		// A type tapped there goes through at once.
+		await typeButton(page, 'Cooking at home').click();
+		await expect.poll(() => dinnerRow(db, person.householdId, next)?.type).toBe('cook');
+		await expect(typeButton(page, 'Leftovers')).toBeEnabled();
+		await expect(typeButton(page, 'Cooking at home')).toHaveAttribute('aria-pressed', 'true');
+
+		// What's typed after it stays as the first date's type goes through, which reloads.
+		await note(page).fill('Soup and bread');
+		const reloaded = page.waitForResponse(
+			(response) => new URL(response.url()).pathname === `/menu/${next}/__data.json`
+		);
+		typeAnswered();
+		await reloaded;
+		await expect(note(page)).toHaveValue('Soup and bread');
+		await expect(typeButton(page, 'Cooking at home')).toHaveAttribute('aria-pressed', 'true');
+		await expect(page.getByRole('alert')).toHaveCount(0);
+
+		// Forward to the date shows the dinner the type planned, with what was typed back in its
+		// form and not saved: the Save that waited went with that date's page.
+		await page.goForward();
+		await showsDate(page, date, 'Bring the big bowl');
+		await expect(typeButton(page, 'Bringing a dish')).toHaveAttribute('aria-pressed', 'true');
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		expect(dinnerRows(db, person.householdId, date)).toEqual([
+			expect.objectContaining({ type: 'going', note: null })
+		]);
+		expect(dinnerRows(db, person.householdId, next)).toEqual([
+			expect.objectContaining({ type: 'cook', note: 'Soup' })
+		]);
+		expect(saves).toEqual([]);
+		expect(questions).toEqual([LEAVE, LEAVE]);
+		expect(unsendable).toEqual([]);
+	});
+
+	test("shows a refusal on the date Forward goes to while a type planning the date is on its way, and nothing from the type's refusal (MEA-322)", async ({
+		page,
+		db,
+		person
+	}) => {
+		const date = addDays(today(), 1);
+		const next = addDays(date, 1);
+		const tacos = addDinner(db, person.householdId, next, { note: 'Tacos' });
+		await open(page, `/menu/${date}`);
+		await swipe(note(page), -200);
+		await showsDate(page, next, 'Tacos');
+		await page.goBack();
+		await showsDate(page, date);
+
+		// Someone plans the date after the page opened, so the type is refused. Its answer is held
+		// back while the person goes Forward.
+		const pizza = addDinner(db, person.householdId, date, { type: 'eat_out', note: 'Pizza' });
+		const typeAnswered = await holdAnswers(page, (url) => url.search === '?/type');
+		const typeSent = page.waitForRequest((request) => new URL(request.url()).search === '?/type');
+		await typeButton(page, 'Bringing a dish').click();
+		await typeSent;
+		await page.goForward();
+		await showsDate(page, next, 'Tacos');
+
+		// Someone switches the dinner to Eating out after it opened, so Rice isn't added, and the
+		// page says so straight away, as it would with nothing else on its way.
+		db.prepare("update dinners set type = 'eat_out' where id = ?").run(tacos);
+		await dishField(page).fill('Rice');
+		await addButton(page).click();
+		const refused =
+			"Rice wasn't added. Switch to Cooking at home or Bringing a dish to add dishes.";
+		await expect(page.getByRole('alert')).toHaveText([refused]);
+		await expect(page.getByRole('alert')).toBeFocused();
+
+		// The type's refusal, once it comes, leaves the message, what's typed and focus as they are.
+		await note(page).fill("Tacos at Rosa's");
+		const reloaded = page.waitForResponse(
+			(response) => new URL(response.url()).pathname === `/menu/${next}/__data.json`
+		);
+		typeAnswered();
+		await reloaded;
+		await expect(page.getByRole('alert')).toHaveText([refused]);
+		await expect(note(page)).toBeFocused();
+		await expect(note(page)).toHaveValue("Tacos at Rosa's");
+		expect(dinnerRows(db, person.householdId, date)).toEqual([
+			expect.objectContaining({ id: pizza, type: 'eat_out', note: 'Pizza' })
+		]);
+		expect(dinnerRows(db, person.householdId, next)).toEqual([
+			expect.objectContaining({ id: tacos, type: 'eat_out', note: 'Tacos' })
+		]);
+		expect(dinnerDishes(db, tacos)).toEqual([]);
+	});
+
 	test.describe('with reduced motion', () => {
 		test.use({ reducedMotion: 'reduce' });
 
