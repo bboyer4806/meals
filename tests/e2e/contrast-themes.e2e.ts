@@ -102,3 +102,76 @@ test('shows the highlighted suggestion', async ({ page, db, person }) => {
 		page.getByRole('option', { name: 'Add “Mi” as a new item' })
 	]);
 });
+
+// Recipes' view, Reports' period and the dot for something new on What's new, in the theme's
+// light and dark palettes (MEA-312).
+for (const colorScheme of ['light', 'dark'] as const) {
+	test.describe(`${colorScheme} palette`, () => {
+		test.use({ colorScheme });
+
+		test('shows the current Recipes view', async ({ page, person: _ }) => {
+			await open(page, '/recipes');
+
+			const views = page.getByRole('list', { name: 'View' });
+			const view = (name: string) => views.getByRole('link', { name, exact: true });
+			await expect(view('List')).toHaveAttribute('aria-current', 'true');
+			await expectFilledIn(page, view('List'), [view('Grouped')]);
+			// Its focus ring is the theme's, as every other control's is.
+			await expect(view('List')).toHaveCSS('outline-color', await systemColor(page, 'Highlight'));
+
+			await view('Grouped').click();
+			await expect(view('Grouped')).toHaveAttribute('aria-current', 'true');
+			await expectFilledIn(page, view('Grouped'), [view('List')]);
+		});
+
+		test('shows the current Reports period', async ({ page, person: _ }) => {
+			await open(page, '/reports');
+
+			const periods = page.getByRole('list', { name: 'Period' });
+			const period = (name: string) => periods.getByRole('link', { name, exact: true });
+			const names = ['Last 30 days', 'Last 90 days', 'Last 12 months', 'All time'];
+			const others = (name: string) => names.filter((other) => other !== name).map(period);
+			await expect(period('Last 90 days')).toHaveAttribute('aria-current', 'true');
+			await expectFilledIn(page, period('Last 90 days'), others('Last 90 days'));
+			await expect(period('Last 90 days')).toHaveCSS(
+				'outline-color',
+				await systemColor(page, 'Highlight')
+			);
+
+			for (const name of ['Last 30 days', 'Last 12 months', 'All time']) {
+				await period(name).click();
+				await expect(period(name)).toHaveAttribute('aria-current', 'true');
+				await expectFilledIn(page, period(name), others(name));
+			}
+		});
+
+		test("shows the dot on More and What's new until What's new is opened", async ({
+			page,
+			db,
+			person
+		}) => {
+			// Joined before the newest release, so it's new to them.
+			db.prepare('update users set created_at = ? where id = ?').run(
+				Date.UTC(2026, 9, 1, 17),
+				person.userId
+			);
+			await open(page, '/groceries');
+
+			const more = page.getByRole('banner').locator('summary');
+			const whatsNew = page
+				.getByRole('navigation', { name: 'More' })
+				.getByRole('link', { name: /^What's new/ });
+			const highlight = await systemColor(page, 'Highlight');
+			await expect(more.locator('.dot')).toHaveCSS('background-color', highlight);
+			await more.click();
+			await expect(whatsNew.locator('.dot')).toHaveCSS('background-color', highlight);
+
+			await whatsNew.click();
+			await expect(page.getByRole('heading', { name: "What's new", level: 1 })).toBeVisible();
+			await expect(more.locator('.dot')).toHaveCount(0);
+			await more.click();
+			await expect(whatsNew).toBeVisible();
+			await expect(whatsNew.locator('.dot')).toHaveCount(0);
+		});
+	});
+}

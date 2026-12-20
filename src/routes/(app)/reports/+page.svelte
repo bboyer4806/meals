@@ -158,6 +158,20 @@
 		color: var(--on-accent);
 	}
 
+	/* A Windows contrast theme puts its own colors in place of the page's and its background behind
+	   text, which would leave every period looking the same. So the current period keeps these,
+	   the theme's own colors for something selected and for a focus ring, as a dinner's type does
+	   (design 8; MEA-312). */
+	@media (forced-colors: active) {
+		.periods [aria-current='true'] {
+			forced-color-adjust: none;
+			background: SelectedItem;
+			border-color: SelectedItem;
+			color: SelectedItemText;
+			outline-color: Highlight;
+		}
+	}
+
 	.meters {
 		list-style: none;
 		margin: 0;

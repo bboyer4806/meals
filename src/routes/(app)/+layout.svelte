@@ -258,6 +258,15 @@
 		background: var(--accent);
 	}
 
+	/* A Windows contrast theme puts its own colors in place of the page's, which would leave the
+	   dot the color of what's behind it. A system color is the theme's own, which it keeps, so the
+	   dot takes the one the theme gives what's highlighted (design 8; MEA-312). */
+	@media (forced-colors: active) {
+		.dot {
+			background: Highlight;
+		}
+	}
+
 	.menu a:hover {
 		background: var(--surface-sunk);
 	}
