@@ -45,6 +45,14 @@
 	}
 
 	/**
+	 * Replace all and Skip all: every recipe already in Recipes gets the choice, which each can
+	 * still change. Like the choices, it imports nothing until Import (design 7; MEA-206).
+	 */
+	function chooseAll(duplicates: Duplicate[], choice: DuplicateChoice) {
+		for (const duplicate of duplicates) choices[duplicate.row] = choice;
+	}
+
+	/**
 	 * Whether the file can still be read. Chromium can't read one that changed after it was
 	 * chosen, as when it was fixed and saved over (MEA-129).
 	 */
@@ -152,6 +160,7 @@
 	</div>
 
 	{#if outcome?.duplicates}
+		{@const duplicates = outcome.duplicates}
 		<section class="card" aria-labelledby="duplicates-heading">
 			<h2 id="duplicates-heading">Already in Recipes</h2>
 			{#if !outcome.problems?.length}
@@ -159,6 +168,10 @@
 					These recipes are already in Recipes. Choose what to do with each, then tap Import.
 				</p>
 			{/if}
+			<div class="all">
+				<button type="button" onclick={() => chooseAll(duplicates, 'replace')}>Replace all</button>
+				<button type="button" onclick={() => chooseAll(duplicates, 'skip')}>Skip all</button>
+			</div>
 			<ul class="list duplicates">
 				{#each outcome.duplicates as duplicate (duplicate.row)}
 					<li>
@@ -243,6 +256,12 @@
 	.problems ul {
 		margin: 0.5rem 0 0;
 		padding-left: 1.25rem;
+	}
+
+	.all {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
 	}
 
 	.duplicates {

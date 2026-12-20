@@ -183,6 +183,40 @@ test('Skip, Replace and Rename a recipe already in Recipes', async ({ page, db, 
 	await expect(page.getByText('Old toast')).toBeVisible();
 });
 
+test("Replace all and Skip all set every row's choice, which can still change (MEA-206)", async ({
+	page,
+	db,
+	person
+}) => {
+	const names = ['Pound cake', 'Soup', 'Toast'];
+	for (const name of names) addRecipe(db, person.householdId, { name });
+
+	await open(page, '/recipes/import');
+	await chooseFile(page, `Recipe,Notes\n${names.map((name) => `${name},Fixed`).join('\n')}\n`);
+	await page.getByRole('button', { name: 'Import' }).click();
+	await expect(page.getByText('These recipes are already in Recipes.')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Replace all' }).click();
+	for (const name of names) {
+		await expect(duplicate(page, name).getByLabel('Replace')).toBeChecked();
+	}
+	await duplicate(page, 'Toast').getByLabel('Rename').check();
+	await expect(duplicate(page, 'Toast').getByLabel('New name')).toBeVisible();
+
+	// Skip all sets Rename's row too.
+	await page.getByRole('button', { name: 'Skip all' }).click();
+	for (const name of names) {
+		await expect(duplicate(page, name).getByLabel('Skip')).toBeChecked();
+	}
+	await expect(duplicate(page, 'Toast').getByLabel('New name')).toHaveCount(0);
+
+	// The buttons imported nothing: Import does, with the choices as they are then.
+	await duplicate(page, 'Soup').getByLabel('Replace').check();
+	await page.getByRole('button', { name: 'Import' }).click();
+	await expect(page).toHaveURL(/\/recipes$/);
+	await expect(importSummary(page)).toHaveText('Replaced 1 recipe and skipped 2.');
+});
+
 test('says only that it replaced recipes when it imported none (MEA-154)', async ({
 	page,
 	db,
