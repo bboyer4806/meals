@@ -427,7 +427,7 @@ const CLEARED = 'Someone cleared this dinner. Save to plan it again with what yo
  */
 function movedTo(date: string, dinners = 1): string {
 	const them = dinners > 1;
-	return `Someone moved ${them ? 'these dinners' : 'this dinner'} to ${dayLabel(date)}. What you typed goes with ${them ? 'them' : 'it'}. Open ${dayLabel(date)}`;
+	return `Someone moved ${them ? 'these dinners' : 'this dinner'} to ${dateLabel(date)}. What you typed goes with ${them ? 'them' : 'it'}. Open ${dateLabel(date)}`;
 }
 
 /** Open on a day's notice, which goes to the date a dinner was moved to with what was typed. */
