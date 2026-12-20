@@ -222,17 +222,25 @@ describe('importRecipeFile', () => {
 	});
 
 	it('refuses a file of cells written to be slow to normalize in under a second (MEA-234)', async () => {
-		// Runs of combining marks, each of which takes a few hundredths of a second to normalize
-		// (text.ts). The 49 rows, nearly 1 MB, would take seconds.
+		// Runs of combining marks, each of which plain NFC takes a few hundredths of a second to
+		// normalize, and normalizeName, with its joiners, a few thousandths (text.ts, MEA-235). The
+		// joiners make each row's steps longer than a recipe takes.
 		const steps = `a${'̖́'.repeat(4_999)}`;
 		const rows = Array.from({ length: 49 }, (_, index) => `Dish ${index},${steps}`);
 		const csv = ['Recipe,Steps', ...rows].join('\n');
 		const started = performance.now();
 		const result = await importRecipeFile(householdId, form(csv), NOW);
 		expect(performance.now() - started).toBeLessThan(1000);
+		const tooLong = Array.from(
+			{ length: 9 },
+			(_, index) => `Row ${index + 2}: keep the steps under 10000 characters.`
+		);
 		expect(result).toEqual({
 			kind: 'problems',
-			problems: ['Row 11: the file is too long to import at once. Split it into smaller files.']
+			problems: [
+				...tooLong,
+				'Row 11: the file is too long to import at once. Split it into smaller files.'
+			]
 		});
 	});
 

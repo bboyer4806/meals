@@ -334,8 +334,16 @@ lost, so is everything. Moving backups off the server later is a small change.
   forms to with no Origin (6.17). All input is validated with Zod.
 - **Long text** (MEA-64). Names are matched and stored in one Unicode form (NFC), and putting
   text in that form takes time that grows with the square of a run of combining marks: one name
-  of millions would hold up the server for every household for half an hour. So length is
-  checked first. A name may be up to 4 times its limit as sent, since accents sent apart from
+  of millions would hold up the server for every household for half an hour. So first, as
+  Unicode's Stream-Safe Text Process does, a combining grapheme joiner (U+034F), which shows as
+  nothing, goes in each run of marks normalizing sorts before the run passes 30, and normalizing
+  takes time in proportion to the text's length (MEA-235). A letter's own accents count, as é is
+  an e and an accent, and marks normalizing doesn't sort, such as an enclosing circle, don't. No
+  language needs such runs, and text without them is unchanged. Text with one keeps its joiners,
+  which make it longer, and normalizing it again adds none. A joiner keeps the marks after it
+  from joining the letter or sorting among the marks before it, so the text may not match the
+  same text with its marks typed in another order. Length is still checked first, before
+  normalizing. A name may be up to 4 times its limit as sent, since accents sent apart from
   their letters join them and runs of spaces become one. A cell of an imported file may be up to
   10,000 characters, and a page's text is cut to 10,000 characters in one place (7, Import from
   a link). Those pieces add up, so one import reads up to 100,000 characters in all, about 3 times

@@ -10,7 +10,7 @@ import {
 	type PageValues
 } from './recipe-schema.ts';
 import { newRecipeValues, type RecipeFormValues } from './server/recipe-form.ts';
-import { NORMALIZE_MAX_LENGTH } from './text.ts';
+import { NORMALIZE_MAX_LENGTH, normalizeName } from './text.ts';
 
 // Each JSON file in src/lib/test-pages holds the application/ld+json blocks of a real recipe
 // page, parsed, in the page's order. The recipe-scrapers project saved the pages for its tests.
@@ -381,9 +381,12 @@ describe('schemaRecipeValues', () => {
 		expect(values.name).toBe(most);
 		expect(ingredients(values)).toEqual([['2', 'cups', most.slice('2 cups '.length), '']]);
 		expect(values.steps).toBe(most);
-		// Combining marks that would hold up the server for minutes if normalized all together.
+		// 2,000,001 characters of combining marks, of which only the first 10,000 are read. The
+		// joiners normalizing puts in them make the name longer (text.ts, MEA-235).
 		const marks = 'a' + '\u0301\u0316'.repeat(1_000_000);
-		expect(fromRecipe({ name: marks }).name.length).toBeLessThanOrEqual(NORMALIZE_MAX_LENGTH);
+		expect(fromRecipe({ name: marks }).name).toBe(
+			normalizeName(marks.slice(0, NORMALIZE_MAX_LENGTH))
+		);
 	});
 
 	it('reads up to 100000 characters in all, the name, ingredients and then steps (MEA-234)', () => {
@@ -401,8 +404,8 @@ describe('schemaRecipeValues', () => {
 	});
 
 	it('reads a page written to be slow to normalize in under a second (MEA-234)', () => {
-		// Runs of 10,000 combining marks, each of which takes a few hundredths of a second to
-		// normalize (text.ts). The 100 ingredients read of 250 would take seconds.
+		// Runs of 10,000 combining marks, each of which plain NFC takes a few hundredths of a second
+		// to normalize, and normalizeName, with its joiners, a few thousandths (text.ts, MEA-235).
 		const run = `a${'\u0301\u0316'.repeat(4_999)}\u0301`;
 		const started = performance.now();
 		const values = fromRecipe({ recipeIngredient: Array<string>(250).fill(run) });

@@ -20,8 +20,8 @@ export const idList = z
 /**
  * The most characters a name of up to `max` characters may have as sent. Normalizing a name can
  * shorten it, as accents sent apart from their letters join them and runs of spaces become one,
- * but it takes time that grows with the square of a run of combining marks (text.ts), so longer
- * text is refused before it's normalized (MEA-64).
+ * but it takes time that grows with the text's length (text.ts), so longer text is refused before
+ * it's normalized (MEA-64).
  */
 export function sentMax(max: number): number {
 	return max * 4;

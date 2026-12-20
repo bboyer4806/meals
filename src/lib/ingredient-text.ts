@@ -1,4 +1,3 @@
-import { normalizeName } from './text.ts';
 import { knownUnit, normalizeUnit } from './units.ts';
 
 // Splitting an ingredient written as one line, such as "1 1/2 cups flour, sifted", into the
@@ -120,9 +119,13 @@ function leadingParentheses(text: string): [inside: string, rest: string] {
  * cup and flour, and "1 & a half cups milk" is 1 1/2, cups and milk. "1 (14 oz) can of
  * tomatoes" is 1, can, tomatoes and 14 oz. "3 eggs" has no unit, and "Salt, to taste" has no
  * amount or unit.
+ *
+ * `text` is a line its caller has normalized (normalizeName), as Import recipes and Import from a
+ * link do. Normalizing it again would refuse a line normalizing made longer than it takes, such as
+ * one it put joiners in (text.ts, MEA-235).
  */
 export function splitIngredient(text: string): IngredientParts {
-	let rest = spaceOutUnit(normalizeName(text));
+	let rest = spaceOutUnit(text);
 	let amount = '';
 	let range = '';
 	const single = AMOUNT.exec(rest);
