@@ -150,9 +150,9 @@ export const HELP: Record<HelpRouteId, Help> = {
 			"Pick the type: Cooking at home, Eating out, Bringing a dish or Leftovers. Copy a dinner reuses the dishes of a dinner you've had before.",
 			"Type a dish and tap it in the suggestions to add it, or type a new name and tap Add. Change the role first if it isn't the one shown. Each dish links to its recipe at this dinner's servings.",
 			'Set the servings (or the restaurant when eating out) and a note, then tap Save. Everything else saves as soon as you do it.',
-			"Add a dinner plans another for this day, up to 5, and asks for labels such as Kids and Adults. Tap the date at the top to move all of this day's dinners to another day. If that day has a dinner, the two days swap.",
+			"Add a dinner plans another for this day, up to 5, and asks for labels such as Kids and Adults. Tap Move at the top to move all of this day's dinners to another day. If that day has a dinner, the two days swap.",
 			"Requests are at the bottom. Add puts a requested dish or restaurant on this day, with its note, and moves the request to Completed requests on the Menu. Edit changes a request's name or note.",
-			'Clear removes the dinner. ‹ Week of goes back to the week. Swipe left or right for the next or previous day.'
+			'Clear, under More actions, removes the dinner. ‹ Week of goes back to the week. Swipe left or right for the next or previous day.'
 		]
 	},
 	'/(app)/menu/completed': {

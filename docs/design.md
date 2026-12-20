@@ -48,7 +48,7 @@ Google and is invite-only.
    pantry check (6.8).
 2. **"Move to another date" on a dinner.** For "we didn't make Tuesday's dinner, let's
    do it Wednesday". A date's dinners move together (6.9); if the other date already has
-   dinners, the two dates swap them. The date at the top of the page opens it (7).
+   dinners, the two dates swap them. Move, beside the date at the top of the page, opens it (7).
 3. **Received lines stay visible until the end of the day,** checked and struck
    through. Tapping one again undoes it. This handles mis-taps in a store.
 4. **The Admin page shows the date of the last backup.** Nothing else would tell you
@@ -947,8 +947,8 @@ Moving to an occupied date from the dinner page names its dinners and asks for c
   along. When no past dinner has them anymore, nothing is copied: the picker says "That dinner has
   changed. Pick one to copy again." and lists the dinners as they are now.
 - **Move to another date** (addition 2.2.2) moves all of a date's dinners, and swaps them
-  with the other date's if it has any; a date's dinners can't be moved separately. Tapping
-  the date at the top of its page opens it (7). Dragging a day onto another in the week view
+  with the other date's if it has any; a date's dinners can't be moved separately. Move, beside
+  the date at the top of its page, opens it (7). Dragging a day onto another in the week view
   does the same, with a mouse or a finger (7, Menu).
 - **Add to party list** (MEA-268) puts what a dinner's dishes need, for its servings, on a party
   list (6.15), so a party can be planned as a dinner of its own beside the family's, such as one
@@ -1191,8 +1191,9 @@ shows on both.
   "Candles is archived. Restore it on Items first." A thing's quantity can be changed and the thing
   removed, but its unit stays as it was added; another unit means removing it and adding it again.
   Things are listed by name.
-- **Add to party list**, on a date's page, puts what a dinner's dishes need on a party list, for a
-  party planned as a dinner of its own (6.9, MEA-268). It asks for the list: one the household has,
+- **Add to party list**, under a dinner's More actions on its date's page (7, Dinner), puts what
+  the dinner's dishes need on a party list, for a party planned as a dinner of its own (6.9,
+  MEA-268). It asks for the list: one the household has,
   or a new one, whose name starts as the dinner's label, or "Party" when it has none, and its date,
   such as "Party Sat Dec 6", and follows the rules for any list's name. Each ingredient is scaled by
   the dinner's servings, as saved, over its recipe's, as the recipe opened from the dinner scales it
@@ -2139,14 +2140,22 @@ word don't fit beside them, such as on a 320 px phone, so its words stay whole (
 shows the photo each
 recipe has when its data loads, so one added, replaced or removed shows once the day reloads
 (6.11). Eating out has a Restaurant field, with "Where to go" as its
-hint, in place of servings and dishes (MEA-58; 6.9). Actions: Copy a dinner, Add to party list on
-a dinner with dishes (6.15), and Clear. A date
+hint, in place of servings and dishes (MEA-58; 6.9). Under each dinner, Copy a dinner and **More
+actions** share a row, also on a 320 px phone; a date with no dinner has Copy a dinner alone, across
+the row (MEA-303). More actions opens a dropdown under it, ending at its right edge, over what's
+below: Add to party list on a dinner with dishes (6.15), then Clear in the danger color, or Clear
+alone on a dinner without dishes. Each opens its sheet as before, for that dinner only, and Cancel
+there changes nothing. Picking one, More actions again, a tap outside the dropdown, Escape, or
+opening another dropdown, such as another dinner's More actions or the header's More, closes it.
+With a keyboard, Tab goes through its actions, and Escape there gives focus back to More actions,
+as closing an action's sheet does. When it opens near the bottom of the
+screen, the page scrolls just far enough to show it above the tab bar. A date
 with more than one dinner shows them all on its one page, in the order they were added, each with its own label
 (as a heading, and a Label field saved with its servings and note), type, dishes, servings,
-note, Copy a dinner, Add to party list and Clear; changing one never changes another (6.9). A planned date has
-**Add a dinner** until it has 5. On a planned date,
-the date at the top is a button, with an icon, that opens Move to another date; on a date
-with no dinner it's plain text. A date with no dinner says "Not planned yet" and shows Cooking
+note, Copy a dinner and More actions; changing one never changes another (6.9). A planned date has
+**Add a dinner** until it has 5. The date at the top is plain text. On a planned date, **Move**,
+with a calendar icon, ends the date's row, after any Today, or the next row when the date and Today
+leave it no room, and opens Move to another date (2.2.2); a date with no dinner has no Move (MEA-303). A date with no dinner says "Not planned yet" and shows Cooking
 at home selected, with its servings and note ready to fill in, unsaved (6.9). Under the dinners,
 **Requests** lists the Menu's active requests: a dish request's Add puts its dish on one of the
 date's dinners, and a restaurant request's Add makes a new Eating out dinner there, and each
@@ -2228,11 +2237,12 @@ down over its first 10 pixels, as the week's days do (MEA-318). Only the page mo
 the tab bar and the feedback button stay put, and the page never scrolls sideways. Beside it is the
 top of the next date's page on the right, or the previous date's on the left: ‹ Week of with its
 week, its date as its heading shows it, and Today when it's today, at the top of the screen however
-far down the page is scrolled. It has no links or buttons, and screen readers skip it. Past the
+far down the page is scrolled. It has no links or buttons, Move included, and screen readers skip it. Past the
 first or last date, nothing is beside the page, and a swipe toward it slides the page back and
 opens no date. When the finger lifts from a swipe that changes the date, the page slides on until
 the date beside is in its place, and that date opens as tapping that day on the week opens it, with
-a Back step and the page at its top, so its heading is where the date beside stopped. If it's still
+a Back step and the page at its top, so its heading is where the date beside stopped, Move or no
+Move, also on a 320 px phone (MEA-303). If it's still
 loading once in place, it's dimmed until it shows. Leaving with something typed asks first, as
 above, before the page slides on, and Cancel slides it back with what was typed still there. A
 swipe that doesn't change the date, as when it's short or slanted, becomes a pinch or is

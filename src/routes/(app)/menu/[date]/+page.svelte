@@ -559,28 +559,25 @@
 		{#key data.date}
 			<a class="link-tap week" href="/menu?week={weekStart(data.date)}">‹ Week of {weekLabel(data.date)}</a>
 
-			<!-- A planned date opens Move to another date (2.2.2, 7). -->
+			<!-- The date is plain text. On a planned date, Move at the end of its row, after any Today,
+			     opens Move to another date (2.2.2; design 7, Dinner; MEA-303). -->
 			<div class="title">
-				<h1 tabindex="-1" bind:this={title}>
-					{#if dinners.length > 0}
-						<button
-							type="button"
-							class="quiet date"
-							aria-label="{dateLabel}. Move to another date"
-							onclick={() => mover?.show()}
-						>
-							<!-- No space before the icon, so the heading's text is the date alone. -->
-							{dateLabel}<svg viewBox="0 0 24 24" aria-hidden="true"
-								><rect x="3" y="5" width="18" height="16" rx="2" /><path
-									d="M3 10h18M8 3v4M16 3v4"
-								/></svg
-							>
-						</button>
-					{:else}
-						{dateLabel}
-					{/if}
-				</h1>
+				<h1 tabindex="-1" bind:this={title}>{dateLabel}</h1>
 				{#if data.date === data.today}<span class="badge today">Today</span>{/if}
+				{#if dinners.length > 0}
+					<button
+						type="button"
+						class="quiet move"
+						aria-label="Move to another date"
+						onclick={() => mover?.show()}
+					>
+						<svg viewBox="0 0 24 24" aria-hidden="true">
+							<rect x="3" y="5" width="18" height="16" rx="2" />
+							<path d="M3 10h18M8 3v4M16 3v4" />
+						</svg>
+						Move
+					</button>
+				{/if}
 			</div>
 
 			{#if problems.length > 0 || moved.length > 0}
@@ -710,24 +707,28 @@
 		margin-bottom: 0.5rem;
 	}
 
+	/* At least as tall as Move, which is never taller than the date, so Move doesn't change where
+	   the date sits. The date beside a swipe has no Move, and its date opens just where that one
+	   stopped, also when Move goes under the date on a narrow phone (MEA-303). */
 	.title h1 {
+		display: flex;
+		align-items: center;
+		min-height: var(--tap);
 		margin: 0;
 	}
 
-	/* Looks like the heading it's in, with the icon saying it can be tapped. */
-	.title .date {
-		font-weight: inherit;
-		color: inherit;
-		padding-inline: 0;
-		text-align: start;
+	/* At the end of the date's row, or of the next row when it doesn't fit beside the date. */
+	.move {
+		margin-left: auto;
+		padding-block: 0;
 	}
 
-	.date svg {
+	.move svg {
 		flex: none;
 		width: 1.1em;
 		height: 1.1em;
 		fill: none;
-		stroke: var(--accent);
+		stroke: currentColor;
 		stroke-width: 2;
 		stroke-linecap: round;
 		stroke-linejoin: round;

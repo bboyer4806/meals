@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Sheet from './Sheet.svelte';
+	import ConfirmSheet from './ConfirmSheet.svelte';
 
 	// Asks before submitting the form it's placed in.
 	let {
@@ -24,12 +24,4 @@
 </script>
 
 <button type="button" aria-label={ariaLabel} class:danger onclick={() => (open = true)}>{label}</button>
-<Sheet bind:open {title}>
-	<p>{message}</p>
-	<div class="row">
-		<button type="submit" class="primary" {formaction} onclick={() => (open = false)}>
-			{confirmLabel}
-		</button>
-		<button type="button" onclick={() => (open = false)}>Cancel</button>
-	</div>
-</Sheet>
+<ConfirmSheet bind:open {title} {message} {confirmLabel} {formaction} />
