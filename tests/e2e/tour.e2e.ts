@@ -19,6 +19,14 @@ test('steps through each control to Done, then never shows again', async ({
 	for (const [index, title] of STEPS.entries()) {
 		await expect(tour(page)).toContainText(`${index + 1} of 6`);
 		await expect(tour(page).getByRole('heading', { name: title })).toBeVisible();
+		// Menu names both kinds of request (MEA-55).
+		if (title === 'Menu') {
+			await expect(
+				tour(page).getByText("Plan the week's dinners and see dish and restaurant requests.", {
+					exact: true
+				})
+			).toBeVisible();
+		}
 		await expect(tour(page).getByRole('button', { name: 'Skip' })).toBeVisible();
 		if (index < STEPS.length - 1) await next(page).click();
 	}
