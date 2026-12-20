@@ -1818,7 +1818,10 @@ was sent, so the page says "The file changed after you chose it. Choose it again
 the field (MEA-129). Otherwise the file stays for another try.
 A file with no problems whose recipe names are already in
 Recipes (ignoring case, archived included) first lists those recipes, archived ones marked so,
-each with Skip (selected to start), Replace and Rename. Skip leaves the file's recipe out.
+each with Skip (selected to start), Replace and Rename. Above the list, Replace all and Skip all
+set every recipe's choice at once, so a fixed file imported again doesn't take a tap for each
+recipe; a choice can still be changed afterwards, Rename included, and nothing is imported until
+Import (MEA-206). Skip leaves the file's recipe out.
 Replace swaps the existing recipe's details for the file's, keeping its name, photo, Tried,
 ratings, dinners and archived state, and whatever the file has no column for (MEA-204). So a
 file of only Recipe and Ingredients changes the ingredients and keeps the servings, times, tags,
