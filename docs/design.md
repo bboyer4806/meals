@@ -2065,9 +2065,12 @@ Restaurant side by side. The one picked is filled in and shows its fields under 
 suggestions, or a new dish), an optional Note and Request; or Restaurant, an optional Note and
 Request. Each keeps what's typed in it until it's requested, through switching between them too.
 The sheet asks again each time it opens, and closing it requests nothing. The week shown stays
-open, including through Restore it and request (6.12, MEA-141). The suggestions show in the sheet
-under Dish, about four at a time with the rest scrolling, so they never cover Note or Request, and
-a tap or click elsewhere closes them once it's done, so it lands where it was aimed (MEA-151).
+open, including through Restore it and request (6.12, MEA-141). While a request is on its way,
+Request reads "Requesting…" and Restore it and request reads "Restoring…", and neither can be
+tapped again, so a slow connection doesn't look like a failed request (MEA-200). The suggestions
+show in the sheet under Dish, about four at a time with the rest scrolling, so they never cover
+Note or Request, and a tap or click elsewhere closes them once it's done, so it lands where it
+was aimed (MEA-151).
 Under Requests, on every week, a **Completed requests** link opens the completed requests (6.12)
 on a page of their own (table above; MEA-316, replacing MEA-245's section folded away under
 Requests), so the Menu doesn't grow longer as more requests are completed. It's bold, as the
