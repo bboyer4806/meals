@@ -225,8 +225,11 @@ function addLowDishField(db: Database.Database, householdId: number): string {
 	return date;
 }
 
-/** "Tue, Oct 7", with the year when it isn't this year's, as Copy a dinner says when one was made. */
-function madeOn(date: string): string {
+/**
+ * "Tue, Oct 7", with the year when it isn't this year's ("Tue, Jan 5, 2027"), as a day's page and
+ * Copy a dinner show a date.
+ */
+function dateLabel(date: string): string {
 	const year = date.slice(0, 4);
 	return year === today().slice(0, 4) ? dayLabel(date) : `${dayLabel(date)}, ${year}`;
 }
@@ -3524,10 +3527,10 @@ test('copies a past dinner from the most-made list or by searching a dish name',
 	]);
 	// A group whose copy sets a type other than Cooking at home names it first (MEA-199).
 	await expect(groups.locator('.made')).toHaveText([
-		`Made 3 times, last ${madeOn(ago(6))}`,
-		`Bringing a dish · Made 2 times, last ${madeOn(ago(2))}`,
+		`Made 3 times, last ${dateLabel(ago(6))}`,
+		`Bringing a dish · Made 2 times, last ${dateLabel(ago(2))}`,
 		'Made today',
-		`Made ${madeOn(ago(1))}`
+		`Made ${dateLabel(ago(1))}`
 	]);
 
 	// Searching by a dish name lists the most recent first.
@@ -3864,7 +3867,8 @@ test('moves a dinner to an empty date, and swaps it with a planned one', async (
 	await expect(sheet).toContainText('Swap them?');
 	await sheet.getByRole('button', { name: 'Swap' }).click();
 	await expect(page).toHaveURL(new RegExp(`/menu/${wed}\\?swapped=${tue}$`));
-	await expect(page.getByText(`Eating out moved to ${dayLabel(tue)}.`)).toBeVisible();
+	// From Dec 27 to 31, Tuesday is in the next year, so the message says its year (MEA-325).
+	await expect(page.getByText(`Eating out moved to ${dateLabel(tue)}.`)).toBeVisible();
 	expect(questions).toEqual([LEAVE, LEAVE]);
 	await expect(dishLinks(page)).toHaveText(['Chicken tacos']);
 	await expect(page.getByLabel('Note', { exact: true })).toHaveValue('Taco night');
@@ -4308,7 +4312,7 @@ test("says the year a past dinner was last made when it isn't this year", async 
 	const groups = page.getByRole('dialog', { name: 'Copy a dinner' }).getByRole('listitem');
 	await expect(groups.locator('.names')).toHaveText(['Stew', 'Soup']);
 	await expect(groups.locator('.made')).toHaveText([
-		`Made 2 times, last ${madeOn(addDays(now, -3))}`,
+		`Made 2 times, last ${dateLabel(addDays(now, -3))}`,
 		`Made ${dayLabel(longAgo)}, ${longAgo.slice(0, 4)}`
 	]);
 
