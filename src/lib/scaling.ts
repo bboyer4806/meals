@@ -20,10 +20,29 @@ export function showAmount(
 	factor: number
 ): string | null {
 	if (amount === null) return null;
-	if (factor === 1) return withUnit(exactAmount(amount), unit);
-	const known = unit === null ? undefined : knownUnit(unit);
+	const known = unit === null || factor === 1 ? undefined : knownUnit(unit);
 	if (known) return showInBestUnit(known.kind, toBase(amount * factor, known));
-	return withUnit(kitchenAmount(amount * factor), unit);
+	return withUnit(scaled(amount, factor), unit);
+}
+
+/**
+ * The number showAmount shows for a count, an amount with no unit, which decides between "1 Egg"
+ * and "2 Eggs" (MEA-301). Null for an ingredient that isn't a count: one with a unit, or with no
+ * amount.
+ */
+export function shownCount(
+	amount: number | null,
+	unit: string | null,
+	factor: number
+): number | null {
+	if (amount === null || unit !== null) return null;
+	return scaled(amount, factor).value;
+}
+
+// An amount as entered at the recipe's own servings, otherwise scaled and rounded to kitchen
+// fractions.
+function scaled(amount: number, factor: number): ShownAmount {
+	return factor === 1 ? exactAmount(amount) : kitchenAmount(amount * factor);
 }
 
 /**

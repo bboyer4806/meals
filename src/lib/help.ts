@@ -98,12 +98,12 @@ export const HELP: Record<HelpRouteId, Help> = {
 	'/(app)/recipes/import': {
 		title: 'Import recipes',
 		points: [
-			'Download template gives a spreadsheet layout to fill in, one recipe per row, saved as CSV. Only the Recipe column is needed, and columns can be in any order.',
+			'Download template gives a spreadsheet layout to fill in, one recipe per row. Save the file as CSV UTF-8. Only the Recipe column is needed, and columns can be in any order.',
 			'Ingredients and Steps hold several entries, each on its own line in the cell or separated by |, like 2 cups flour|1 egg|1 cup milk. An ingredient starting with #, like # Batter, is a section heading.',
 			'Each ingredient is read as an amount, a unit, an item and, after a comma, a prep note: 1 1/2 cups flour, sifted. A range like 2-3 cloves goes in the prep note.',
 			"Tags are separated by commas. A blank Servings uses your household's usual servings.",
 			'If anything is wrong, nothing is imported, and each problem is listed with its row number. The header is row 1.',
-			'For a recipe already in Recipes, choose Skip, Replace (keeping its name, photo, Tried, ratings and dinners) or Rename.'
+			'For a recipe already in Recipes, choose Skip, Replace or Rename. Replace keeps its name, photo, Tried, ratings and dinners, and anything the file has no column for.'
 		]
 	},
 	'/(app)/recipes/[id]': {
@@ -147,13 +147,12 @@ export const HELP: Record<HelpRouteId, Help> = {
 	'/(app)/menu/[date]': {
 		title: 'Dinner',
 		points: [
-			'Pick the type: Cooking at home, Eating out, Bringing a dish or Leftovers.',
+			"Pick the type: Cooking at home, Eating out, Bringing a dish or Leftovers. Copy a dinner reuses the dishes of a dinner you've had before.",
 			"Type a dish and tap it in the suggestions to add it, or type a new name and tap Add. Change the role first if it isn't the one shown. Each dish links to its recipe at this dinner's servings.",
 			'Set the servings (or the restaurant when eating out) and a note, then tap Save. Everything else saves as soon as you do it.',
-			"Copy a dinner reuses the dishes of a dinner you've had before.",
-			'Tap the date at the top to move this dinner to another day. If that day has a dinner, the two swap.',
+			"Add a dinner plans another for this day, up to 5, and asks for labels such as Kids and Adults. Tap Move at the top to move all of this day's dinners to another day. If that day has a dinner, the two days swap.",
 			"Requests are at the bottom. Add puts a requested dish or restaurant on this day, with its note, and moves the request to Completed requests on the Menu. Edit changes a request's name or note.",
-			'Clear removes the dinner. ‹ Week of goes back to the week. Swipe left or right for the next or previous day.'
+			'Clear, under More actions, removes the dinner. ‹ Week of goes back to the week. Swipe left or right for the next or previous day.'
 		]
 	},
 	'/(app)/menu/completed': {

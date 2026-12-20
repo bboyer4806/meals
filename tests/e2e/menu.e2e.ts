@@ -1,6 +1,7 @@
 import type { Dialog, Locator, Page, Request, Route } from '@playwright/test';
 import {
 	UNREACHABLE,
+	actionsMenu,
 	addDays,
 	addDinner,
 	addItem,
@@ -13,8 +14,10 @@ import {
 	expect,
 	makeJpeg,
 	monthDay,
+	moreActions,
 	open,
 	paragraph,
+	pickAction,
 	sundayOf,
 	test,
 	today,
@@ -30,15 +33,16 @@ function day(page: Page, date: string) {
 	return page.locator(`a.day[href="/menu/${date}"]`);
 }
 
-/** "Oct 4 to Oct 10", with the year when it isn't this year's or the week crosses into a new one. */
+/**
+ * "Oct 4 to Oct 10", with the year once, after the last date, when it isn't this year's or the
+ * week crosses into a new one ("Dec 27 to Jan 2, 2027"; MEA-324).
+ */
 function weekRange(start: string): string {
 	const end = addDays(start, 6);
 	const year = (date: string) => date.slice(0, 4);
-	if (year(start) !== year(end)) {
-		return `${monthDay(start)}, ${year(start)} to ${monthDay(end)}, ${year(end)}`;
-	}
 	const range = `${monthDay(start)} to ${monthDay(end)}`;
-	return year(end) === year(today()) ? range : `${range}, ${year(end)}`;
+	const inThisYear = year(start) === year(today()) && year(end) === year(today());
+	return inThisYear ? range : `${range}, ${year(end)}`;
 }
 
 function types(page: Page) {
@@ -58,9 +62,9 @@ function dishLinks(page: Page) {
 	return dishSection(page).getByRole('list').getByRole('link');
 }
 
-/** A planned dinner's date at the top of its page, which opens Move to another date. */
-const dateButton = (page: Page) =>
-	page.getByRole('heading', { level: 1 }).getByRole('button', { name: 'Move to another date' });
+/** Move, beside a planned date at the top of its page, which opens Move to another date (MEA-303). */
+const moveButton = (page: Page) =>
+	page.getByRole('button', { name: 'Move to another date', exact: true });
 const dishField = (page: Page) => page.getByRole('combobox', { name: 'Add a dish' });
 const newRole = (page: Page) => page.getByLabel('Role', { exact: true });
 const addButton = (page: Page) => page.getByRole('button', { name: 'Add', exact: true });
@@ -221,8 +225,11 @@ function addLowDishField(db: Database.Database, householdId: number): string {
 	return date;
 }
 
-/** "Tue, Oct 7", with the year when it isn't this year's, as Copy a dinner says when one was made. */
-function madeOn(date: string): string {
+/**
+ * "Tue, Oct 7", with the year when it isn't this year's ("Tue, Jan 5, 2027"), as a day's page and
+ * Copy a dinner show a date.
+ */
+function dateLabel(date: string): string {
 	const year = date.slice(0, 4);
 	return year === today().slice(0, 4) ? dayLabel(date) : `${dayLabel(date)}, ${year}`;
 }
@@ -420,7 +427,7 @@ const CLEARED = 'Someone cleared this dinner. Save to plan it again with what yo
  */
 function movedTo(date: string, dinners = 1): string {
 	const them = dinners > 1;
-	return `Someone moved ${them ? 'these dinners' : 'this dinner'} to ${dayLabel(date)}. What you typed goes with ${them ? 'them' : 'it'}. Open ${dayLabel(date)}`;
+	return `Someone moved ${them ? 'these dinners' : 'this dinner'} to ${dateLabel(date)}. What you typed goes with ${them ? 'them' : 'it'}. Open ${dateLabel(date)}`;
 }
 
 /** Open on a day's notice, which goes to the date a dinner was moved to with what was typed. */
@@ -2827,7 +2834,7 @@ test('asks before leaving or moving with a dish name typed, and drops it when to
 	await expect.poll(() => questions).toEqual([leaveDish('Garlic bread')]);
 	await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Recipes' }).click();
 	await expect.poll(() => questions).toHaveLength(2);
-	await dateButton(page).click();
+	await moveButton(page).click();
 	const sheet = page.getByRole('dialog', { name: 'Move to another date' });
 	await sheet.getByRole('button', { name: /^Move to / }).click();
 	await expect.poll(() => questions).toHaveLength(3);
@@ -3082,7 +3089,7 @@ test('stays on the week when the type or Clear finishes after leaving (MEA-315)'
 		page,
 		'clear',
 		async () => {
-			await page.getByRole('button', { name: 'Clear' }).click();
+			await pickAction(page, 'Clear');
 			await page.getByRole('dialog', { name: 'Clear' }).getByRole('button', { name: 'Clear' }).click();
 		},
 		() => toWeek(page, date, 'Leftovers')
@@ -3173,7 +3180,7 @@ test('stays on Party lists when Add to party list finishes after leaving (MEA-31
 		page,
 		'addToNewPartyList',
 		async () => {
-			await page.getByRole('button', { name: 'Add to party list' }).click();
+			await pickAction(page, 'Add to party list');
 			await sheet.getByRole('button', { name: 'Add to new list' }).click();
 		},
 		// The sheet stays open until the list is made, so the person closes it first.
@@ -3308,7 +3315,7 @@ test('stays on the week, with no error page, when Save or Move gets an error or 
 	page.on('pageerror', (error) => errors.push(error.message));
 	// Move to the next date, which the sheet fills in.
 	const move = async () => {
-		await dateButton(page).click();
+		await moveButton(page).click();
 		await sheet.getByRole('button', { name: /^Move to / }).click();
 	};
 	const back = async () => {
@@ -3400,7 +3407,7 @@ test('asks once before leaving a day with several dinners, naming each with some
 	// More than the note is "changes", and a dish typed and not added is named. Move asks once too.
 	await adults.getByRole('button', { name: 'More servings' }).click();
 	await adults.getByRole('combobox', { name: 'Add a dish' }).fill('Garlic bread');
-	await dateButton(page).click();
+	await moveButton(page).click();
 	const sheet = page.getByRole('dialog', { name: 'Move to another date' });
 	await sheet.getByRole('button', { name: /^Move to / }).click();
 	const adultsAll =
@@ -3518,11 +3525,12 @@ test('copies a past dinner from the most-made list or by searching a dish name',
 		'Pancakes',
 		'Fried rice'
 	]);
+	// A group whose copy sets a type other than Cooking at home names it first (MEA-199).
 	await expect(groups.locator('.made')).toHaveText([
-		`Made 3 times, last ${madeOn(ago(6))}`,
-		`Made 2 times, last ${madeOn(ago(2))}`,
+		`Made 3 times, last ${dateLabel(ago(6))}`,
+		`Bringing a dish · Made 2 times, last ${dateLabel(ago(2))}`,
 		'Made today',
-		`Made ${madeOn(ago(1))}`
+		`Made ${dateLabel(ago(1))}`
 	]);
 
 	// Searching by a dish name lists the most recent first.
@@ -3770,6 +3778,31 @@ test('says what each change to the Copy a dinner search leaves (MEA-171)', async
 	]);
 });
 
+test('puts focus in the Copy a dinner search once the past dinners come (MEA-201)', async ({
+	page,
+	db,
+	person
+}) => {
+	const tacos = addRecipe(db, person.householdId, { name: 'Chicken tacos' });
+	const pancakes = addRecipe(db, person.householdId, { name: 'Pancakes' });
+	const now = today();
+	addDinner(db, person.householdId, addDays(now, -1), { dishes: [[tacos, 'main']] });
+	addDinner(db, person.householdId, addDays(now, -2), { dishes: [[pancakes, 'main']] });
+	await open(page, `/menu/${addDays(now, 1)}`);
+	const sheet = page.getByRole('dialog', { name: 'Copy a dinner' });
+	const search = sheet.getByRole('searchbox', { name: 'Search by dish' });
+
+	// Until they come, there's no search, and focus is on ✕, where opening put it.
+	const release = await holdAnswers(page, (url) => url.search === '?/copyGroups');
+	await page.getByRole('button', { name: 'Copy a dinner' }).click();
+	await expect(sheet.getByRole('status')).toHaveText('Loading past dinners…');
+	await expect(sheet.getByRole('button', { name: 'Close' })).toBeFocused();
+	release();
+	await expect(search).toBeFocused();
+	await page.keyboard.type('taco');
+	await expect(sheet.getByRole('listitem').locator('.names')).toHaveText(['Chicken tacos']);
+});
+
 test('moves a dinner to an empty date, and swaps it with a planned one', async ({
 	page,
 	db,
@@ -3792,7 +3825,7 @@ test('moves a dinner to an empty date, and swaps it with a planned one', async (
 
 	// The next day is filled in, which has nothing planned.
 	await open(page, `/menu/${mon}`);
-	await dateButton(page).click();
+	await moveButton(page).click();
 	const sheet = page.getByRole('dialog', { name: 'Move to another date' });
 	await expect(sheet.getByLabel('New date')).toHaveValue(tue);
 	await expect(sheet).toContainText('If that date already has a dinner, the two swap places.');
@@ -3819,7 +3852,7 @@ test('moves a dinner to an empty date, and swaps it with a planned one', async (
 		questions.push(dialog.message());
 		void dialog.dismiss();
 	});
-	await dateButton(page).click();
+	await moveButton(page).click();
 	await sheet.getByLabel('New date').fill(wed);
 	await sheet.getByRole('button', { name: `Move to ${dayLabel(wed)}` }).click();
 	await expect.poll(() => questions).toEqual([LEAVE]);
@@ -3834,7 +3867,8 @@ test('moves a dinner to an empty date, and swaps it with a planned one', async (
 	await expect(sheet).toContainText('Swap them?');
 	await sheet.getByRole('button', { name: 'Swap' }).click();
 	await expect(page).toHaveURL(new RegExp(`/menu/${wed}\\?swapped=${tue}$`));
-	await expect(page.getByText(`Eating out moved to ${dayLabel(tue)}.`)).toBeVisible();
+	// From Dec 27 to 31, Tuesday is in the next year, so the message says its year (MEA-325).
+	await expect(page.getByText(`Eating out moved to ${dateLabel(tue)}.`)).toBeVisible();
 	expect(questions).toEqual([LEAVE, LEAVE]);
 	await expect(dishLinks(page)).toHaveText(['Chicken tacos']);
 	await expect(page.getByLabel('Note', { exact: true })).toHaveValue('Taco night');
@@ -3863,7 +3897,7 @@ test('says the year on Move when the new date is in another year', async ({
 	addDinner(db, person.householdId, eve, { note: "New Year's Eve" });
 
 	await open(page, `/menu/${eve}`);
-	await dateButton(page).click();
+	await moveButton(page).click();
 	const sheet = page.getByRole('dialog', { name: 'Move to another date' });
 	const newDate = sheet.getByLabel('New date');
 	const move = sheet.getByRole('button', { name: /^Move/ });
@@ -3901,16 +3935,21 @@ test('clears a dinner after asking, and shows the date as not planned', async ({
 	addDinner(db, person.householdId, date, { note: 'Taco night', dishes: [[tacos, 'main']] });
 
 	await open(page, `/menu/${date}`);
-	await page.getByRole('button', { name: 'Clear' }).click();
+	// Clear is under More actions, which it closes, and its sheet asks first (MEA-303).
+	await pickAction(page, 'Clear');
 	const dialog = page.getByRole('dialog', { name: 'Clear' });
 	await expect(dialog).toContainText(
 		'Clear this dinner? The date goes back to not planned. Its dishes stay in your recipes.'
 	);
+	await expect(page.getByRole('button', { name: 'Add to party list' })).toBeHidden();
+	// Cancel changes nothing, and focus goes back to More actions, which stays closed.
 	await dialog.getByRole('button', { name: 'Cancel' }).click();
 	await expect(dialog).toHaveCount(0);
+	await expect(moreActions(page)).toBeFocused();
+	await expect(page.getByRole('button', { name: 'Add to party list' })).toBeHidden();
 	expect(dinnerRow(db, person.householdId, date)).toMatchObject({ note: 'Taco night' });
 
-	await page.getByRole('button', { name: 'Clear' }).click();
+	await pickAction(page, 'Clear');
 	await dialog.getByRole('button', { name: 'Clear' }).click();
 	const unplanned = page.getByText('Not planned yet.');
 	await expect(unplanned).toBeVisible();
@@ -3919,16 +3958,248 @@ test('clears a dinner after asking, and shows the date as not planned', async ({
 	await expect(dishSection(page).getByText('No dishes yet.')).toBeVisible();
 	await expect(page.getByLabel('Note', { exact: true })).toHaveValue('');
 	// The date is plain text, with nothing to move.
-	await expect(dateButton(page)).toHaveCount(0);
+	await expect(moveButton(page)).toHaveCount(0);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(
 		new RegExp(`^[A-Z][a-z]+day, ${monthDay(date)}`)
 	);
-	await expect(page.getByRole('button', { name: 'Clear' })).toHaveCount(0);
+	await expect(moreActions(page)).toHaveCount(0);
 	expect(dinnerRow(db, person.householdId, date)).toBeUndefined();
 	expect(db.prepare('select count(*) from dishes where id = ?').pluck().get(tacos)).toBe(1);
 
 	await page.goto(`/menu?week=${date}`);
 	await expect(day(page, date)).toContainText('Not planned');
+});
+
+/** Two dinners on a day after today: a cookout with a dish, and Family, eating out without dishes. */
+function cookoutAndFamily(db: Database.Database, householdId: number) {
+	const burgers = addRecipe(db, householdId, { name: 'Burgers' });
+	const date = addDays(today(), 1);
+	const cookout = addDinner(db, householdId, date, { dishes: [[burgers, 'main']] });
+	const family = addDinner(db, householdId, date, { type: 'eat_out', note: 'Pizza' });
+	const label = db.prepare('update dinners set label = ? where id = ?');
+	label.run('Cookout', cookout);
+	label.run('Family', family);
+	return { date, cookout, family };
+}
+
+test('shows Move after the date and Today, on a phone and a computer, and no Move with no dinner (MEA-303)', async ({
+	page,
+	db,
+	person
+}) => {
+	const date = today();
+	addDinner(db, person.householdId, date, { type: 'leftovers', note: 'Pizza' });
+	const heading = page.getByRole('heading', { level: 1 });
+	const title = page.locator('.title');
+	const todayBadge = title.getByText('Today', { exact: true });
+	const move = moveButton(page);
+
+	await open(page, `/menu/${date}`);
+	// The date is plain text, and Move, with its calendar icon, is a button of its own.
+	await expect(heading).toHaveText(new RegExp(`^${weekday(date)}[a-z]*, ${monthDay(date)}$`));
+	await expect(heading.getByRole('button')).toHaveCount(0);
+	await expect(move).toHaveText('Move');
+	await expect(move.locator('svg')).toBeVisible();
+	// On a phone it ends the date's row after Today: beside them, or under them when a long date
+	// leaves no room.
+	const boxes = () => Promise.all([box(title), box(heading), box(todayBadge), box(move)]);
+	let [row, shown, badge, button] = await boxes();
+	expect(button.x + button.width).toBeCloseTo(row.x + row.width, 0);
+	expect(button.x >= badge.x + badge.width || button.y >= shown.y + shown.height).toBe(true);
+
+	// On a computer, beside them, on the date's line.
+	await page.setViewportSize({ width: 1280, height: 800 });
+	[row, shown, badge, button] = await boxes();
+	expect(badge.x).toBeGreaterThan(shown.x + shown.width);
+	expect(button.x).toBeGreaterThan(badge.x + badge.width);
+	expect(button.x + button.width).toBeCloseTo(row.x + row.width, 0);
+	expect(button.y + button.height / 2).toBeCloseTo(shown.y + shown.height / 2, 0);
+	await move.click();
+	await expect(page.getByRole('dialog', { name: 'Move to another date' })).toBeVisible();
+
+	// A date with no dinner has nothing to move.
+	await open(page, `/menu/${addDays(date, 1)}`);
+	await expect(page.getByText('Not planned yet.')).toBeVisible();
+	await expect(move).toHaveCount(0);
+	await expect(heading.getByRole('button')).toHaveCount(0);
+});
+
+test('puts Copy a dinner and More actions in one row, with Add to party list and Clear in its dropdown (MEA-303)', async ({
+	page,
+	db,
+	person
+}) => {
+	// The narrowest phone (design 7, Dinner).
+	await page.setViewportSize({ width: 320, height: 640 });
+	const { date } = cookoutAndFamily(db, person.householdId);
+	await open(page, `/menu/${date}`);
+	const cookout = page.getByRole('region', { name: 'Cookout' });
+	const family = page.getByRole('region', { name: 'Family' });
+	const across = await box(types(page).first());
+
+	// Copy a dinner on the left and More actions on the right, in one row across the page, and
+	// no row for Clear.
+	for (const dinner of [cookout, family]) {
+		const copy = await box(dinner.getByRole('button', { name: 'Copy a dinner' }));
+		const more = await box(moreActions(dinner));
+		expect(copy.x).toBeCloseTo(across.x, 0);
+		expect(more.x).toBeGreaterThan(copy.x + copy.width);
+		expect(more.x + more.width).toBeCloseTo(across.x + across.width, 0);
+		expect(more.y).toBeCloseTo(copy.y, 0);
+		expect(copy.height).toBeCloseTo(44, 0);
+		expect(more.height).toBeCloseTo(44, 0);
+		await expect(dinner.getByRole('button', { name: /^(Add to party list|Clear)$/ })).toHaveCount(0);
+	}
+
+	// More actions opens a dropdown under it that ends at its right edge, with Add to party list,
+	// then Clear in red, over what's below.
+	const cookoutActions = actionsMenu(cookout);
+	await moreActions(cookout).tap();
+	await expect(cookoutActions.getByRole('button')).toHaveText(['Add to party list', 'Clear']);
+	const more = await box(moreActions(cookout));
+	const menu = await box(cookoutActions);
+	expect(menu.x + menu.width).toBeCloseTo(more.x + more.width, 0);
+	expect(menu.y).toBeGreaterThan(more.y + more.height);
+	await expect(cookoutActions.getByRole('button', { name: 'Clear' })).toHaveCSS(
+		'color',
+		'rgb(163, 43, 28)'
+	);
+	for (const action of await cookoutActions.getByRole('button').all()) {
+		expect(await uncovered(action)).toBe(true);
+	}
+
+	// A dinner without dishes has Clear alone, and opening its dropdown closes the other.
+	const familyActions = actionsMenu(family);
+	await moreActions(family).tap();
+	await expect(familyActions.getByRole('button')).toHaveText(['Clear']);
+	await expect(cookoutActions).toBeHidden();
+	// More actions again closes it.
+	await moreActions(family).tap();
+	await expect(familyActions).toBeHidden();
+
+	// A tap outside it closes it.
+	await moreActions(cookout).tap();
+	await expect(cookoutActions).toBeVisible();
+	await page.getByRole('heading', { level: 1 }).tap();
+	await expect(cookoutActions).toBeHidden();
+	// So does opening the header's More.
+	await moreActions(cookout).tap();
+	await page.getByRole('banner').locator('summary').tap();
+	await expect(page.getByRole('navigation', { name: 'More' })).toBeVisible();
+	await expect(cookoutActions).toBeHidden();
+
+	// A date with no dinner has Copy a dinner alone, across the row.
+	await open(page, `/menu/${addDays(date, 1)}`);
+	await expect(page.getByText('Not planned yet.')).toBeVisible();
+	await expect(moreActions(page)).toHaveCount(0);
+	const alone = await box(page.getByRole('button', { name: 'Copy a dinner' }));
+	expect(alone.x).toBeCloseTo(across.x, 0);
+	expect(alone.width).toBeCloseTo(across.width, 0);
+});
+
+test('works More actions with a keyboard, giving focus back to it (MEA-303)', async ({
+	page,
+	db,
+	person
+}) => {
+	const { date } = cookoutAndFamily(db, person.householdId);
+	await open(page, `/menu/${date}`);
+	const cookout = page.getByRole('region', { name: 'Cookout' });
+	const family = page.getByRole('region', { name: 'Family' });
+	const cookoutMore = moreActions(cookout);
+	const cookoutActions = actionsMenu(cookout);
+
+	// Enter opens it, Tab goes through its actions, and Escape closes it, with focus back on More
+	// actions.
+	await cookoutMore.focus();
+	await page.keyboard.press('Enter');
+	await expect(cookoutActions).toBeVisible();
+	await page.keyboard.press('Tab');
+	await expect(cookoutActions.getByRole('button', { name: 'Add to party list' })).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(cookoutActions.getByRole('button', { name: 'Clear' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(cookoutActions).toBeHidden();
+	await expect(cookoutMore).toBeFocused();
+
+	// Space opens it too. An action closes it and opens its sheet, and closing the sheet gives
+	// focus back to More actions.
+	await page.keyboard.press(' ');
+	await expect(cookoutActions).toBeVisible();
+	await page.keyboard.press('Tab');
+	await page.keyboard.press('Enter');
+	const sheet = page.getByRole('dialog', { name: 'Add to party list' });
+	await expect(sheet).toBeVisible();
+	await expect(cookoutActions).toBeHidden();
+	await page.keyboard.press('Escape');
+	await expect(sheet).toBeHidden();
+	await expect(cookoutMore).toBeFocused();
+	await expect(cookoutActions).toBeHidden();
+
+	// Opening another dinner's More actions from the keyboard closes this one.
+	await page.keyboard.press('Enter');
+	await expect(cookoutActions).toBeVisible();
+	await moreActions(family).focus();
+	await page.keyboard.press('Enter');
+	await expect(actionsMenu(family)).toBeVisible();
+	await expect(cookoutActions).toBeHidden();
+});
+
+test("clears only the dinner whose More actions has the Clear, after asking (MEA-303)", async ({
+	page,
+	db,
+	person
+}) => {
+	const { date, cookout } = cookoutAndFamily(db, person.householdId);
+	await open(page, `/menu/${date}`);
+	const family = page.getByRole('region', { name: 'Family' });
+	const sheet = page.getByRole('dialog', { name: 'Clear Family?', exact: true });
+
+	// Cancel leaves both dinners as they are.
+	await pickAction(family, 'Clear');
+	await expect(sheet).toContainText('Clear Family? Its dishes stay in your recipes.');
+	await sheet.getByRole('button', { name: 'Cancel' }).click();
+	await expect(sheet).toBeHidden();
+	await expect(moreActions(family)).toBeFocused();
+	expect(dinnerRows(db, person.householdId, date).map((dinner) => dinner.label)).toEqual([
+		'Cookout',
+		'Family'
+	]);
+
+	// Clear takes that one off, and the cookout stays, with its dish.
+	await pickAction(family, 'Clear');
+	await sheet.getByRole('button', { name: 'Clear' }).click();
+	await expect(family).toHaveCount(0);
+	await expect(dishLinks(page)).toHaveText(['Burgers']);
+	expect(dinnerRows(db, person.householdId, date)).toEqual([
+		expect.objectContaining({ id: cookout, label: null })
+	]);
+});
+
+test('scrolls just far enough to show the More actions dropdown above the tab bar (MEA-303)', async ({
+	page,
+	db,
+	person
+}) => {
+	// A screen short enough for the page to scroll, though not so short that the header scrolls
+	// away (MEA-220).
+	await page.setViewportSize({ width: 412, height: 560 });
+	const date = addDays(today(), 1);
+	addDinner(db, person.householdId, date, { type: 'leftovers', note: 'Pizza' });
+	await open(page, `/menu/${date}`);
+	const more = moreActions(page);
+	// More actions just above the feedback button, with no room under it for the dropdown.
+	await more.evaluate((summary) => {
+		window.scrollBy(0, summary.getBoundingClientRect().bottom - (window.innerHeight - 140));
+	});
+	const from = await scrolled(page);
+
+	await more.tap();
+	const clear = actionsMenu(page).getByRole('button', { name: 'Clear' });
+	await expect(clear).toBeVisible();
+	await expect.poll(() => uncovered(clear)).toBe(true);
+	expect(await scrolled(page)).toBeGreaterThan(from);
+	expect(await uncovered(more)).toBe(true);
 });
 
 test("can't see or change another household's dinners", async ({ page, db, baseURL, person }) => {
@@ -4041,7 +4312,7 @@ test("says the year a past dinner was last made when it isn't this year", async 
 	const groups = page.getByRole('dialog', { name: 'Copy a dinner' }).getByRole('listitem');
 	await expect(groups.locator('.names')).toHaveText(['Stew', 'Soup']);
 	await expect(groups.locator('.made')).toHaveText([
-		`Made 2 times, last ${madeOn(addDays(now, -3))}`,
+		`Made 2 times, last ${dateLabel(addDays(now, -3))}`,
 		`Made ${dayLabel(longAgo)}, ${longAgo.slice(0, 4)}`
 	]);
 
@@ -4102,7 +4373,7 @@ test('refuses to clear or move a dinner someone moved onto the date after the pa
 	await open(page, `/menu/${date}`);
 	await expect(dishLinks(page)).toHaveText(['Salad']);
 	swap(db, roastId, saladId);
-	await page.getByRole('button', { name: 'Clear' }).click();
+	await pickAction(page, 'Clear');
 	await page.getByRole('dialog', { name: 'Clear' }).getByRole('button', { name: 'Clear' }).click();
 	await expect(page.getByRole('alert')).toHaveText(CHANGED);
 	await expect(page.getByRole('alert')).toBeFocused();
@@ -4116,7 +4387,7 @@ test('refuses to clear or move a dinner someone moved onto the date after the pa
 	// Move, after someone moved the salad back.
 	swap(db, saladId, roastId);
 	const away = addDays(today(), 5);
-	await dateButton(page).click();
+	await moveButton(page).click();
 	const sheet = page.getByRole('dialog', { name: 'Move to another date' });
 	await sheet.getByLabel('New date').fill(away);
 	await sheet.getByRole('button', { name: `Move to ${dayLabel(away)}` }).click();
@@ -4129,7 +4400,7 @@ test('refuses to clear or move a dinner someone moved onto the date after the pa
 	expect(dinnerRow(db, person.householdId, away)).toBeUndefined();
 
 	// Now that the page shows the dinner on the date, Clear clears it.
-	await page.getByRole('button', { name: 'Clear' }).click();
+	await pickAction(page, 'Clear');
 	await page.getByRole('dialog', { name: 'Clear' }).getByRole('button', { name: 'Clear' }).click();
 	await expect(page.getByText('Not planned yet.', { exact: false })).toBeFocused();
 	expect(onDate()).toBeUndefined();
@@ -4363,7 +4634,7 @@ test("lets what was typed go after the page's own Clear or switch to Eating out"
 
 	await open(page, `/menu/${date}`);
 	await note.fill('Taco night with the neighbors');
-	await page.getByRole('button', { name: 'Clear' }).click();
+	await pickAction(page, 'Clear');
 	await page.getByRole('dialog', { name: 'Clear' }).getByRole('button', { name: 'Clear' }).click();
 	await expect(page.getByText('Not planned yet.', { exact: false })).toBeFocused();
 	await expect(note).toHaveValue('');
@@ -4649,7 +4920,7 @@ test('keeps what was typed when the page reloads while its own change is on its 
 	// Coming back to the app reloads the page, which shows the day planned, before the answer.
 	// Leftovers is filled in from the tap (MEA-145), so the date's Move button shows the reload.
 	await comeBack(page);
-	await expect(dateButton(page)).toBeVisible();
+	await expect(moveButton(page)).toBeVisible();
 	await expect(typeButton(page, 'Leftovers')).toHaveAttribute('aria-pressed', 'true');
 	await expect(note).toHaveValue('Chili from Sunday');
 	await expect(page.getByRole('alert')).toHaveCount(0);
@@ -5160,7 +5431,7 @@ test.describe('keeping what was typed when the page loads again or is returned t
 		await open(page, `/menu/${date}`);
 		await note.fill('Taco night with the neighbors');
 		const clearAnswered = await holdAnswers(page, (url) => url.search === '?/clear');
-		await page.getByRole('button', { name: 'Clear' }).click();
+		await pickAction(page, 'Clear');
 		await page.getByRole('dialog', { name: 'Clear' }).getByRole('button', { name: 'Clear' }).click();
 		await expect.poll(() => dinnerRow(db, person.householdId, date)).toBeUndefined();
 		await dropAndComeBack(page);
@@ -5177,7 +5448,7 @@ test.describe('keeping what was typed when the page loads again or is returned t
 		addDinner(db, person.householdId, date, { note: 'Pizza night' });
 		await open(page, `/menu/${date}`);
 		await note.fill('Pizza night at 7');
-		await dateButton(page).click();
+		await moveButton(page).click();
 		const sheet = page.getByRole('dialog', { name: 'Move to another date' });
 		await sheet.getByLabel('New date').fill(later);
 		await sheet.getByRole('button', { name: `Move to ${dayLabel(later)}` }).click();
@@ -5334,6 +5605,29 @@ test('asks whether a request is for a dish or a restaurant, from one + Request b
 	await page.keyboard.press('Escape');
 	await expect(sheet).toHaveCount(0);
 	expect(requestIds(db, person.householdId)).toEqual([]);
+});
+
+test('puts focus in the name of the kind picked in + Request, ready to type (MEA-201)', async ({
+	page,
+	person: _
+}) => {
+	await open(page, '/menu');
+	const dishName = requestSheet(page).getByRole('combobox', { name: 'Dish' });
+
+	await plusRequest(page).click();
+	await kindButton(page, 'Dish').click();
+	await expect(dishName).toBeFocused();
+	await page.keyboard.type('Lasagna');
+	await expect(dishName).toHaveValue('Lasagna');
+	await kindButton(page, 'Restaurant').click();
+	await expect(restaurantField(page)).toBeFocused();
+	await page.keyboard.type('Olive Garden');
+	await expect(restaurantField(page)).toHaveValue('Olive Garden');
+
+	// Picked from the keyboard too, keeping what was typed.
+	await kindButton(page, 'Dish').press('Enter');
+	await expect(dishName).toBeFocused();
+	await expect(dishName).toHaveValue('Lasagna');
 });
 
 test('shows each request as one compact row, oldest first: its image, what it asks for, its note and who asked on one line, and ⋯ (MEA-302)', async ({
@@ -6239,6 +6533,75 @@ test('stays on the week shown after restoring an archived dish and requesting it
 	await expectWeekShown(page, sunday);
 });
 
+// On a slow connection, Request showed nothing while the request was on its way, so it looked as
+// if it had failed, and people closed the sheet or tapped again (MEA-200).
+test('says Requesting… or Restoring… while a request is on its way, and sends it once (MEA-200)', async ({
+	page,
+	db,
+	person
+}) => {
+	const chili = addRecipe(db, person.householdId, { name: 'Chili', archived: true });
+	const sent: string[] = [];
+	page.on('request', (request) => {
+		const url = new URL(request.url());
+		if (request.method() === 'POST' && url.pathname === '/menu') sent.push(url.search);
+	});
+	await open(page, '/menu');
+	const sheet = requestSheet(page);
+	const request = sheet.getByRole('button', { name: /^(Request|Requesting…)$/ });
+
+	// A dish.
+	await openRequestSheet(page);
+	await sheet.getByRole('combobox', { name: 'Dish' }).fill('Lasagna');
+	let answer = await holdAnswers(page, (url) => url.search === '?/request');
+	await request.click();
+	await expect(request).toHaveText('Requesting…');
+	await expect(request).toBeDisabled();
+	// Tapped again meanwhile, it sends nothing more.
+	await request.click({ force: true });
+	answer();
+	await expect(sheet).toHaveCount(0);
+	await expect(requestsSection(page).getByRole('link', { name: 'Lasagna' })).toBeVisible();
+	await expect(plusRequest(page)).toBeFocused();
+
+	// A restaurant.
+	await openRestaurantSheet(page);
+	await restaurantField(page).fill('Olive Garden');
+	answer = await holdAnswers(page, (url) => url.search === '?/requestRestaurant');
+	await request.click();
+	await expect(request).toHaveText('Requesting…');
+	await expect(request).toBeDisabled();
+	await request.click({ force: true });
+	answer();
+	await expect(sheet).toHaveCount(0);
+	await expect(requestsSection(page).getByText('Olive Garden', { exact: true })).toBeVisible();
+	await expect(plusRequest(page)).toBeFocused();
+
+	// An archived dish, restored and requested.
+	await openRequestSheet(page);
+	await sheet.getByRole('combobox', { name: 'Dish' }).fill('Chili');
+	await request.click();
+	const restoreSheet = page.getByRole('dialog', { name: 'Chili' });
+	const restore = restoreSheet.getByRole('button', {
+		name: /^(Restore it and request|Restoring…)$/
+	});
+	answer = await holdAnswers(page, (url) => url.search === '?/restoreRequest');
+	await restore.click();
+	await expect(restore).toHaveText('Restoring…');
+	await expect(restore).toBeDisabled();
+	await restore.click({ force: true });
+	answer();
+	await expect(restoreSheet).toHaveCount(0);
+	await expect(sheet).toHaveCount(0);
+	await expect(requestsSection(page).getByRole('link', { name: 'Chili' })).toHaveAttribute(
+		'href',
+		`/recipes/${chili}`
+	);
+	await expect(plusRequest(page)).toBeFocused();
+
+	expect(sent).toEqual(['?/request', '?/requestRestaurant', '?/request', '?/restoreRequest']);
+});
+
 test('stays on the week shown after removing a request (MEA-141)', async ({ page, db, person }) => {
 	const gumbo = addRecipe(db, person.householdId, { name: 'Gumbo' });
 	askFor(db, person, 'Gumbo', { dishId: gumbo });
@@ -6568,7 +6931,7 @@ test("plans a day with no dinner, and changes nothing when a request can't go on
 	await expect(section.getByText('Added Lasagna.', { exact: true })).toBeFocused();
 	await expect(dishLinks(page)).toHaveText(['Lasagna']);
 	await expect(page.getByText('Not planned yet.')).toHaveCount(0);
-	await expect(dateButton(page)).toBeVisible();
+	await expect(moveButton(page)).toBeVisible();
 	expect(dinnerRow(db, person.householdId, empty)).toMatchObject({
 		type: 'cook',
 		note: 'Extra cheese',
@@ -6766,7 +7129,7 @@ test('adds a requested restaurant to a day with no dinner, as Eating out there w
 	await expect(section.getByText('Added Olive Garden.', { exact: true })).toBeFocused();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(page.getByText('Not planned yet.')).toHaveCount(0);
-	await expect(dateButton(page)).toBeVisible();
+	await expect(moveButton(page)).toBeVisible();
 	await expect(typeButton(page, 'Eating out')).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.getByLabel('Restaurant', { exact: true })).toHaveValue('Olive Garden');
 	await expect(note).toHaveValue('Dress up\nFor her birthday');
@@ -7463,7 +7826,7 @@ test('plans two dinners on a day, each with its own label, dishes, Save and Clea
 
 	// Clearing one leaves the other as the day's only dinner, without a label.
 	await open(page, `/menu/${date}`);
-	await adults.getByRole('button', { name: 'Clear' }).click();
+	await pickAction(adults, 'Clear');
 	const clear = page.getByRole('dialog', { name: 'Clear Adults?', exact: true });
 	await expect(clear).toContainText('Clear Adults? Its dishes stay in your recipes.');
 	await clear.getByRole('button', { name: 'Clear' }).click();
@@ -7476,6 +7839,12 @@ test('plans two dinners on a day, each with its own label, dishes, Save and Clea
 	await expect(page.getByLabel('Note', { exact: true })).toHaveValue('Early');
 	expect(labels()).toEqual([null]);
 	expect(dinnerRow(db, person.householdId, date)?.id).not.toBe(adultsId);
+
+	// Dinner help tells people about it, and that Move moves them all (MEA-203, MEA-303).
+	await page.getByRole('banner').getByRole('button', { name: 'Help', exact: true }).click();
+	await expect(page.getByRole('dialog', { name: 'Help: Dinner' })).toContainText(
+		"Add a dinner plans another for this day, up to 5, and asks for labels such as Kids and Adults. Tap Move at the top to move all of this day's dinners to another day. If that day has a dinner, the two days swap."
+	);
 });
 
 test("asks again for Add a dinner's labels when someone else changed the day's dinners (MEA-146)", async ({
@@ -7541,6 +7910,43 @@ test("asks again for Add a dinner's labels when someone else changed the day's d
 	await expect(sheet).toBeHidden();
 	await expect(page.getByRole('heading', { name: 'Guests' })).toBeFocused();
 	expect(labels(three)).toEqual(['Adults', 'Guests']);
+});
+
+test("opens Add a dinner, and a request's Add that asks for labels, with focus in the first label (MEA-201)", async ({
+	page,
+	db,
+	person
+}) => {
+	const sheet = page.getByRole('dialog', { name: 'Add a dinner' });
+	const firstLabel = sheet.getByLabel('Label for the dinner already planned');
+	const newLabel = sheet.getByLabel('Label for the new dinner');
+
+	// The day has one dinner, so the sheet asks for both labels, and the first is ready to type in.
+	const date = addDays(today(), 1);
+	addDinner(db, person.householdId, date);
+	await open(page, `/menu/${date}`);
+	await page.getByRole('button', { name: 'Add a dinner' }).click();
+	await expect(firstLabel).toBeFocused();
+	await page.keyboard.type('Adults');
+	await expect(firstLabel).toHaveValue('Adults');
+	await newLabel.fill('Kids');
+	await sheet.getByRole('button', { name: 'Add dinner' }).click();
+	await expect(sheet).toBeHidden();
+
+	// With two, it asks only for the new dinner's label, which is then first.
+	await page.getByRole('button', { name: 'Add a dinner' }).click();
+	await expect(firstLabel).toHaveCount(0);
+	await expect(newLabel).toBeFocused();
+	await sheet.getByRole('button', { name: 'Cancel' }).click();
+
+	// A request's Add asks for labels as Add a dinner does (6.12).
+	askFor(db, person, 'Olive Garden', { at: 1 });
+	const one = addDays(today(), 2);
+	addDinner(db, person.householdId, one);
+	await open(page, `/menu/${one}`);
+	await requestsSection(page).getByRole('button', { name: 'Add Olive Garden' }).click();
+	const labels = page.getByRole('dialog', { name: 'Add Olive Garden' });
+	await expect(labels.getByLabel('Label for the dinner already planned')).toBeFocused();
 });
 
 /** The middle of a day's row on the screen. */
@@ -9145,7 +9551,7 @@ test.describe('swiping between dates', () => {
 		await swipe(page.getByRole('banner'), -200);
 		await swipe(page.getByRole('navigation', { name: 'Main' }), -200);
 		// In a sheet, which stays open.
-		await dateButton(page).tap();
+		await moveButton(page).tap();
 		const sheet = page.getByRole('dialog', { name: 'Move to another date' });
 		await slidUp(sheet);
 		await swipe(sheet, -200);
@@ -9258,7 +9664,7 @@ test.describe('swiping between dates', () => {
 		await staysPut(page.getByRole('banner'));
 		await staysPut(page.getByRole('navigation', { name: 'Main' }));
 		await staysPut(page.getByRole('button', { name: 'Send feedback' }));
-		await dateButton(page).tap();
+		await moveButton(page).tap();
 		const sheet = page.getByRole('dialog', { name: 'Move to another date' });
 		await slidUp(sheet);
 		await staysPut(sheet.getByText('If that date already has a dinner'));
@@ -9350,6 +9756,56 @@ test.describe('swiping between dates', () => {
 		const opened = (await heading(page).boundingBox())!;
 		expect(opened.x).toBeCloseTo(stopped.x, 0);
 		expect(opened.y).toBeCloseTo(stopped.y, 0);
+	});
+
+	test('opens a planned date with its heading where the date beside stopped, Move beside it or under it (MEA-303)', async ({
+		page,
+		db,
+		person
+	}) => {
+		const date = today();
+		const [before, after] = [addDays(date, -1), addDays(date, 1)];
+		addDinner(db, person.householdId, before, { type: 'leftovers', note: 'Soup' });
+		addDinner(db, person.householdId, date, { type: 'leftovers', note: 'Pizza' });
+		addDinner(db, person.householdId, after, { type: 'leftovers', note: 'Salad' });
+
+		/** Swipes from the date shown to today, which has Today and Move, beside or under it. */
+		async function swipesToToday(across: number, side: 'previous' | 'next', moveBeside: boolean) {
+			const start = await left(heading(page));
+			const release = await holdDate(page, date);
+			const finger = await press(types(page));
+			await finger.move(across);
+			// The date beside has no Move or other buttons, though its page has.
+			await expect(beside(page, side).locator('a, button')).toHaveCount(0);
+			await finger.lift();
+			const incoming = besideHeading(page, side);
+			await expect.poll(() => offset(incoming, start)).toBe(0);
+			const stopped = await box(incoming);
+
+			release();
+			await showsDate(page, date, 'Pizza');
+			const opened = await box(heading(page));
+			const move = await box(moveButton(page));
+			if (moveBeside) expect(move.y + move.height / 2).toBeCloseTo(opened.y + opened.height / 2, 0);
+			else expect(move.y).toBeGreaterThanOrEqual(opened.y + opened.height);
+			expect(opened.x).toBeCloseTo(stopped.x, 0);
+			expect(opened.y).toBeCloseTo(stopped.y, 0);
+			expect(opened.width).toBeCloseTo(stopped.width, 0);
+			expect(opened.height).toBeCloseTo(stopped.height, 0);
+		}
+
+		// Move beside the date and Today on a wide screen, and under them on the narrowest phone,
+		// each way: to the left from the date before, and to the right from the date after.
+		for (const [width, moveBeside] of [
+			[800, true],
+			[320, false]
+		] as const) {
+			await page.setViewportSize({ width, height: 640 });
+			await open(page, `/menu/${before}`);
+			await swipesToToday(-100, 'next', moveBeside);
+			await open(page, `/menu/${after}`);
+			await swipesToToday(100, 'previous', moveBeside);
+		}
 	});
 
 	test("slides the page back into place, and opens no date, when a swipe doesn't change the date", async ({
@@ -9535,7 +9991,7 @@ test.describe('swiping between dates', () => {
 
 	/** Taps Clear and confirms it. */
 	async function clear(page: Page) {
-		await page.getByRole('button', { name: 'Clear' }).click();
+		await pickAction(page, 'Clear');
 		await page.getByRole('dialog', { name: 'Clear' }).getByRole('button', { name: 'Clear' }).click();
 	}
 
@@ -9687,6 +10143,186 @@ test.describe('swiping between dates', () => {
 			note: 'Pizza and salad'
 		});
 		expect(errors).toEqual([]);
+	});
+
+	// What's done on the date a swipe, Back or Forward opens goes at once, also while a change
+	// planning the date before is still on its way. That change's answer, whether it went through
+	// or not, never holds, sends again or drops it, and what waited for it on the date before goes
+	// with that date's page (design 7, Dinner; MEA-322).
+
+	/** The pages the details form's saves were sent from, as they're sent. */
+	function savesFrom(page: Page): string[] {
+		const sent: string[] = [];
+		page.on('request', (request) => {
+			const url = new URL(request.url());
+			if (url.search === '?/details') sent.push(url.pathname);
+		});
+		return sent;
+	}
+
+	test('saves on the next date while a type planning the date is on its way, and keeps it when the type is refused (MEA-322)', async ({
+		page,
+		db,
+		person
+	}) => {
+		const date = addDays(today(), 1);
+		const next = addDays(date, 1);
+		addDinner(db, person.householdId, next, { type: 'leftovers', note: 'Soup' });
+		const saves = savesFrom(page);
+		await open(page, `/menu/${date}`);
+		await showsDate(page, date);
+
+		// Someone plans the date after the page opened, so the type is refused. Its answer is held
+		// back while the person swipes to the next date and saves there.
+		const pizza = addDinner(db, person.householdId, date, { type: 'eat_out', note: 'Pizza' });
+		const typeAnswered = await holdAnswers(page, (url) => url.search === '?/type');
+		const typeSent = page.waitForRequest((request) => new URL(request.url()).search === '?/type');
+		await typeButton(page, 'Bringing a dish').click();
+		await typeSent;
+		await swipe(note(page), -200);
+		await showsDate(page, next, 'Soup');
+		await note(page).fill('Soup and bread');
+		await saveToWeek(page, next);
+		expect(saves).toEqual([`/menu/${next}`]);
+
+		// The refusal comes once the week shows, which reloads, and changes nothing there.
+		const reloaded = page.waitForResponse(
+			(response) => new URL(response.url()).pathname === '/menu/__data.json'
+		);
+		typeAnswered();
+		await reloaded;
+		await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sundayOf(next)}$`));
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		expect(saves).toEqual([`/menu/${next}`]);
+		expect(dinnerRows(db, person.householdId, next)).toEqual([
+			expect.objectContaining({ type: 'leftovers', note: 'Soup and bread' })
+		]);
+		expect(dinnerRows(db, person.householdId, date)).toEqual([
+			expect.objectContaining({ id: pizza, type: 'eat_out', note: 'Pizza' })
+		]);
+	});
+
+	test('changes the date Back goes to at once while a type planning the date is on its way, and sends nothing that waited there (MEA-322)', async ({
+		page,
+		db,
+		person
+	}) => {
+		const date = addDays(today(), 1);
+		const next = addDays(date, 1);
+		addDinner(db, person.householdId, next, { type: 'leftovers', note: 'Soup' });
+		const saves = savesFrom(page);
+		const questions: string[] = [];
+		page.on('dialog', (dialog) => {
+			questions.push(dialog.message());
+			void dialog.accept();
+		});
+		// Chromium's warning when a form no longer on the page is sent again, which it refuses.
+		const unsendable: string[] = [];
+		page.on('console', (message) => {
+			if (message.text().includes('the form is not connected')) unsendable.push(message.text());
+		});
+		await open(page, `/menu/${next}`);
+		await swipe(note(page), 200);
+		await showsDate(page, date);
+
+		// The type plans the date, and its answer is held back. Save, tapped meanwhile, waits for
+		// it (MEA-128), and the person goes Back to the next date, leaving what was typed.
+		const typeAnswered = await holdAnswers(
+			page,
+			(url) => url.pathname === `/menu/${date}` && url.search === '?/type'
+		);
+		await note(page).fill('Bring the big bowl');
+		await typeButton(page, 'Bringing a dish').click();
+		await expect.poll(() => dinnerRow(db, person.householdId, date)?.type).toBe('going');
+		await page.getByRole('button', { name: 'Save' }).click();
+		await page.goBack();
+		await showsDate(page, next, 'Soup');
+
+		// A type tapped there goes through at once.
+		await typeButton(page, 'Cooking at home').click();
+		await expect.poll(() => dinnerRow(db, person.householdId, next)?.type).toBe('cook');
+		await expect(typeButton(page, 'Leftovers')).toBeEnabled();
+		await expect(typeButton(page, 'Cooking at home')).toHaveAttribute('aria-pressed', 'true');
+
+		// What's typed after it stays as the first date's type goes through, which reloads.
+		await note(page).fill('Soup and bread');
+		const reloaded = page.waitForResponse(
+			(response) => new URL(response.url()).pathname === `/menu/${next}/__data.json`
+		);
+		typeAnswered();
+		await reloaded;
+		await expect(note(page)).toHaveValue('Soup and bread');
+		await expect(typeButton(page, 'Cooking at home')).toHaveAttribute('aria-pressed', 'true');
+		await expect(page.getByRole('alert')).toHaveCount(0);
+
+		// Forward to the date shows the dinner the type planned, with what was typed back in its
+		// form and not saved: the Save that waited went with that date's page.
+		await page.goForward();
+		await showsDate(page, date, 'Bring the big bowl');
+		await expect(typeButton(page, 'Bringing a dish')).toHaveAttribute('aria-pressed', 'true');
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		expect(dinnerRows(db, person.householdId, date)).toEqual([
+			expect.objectContaining({ type: 'going', note: null })
+		]);
+		expect(dinnerRows(db, person.householdId, next)).toEqual([
+			expect.objectContaining({ type: 'cook', note: 'Soup' })
+		]);
+		expect(saves).toEqual([]);
+		expect(questions).toEqual([LEAVE, LEAVE]);
+		expect(unsendable).toEqual([]);
+	});
+
+	test("shows a refusal on the date Forward goes to while a type planning the date is on its way, and nothing from the type's refusal (MEA-322)", async ({
+		page,
+		db,
+		person
+	}) => {
+		const date = addDays(today(), 1);
+		const next = addDays(date, 1);
+		const tacos = addDinner(db, person.householdId, next, { note: 'Tacos' });
+		await open(page, `/menu/${date}`);
+		await swipe(note(page), -200);
+		await showsDate(page, next, 'Tacos');
+		await page.goBack();
+		await showsDate(page, date);
+
+		// Someone plans the date after the page opened, so the type is refused. Its answer is held
+		// back while the person goes Forward.
+		const pizza = addDinner(db, person.householdId, date, { type: 'eat_out', note: 'Pizza' });
+		const typeAnswered = await holdAnswers(page, (url) => url.search === '?/type');
+		const typeSent = page.waitForRequest((request) => new URL(request.url()).search === '?/type');
+		await typeButton(page, 'Bringing a dish').click();
+		await typeSent;
+		await page.goForward();
+		await showsDate(page, next, 'Tacos');
+
+		// Someone switches the dinner to Eating out after it opened, so Rice isn't added, and the
+		// page says so straight away, as it would with nothing else on its way.
+		db.prepare("update dinners set type = 'eat_out' where id = ?").run(tacos);
+		await dishField(page).fill('Rice');
+		await addButton(page).click();
+		const refused =
+			"Rice wasn't added. Switch to Cooking at home or Bringing a dish to add dishes.";
+		await expect(page.getByRole('alert')).toHaveText([refused]);
+		await expect(page.getByRole('alert')).toBeFocused();
+
+		// The type's refusal, once it comes, leaves the message, what's typed and focus as they are.
+		await note(page).fill("Tacos at Rosa's");
+		const reloaded = page.waitForResponse(
+			(response) => new URL(response.url()).pathname === `/menu/${next}/__data.json`
+		);
+		typeAnswered();
+		await reloaded;
+		await expect(page.getByRole('alert')).toHaveText([refused]);
+		await expect(note(page)).toBeFocused();
+		await expect(note(page)).toHaveValue("Tacos at Rosa's");
+		expect(dinnerRows(db, person.householdId, date)).toEqual([
+			expect.objectContaining({ id: pizza, type: 'eat_out', note: 'Pizza' })
+		]);
+		expect(dinnerRows(db, person.householdId, next)).toEqual([
+			expect.objectContaining({ id: tacos, type: 'eat_out', note: 'Tacos' })
+		]);
+		expect(dinnerDishes(db, tacos)).toEqual([]);
 	});
 
 	test.describe('with reduced motion', () => {

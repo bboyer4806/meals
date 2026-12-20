@@ -9,6 +9,7 @@ import {
 } from '../text.ts';
 import {
 	dishesByName,
+	dishInputs,
 	importDishes,
 	type DishInput,
 	type DishName,
@@ -164,34 +165,64 @@ function readRecipe(cell: (column: Column) => string, defaultServings: number): 
 }
 
 /**
- * The file's recipes and the problems with it. Columns are matched by name ignoring case, in
- * any order; only Recipe is needed, and the names of columns that aren't recipe fields are
- * returned as `ignored`. Blank rows are left out. A quote the file never closes is the only
- * problem listed, since its cell holds the rest of the file (design 7). Reading stops at the row
- * where the cells read pass IMPORT_MAX_LENGTH (FILE_TOO_LONG), or the rows pass MAX_ROWS
- * (TOO_MANY_ROWS).
+ * What Replace saves over a recipe already in Recipes: the file's details for each column the
+ * file has, a blank cell clearing its detail, and the recipe's own for each column it doesn't
+ * have, so a file of only Recipe and Ingredients keeps the notes. The name stays as it is in
+ * Recipes (design 7; MEA-204).
+ */
+function replacement(file: DishInput, dish: DishInput, columns: ReadonlySet<Column>): DishInput {
+	const has = (column: Column) => columns.has(column);
+	return {
+		name: dish.name,
+		servings: has('Servings') ? file.servings : dish.servings,
+		prepMinutes: has('Prep (min)') ? file.prepMinutes : dish.prepMinutes,
+		cookMinutes: has('Cook (min)') ? file.cookMinutes : dish.cookMinutes,
+		tags: has('Tags') ? file.tags : dish.tags,
+		ingredients: has('Ingredients') ? file.ingredients : dish.ingredients,
+		steps: has('Steps') ? file.steps : dish.steps,
+		notes: has('Notes') ? file.notes : dish.notes,
+		source: has('Source') ? file.source : dish.source,
+		calories: has('Calories') ? file.calories : dish.calories,
+		proteinG: has('Protein (g)') ? file.proteinG : dish.proteinG,
+		carbsG: has('Carbs (g)') ? file.carbsG : dish.carbsG,
+		fatG: has('Fat (g)') ? file.fatG : dish.fatG
+	};
+}
+
+/**
+ * The file's recipes, the columns it has and the problems with it. Columns are matched by name
+ * ignoring case, in any order; only Recipe is needed, and the names of columns that aren't recipe
+ * fields are returned as `ignored`. A missing column reads as empty. Blank rows are left out. A
+ * quote the file never closes is the only problem listed, since its cell holds the rest of the
+ * file (design 7). Reading stops at the row where the cells read pass IMPORT_MAX_LENGTH
+ * (FILE_TOO_LONG), or the rows pass MAX_ROWS (TOO_MANY_ROWS).
  */
 function readFile(
 	text: string,
 	defaultServings: number
-): { recipes: FileRecipe[]; problems: Problem[]; ignored: string[] } {
+): {
+	recipes: FileRecipe[];
+	columns: ReadonlySet<Column>;
+	problems: Problem[];
+	ignored: string[];
+} {
 	const csv = parseCsv(text);
 	if (csv.kind === 'unclosed-quote') {
 		const problem = { row: csv.row, text: "a cell starts with a quote that isn't closed." };
-		return { recipes: [], problems: [problem], ignored: [] };
+		return { recipes: [], columns: new Set(), problems: [problem], ignored: [] };
 	}
 	const [header = [], ...rows] = csv.rows;
 	const problems: Problem[] = [];
 	const ignored: string[] = [];
 	if (header.some(isTooLong)) {
 		problems.push({ row: 1, text: CELL_TOO_LONG });
-		return { recipes: [], problems, ignored };
+		return { recipes: [], columns: new Set(), problems, ignored };
 	}
 	// Characters still to read, of the most one import reads.
 	let left = IMPORT_MAX_LENGTH - length(header);
 	if (left < 0) {
 		problems.push({ row: 1, text: FILE_TOO_LONG });
-		return { recipes: [], problems, ignored };
+		return { recipes: [], columns: new Set(), problems, ignored };
 	}
 	const columns = new Map<Column, number>();
 	// Columns already listed as there more than once. A column is listed once, however many
@@ -216,7 +247,7 @@ function readFile(
 	});
 	if (!columns.has('Recipe')) {
 		problems.push({ row: 1, text: 'add a Recipe column with the name of each recipe.' });
-		return { recipes: [], problems, ignored };
+		return { recipes: [], columns: new Set(columns.keys()), problems, ignored };
 	}
 
 	const recipes: FileRecipe[] = [];
@@ -263,7 +294,7 @@ function readFile(
 	if (recipes.length === 0 && problems.length === 0) {
 		problems.push({ row: 1, text: 'add a row under the header for each recipe.' });
 	}
-	return { recipes, problems, ignored };
+	return { recipes, columns: new Set(columns.keys()), problems, ignored };
 }
 
 /**
@@ -360,7 +391,10 @@ export async function importRecipeFile(
 	// The file is read before the transaction, since its lock keeps other writes waiting, such as
 	// the next app container's during a deploy. In the transaction, each name is looked up in the
 	// household's recipes and items, read once, and the recipes are saved all at once (MEA-89).
-	const { recipes, problems, ignored } = readFile(text, getHousehold(householdId).defaultServings);
+	const { recipes, columns, problems, ignored } = readFile(
+		text,
+		getHousehold(householdId).defaultServings
+	);
 	const result = transaction((): ImportResult => {
 		const items = itemsByName(householdId);
 		for (const recipe of recipes) problems.push(...archivedItemProblems(items, recipe));
@@ -393,6 +427,12 @@ export async function importRecipeFile(
 		}
 
 		const choices = new Map(duplicates.map((duplicate) => [duplicate.row, duplicate]));
+		// The recipes to replace, read all at once (MEA-89) for the details the file has no
+		// column for (MEA-204).
+		const replacing = dishInputs(
+			householdId,
+			[...dishIds].filter(([row]) => choices.get(row)?.choice === 'replace').map(([, id]) => id)
+		);
 		const saves: ImportedDish[] = [];
 		let imported = 0;
 		let replaced = 0;
@@ -403,8 +443,11 @@ export async function importRecipeFile(
 			if (duplicate?.choice === 'skip') {
 				skipped += 1;
 			} else if (duplicate?.choice === 'replace' && dishId !== undefined) {
-				// The details change, and the name and photo stay as they are in Recipes.
-				saves.push({ dishId, input: { ...recipe.data, name: duplicate.name } });
+				// Only the details the file has columns for change. The name, the photo and the other
+				// details stay as they are in Recipes (MEA-204).
+				const dish = replacing.get(dishId);
+				if (dish === undefined) throw new Error(`${duplicate.name} wasn't read`);
+				saves.push({ dishId, input: replacement(recipe.data, dish, columns) });
 				replaced += 1;
 			} else {
 				const name = duplicate ? normalizeName(duplicate.rename) : recipe.data.name;

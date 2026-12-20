@@ -4,6 +4,7 @@
 	import { reloadDinner } from '../dinner-changes.ts';
 	import { filterCopyGroups } from '../copy-groups.ts';
 	import { formatDateLabel } from '../dates.ts';
+	import { DINNER_TYPE_LABELS } from '../menu.ts';
 	import type { CopyGroup } from '../server/data/dinners.ts';
 	import { failureMessage, UNREACHABLE, WENT_WRONG } from '../submit.ts';
 	import Sheet from './Sheet.svelte';
@@ -115,9 +116,16 @@
 		return group.dishes.map((dish) => dish.dishId).join(',');
 	}
 
+	/**
+	 * How many times the group was made and when last, after the type a copy sets when it isn't
+	 * Cooking at home, such as "Bringing a dish · Made Fri, Oct 23", so nobody changes a dinner's
+	 * type without seeing it (6.9, MEA-199).
+	 */
 	function made(group: CopyGroup): string {
 		const last = group.lastMade === today ? 'today' : formatDateLabel(group.lastMade, { today });
-		return group.timesMade === 1 ? `Made ${last}` : `Made ${group.timesMade} times, last ${last}`;
+		const when =
+			group.timesMade === 1 ? `Made ${last}` : `Made ${group.timesMade} times, last ${last}`;
+		return group.type === 'cook' ? when : `${DINNER_TYPE_LABELS[group.type]} · ${when}`;
 	}
 
 	const submit: SubmitFunction = () => {
@@ -180,6 +188,9 @@
 			<p class="muted">No past dinners to copy yet.</p>
 		{:else}
 			<label class="visually-hidden" for="{uid}-search">Search by dish</label>
+			<!-- Finding a past dinner is what the sheet is for, so the search takes focus as it shows:
+			     once the past dinners have come, from Close, where opening put it, and after Back
+			     (6.9, MEA-201). -->
 			<input
 				id="{uid}-search"
 				type="search"
@@ -188,6 +199,7 @@
 				autocomplete="off"
 				bind:value={search}
 				bind:this={searchInput}
+				{@attach (input) => input.focus()}
 			/>
 			<!-- There with the search box, so a screen reader announces what each change to the search
 				leaves. Each change puts its words in as new text, so they're announced even when the

@@ -80,6 +80,8 @@ export type DishDestination = { dinnerId: number } | { labels: NewDinnerLabels }
 export type CopyGroup = {
 	/** The group's most recent dinner, which Copy uses for the type and roles. */
 	dinnerId: number;
+	/** That dinner's type, which a copy sets, so the picker can say so (6.9, MEA-199). */
+	type: DinnerType;
 	/** In role order. A copy sends their ids, so it copies exactly these dishes (6.9). */
 	dishes: { dishId: number; name: string; role: DishRole }[];
 	timesMade: number;
@@ -817,6 +819,7 @@ export function listCopyGroups(householdId: number, today: string): CopyGroup[] 
 			// The first dinner seen is the group's most recent one.
 			groups.set(key, {
 				dinnerId: dinner.id,
+				type: dinner.type,
 				dishes: dinner.dishes.sort(byRole),
 				timesMade: 1,
 				lastMade: dinner.date

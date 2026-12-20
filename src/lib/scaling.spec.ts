@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from './amounts.ts';
-import { scaleFactor, showAmount, showInBestUnit } from './scaling.ts';
+import { scaleFactor, showAmount, showInBestUnit, shownCount } from './scaling.ts';
 import { normalizeUnit } from './units.ts';
 
 describe('scaleFactor', () => {
@@ -122,6 +122,38 @@ describe('showAmount when scaled', () => {
 		expect(showAmount(3, null, 0.5)).toBe('1 1/2');
 		expect(showAmount(1, null, 1 / 3)).toBe('1/3');
 		expect(showAmount(2, null, 2)).toBe('4');
+	});
+});
+
+describe('shownCount', () => {
+	it('is the number a count shows at the recipe servings, as entered (MEA-301)', () => {
+		expect(shownCount(1, null, 1)).toBe(1);
+		expect(shownCount(2, null, 1)).toBe(2);
+		expect(shownCount(0.3, null, 1)).toBe(0.3);
+		expect(shownCount(1.006, null, 1)).toBe(1.006);
+		// Shown as "1".
+		expect(showAmount(1.0004, null, 1)).toBe('1');
+		expect(shownCount(1.0004, null, 1)).toBe(1);
+	});
+
+	it('is the rounded number a scaled count shows', () => {
+		expect(shownCount(2, null, 0.5)).toBe(1);
+		expect(shownCount(2, null, 0.25)).toBe(0.5);
+		expect(shownCount(3, null, 0.5)).toBe(1.5);
+		expect(shownCount(1, null, 0.01)).toBe(0.125);
+		// 0.9375 and 1.05 are both shown as "1".
+		expect(showAmount(1.875, null, 0.5)).toBe('1');
+		expect(shownCount(1.875, null, 0.5)).toBe(1);
+		expect(showAmount(1, null, 1.05)).toBe('1');
+		expect(shownCount(1, null, 1.05)).toBe(1);
+	});
+
+	it("is null for an amount that isn't a count: one with a unit, or none", () => {
+		expect(shownCount(1, 'cup', 1)).toBeNull();
+		expect(shownCount(1, 'cup', 0.5)).toBeNull();
+		expect(shownCount(1, 'Large can', 0.5)).toBeNull();
+		expect(shownCount(null, null, 1)).toBeNull();
+		expect(shownCount(null, null, 0.5)).toBeNull();
 	});
 });
 

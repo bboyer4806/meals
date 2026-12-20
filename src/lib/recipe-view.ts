@@ -1,4 +1,4 @@
-import { formatQuantity } from './text.ts';
+import { foldCase, formatQuantity } from './text.ts';
 
 // What the recipe pages show besides amounts and steps (design 7: Recipes, Recipe and Cooking
 // view). Amounts are in scaling.ts and steps in steps.ts.
@@ -79,6 +79,66 @@ export function groupBySection<T extends { section: string | null }>(
 		else groups.push({ section: row.section, rows: [row] });
 	}
 	return groups;
+}
+
+/**
+ * The standard items (6.13) that recipes count one at a time, each as its plural and its singular,
+ * which is the plural without its ending (MEA-301). Items that come by the can, bag or bunch, or
+ * that are too small to count, aren't here: "1 Kidney Beans" is a can, not one bean.
+ */
+export const SINGULARS: readonly (readonly [plural: string, singular: string])[] = [
+	['Apples', 'Apple'],
+	['Bananas', 'Banana'],
+	['Oranges', 'Orange'],
+	['Mandarins', 'Mandarin'],
+	['Lemons', 'Lemon'],
+	['Limes', 'Lime'],
+	['Peaches', 'Peach'],
+	['Pears', 'Pear'],
+	['Potatoes', 'Potato'],
+	['Sweet Potatoes', 'Sweet Potato'],
+	['Yellow Onions', 'Yellow Onion'],
+	['Red Onions', 'Red Onion'],
+	['Green Onions', 'Green Onion'],
+	['Tomatoes', 'Tomato'],
+	['Carrots', 'Carrot'],
+	['Cucumbers', 'Cucumber'],
+	['Bell Peppers', 'Bell Pepper'],
+	['Jalapeños', 'Jalapeño'],
+	['Avocados', 'Avocado'],
+	['Chicken Breasts', 'Chicken Breast'],
+	['Chicken Thighs', 'Chicken Thigh'],
+	['Beef Steaks', 'Beef Steak'],
+	['Pork Chops', 'Pork Chop'],
+	['Hot Dogs', 'Hot Dog'],
+	['Eggs', 'Egg'],
+	['Hamburger Buns', 'Hamburger Bun'],
+	['Hot Dog Buns', 'Hot Dog Bun'],
+	['Bagels', 'Bagel'],
+	['English Muffins', 'English Muffin'],
+	['Tortillas', 'Tortilla'],
+	['Dinner Rolls', 'Dinner Roll'],
+	['Biscuits', 'Biscuit'],
+	['Croissants', 'Croissant'],
+	['Muffins', 'Muffin']
+];
+
+// The length of each plural's ending, by the plural ignoring case.
+const endings = new Map(
+	SINGULARS.map(([plural, singular]) => [foldCase(plural), plural.length - singular.length])
+);
+
+/**
+ * An ingredient's name as shown after its amount (6.6, MEA-301): the singular of a standard item
+ * that recipes count when `count`, the number shown for an amount with no unit, is 1 or less, as
+ * in "1 Egg" and "1/2 Lemon". The whole name is matched ignoring case, as item names are (2.3),
+ * and keeps its letters, so "eggs" says "egg". Otherwise it's the name as stored: "2 Eggs",
+ * "1 cup Eggs" and "Eggs", for which `count` is null, and "1 Asparagus".
+ */
+export function ingredientName(name: string, count: number | null): string {
+	if (count === null || count > 1) return name;
+	const ending = endings.get(foldCase(name));
+	return ending === undefined ? name : name.slice(0, name.length - ending);
 }
 
 /** Nutrition per serving (Q31b), only the values that were entered. */

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import type Database from 'better-sqlite3';
 import {
+	actionsMenu,
 	addDays,
 	addDinner,
 	addItem,
@@ -10,7 +11,9 @@ import {
 	addStore,
 	expect,
 	monthDay,
+	moreActions,
 	open,
+	pickAction,
 	test,
 	today,
 	weekday
@@ -398,23 +401,31 @@ test("adds a party dinner's ingredients to a new party list from its date's page
 	label.run('Cookout', cookout);
 
 	await open(page, `/menu/${date}`);
-	// Only a dinner with dishes has it.
-	await expect(page.getByRole('button', { name: 'Add to party list' })).toHaveCount(1);
+	// Only a dinner with dishes has it, under More actions before Clear (MEA-303).
+	const familyDinner = page.getByRole('region', { name: 'Family' });
 	const cookoutDinner = page.getByRole('region', { name: 'Cookout' });
-	await cookoutDinner.getByRole('button', { name: 'Add to party list' }).click();
+	await moreActions(familyDinner).click();
+	await expect(actionsMenu(familyDinner).getByRole('button')).toHaveText(['Clear']);
+	await moreActions(cookoutDinner).click();
+	await expect(actionsMenu(cookoutDinner).getByRole('button')).toHaveText([
+		'Add to party list',
+		'Clear'
+	]);
+	await actionsMenu(cookoutDinner).getByRole('button', { name: 'Add to party list' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Add to party list' });
 	await expect(dialog).toContainText('for its 8 servings');
 	const name = `Cookout ${weekday(date)} ${monthDay(date)}`;
 	await expect(dialog.getByLabel('New list')).toHaveValue(name);
 	await dialog.getByRole('button', { name: 'Add to new list' }).click();
 	await expect(dialog).toBeHidden();
+	await expect(moreActions(cookoutDinner)).toBeFocused();
 	await expect(cookoutDinner.getByText(`Added 5 things to ${name}.`)).toBeVisible();
 	await expect(
 		cookoutDinner.getByText('Salt is on the list as 1. Set how much the party needs there.')
 	).toBeVisible();
 
 	// Again, to the list it went on: nothing changes.
-	await cookoutDinner.getByRole('button', { name: 'Add to party list' }).click();
+	await pickAction(cookoutDinner, 'Add to party list');
 	await dialog.getByRole('button', { name, exact: true }).click();
 	await expect(cookoutDinner.getByText(`Nothing was added to ${name}.`)).toBeVisible();
 	await expect(

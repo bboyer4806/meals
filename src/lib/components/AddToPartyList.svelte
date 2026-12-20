@@ -14,16 +14,20 @@
 	// servings, on one of the household's party lists, or on a new one whose name starts as the
 	// dinner's label (or Party) and date. Then it says how many things went on which list, with a
 	// link to it, and names what to look at there. It changes no dinner, so it isn't one of the
-	// page's own changes (send), and what's typed in the dinner's forms stays as it is.
+	// page's own changes (send), and what's typed in the dinner's forms stays as it is. The
+	// dinner's More actions opens its sheet (design 7, Dinner; MEA-303).
 	let {
 		dinner,
 		partyLists,
+		opener,
 		onlost
 	}: {
 		/** A dinner with dishes, as it is now. */
 		dinner: Dinner;
 		/** The household's party lists, by name. */
 		partyLists: { id: number; name: string }[];
+		/** What gets focus back after the sheet adds, as when the sheet closes. */
+		opener: HTMLElement | undefined;
 		/** Shows a failure on the page, once the dinner it was for is gone from this one. */
 		onlost: (message: string) => void;
 	} = $props();
@@ -37,13 +41,12 @@
 	let problem = $state('');
 	let name = $state('');
 	let added = $state<DinnerIngredientsAdded | null>(null);
-	let opener = $state<HTMLButtonElement>();
 
 	// Set once this is off the page, as when someone took the dinner's dishes off meanwhile.
 	let removed = false;
 	onDestroy(() => (removed = true));
 
-	function show() {
+	export function show() {
 		name = partyListNameFor(dinner.label, dinner.date);
 		problem = '';
 		open = true;
@@ -123,8 +126,8 @@
 				// back to it. They stay where they went (design 7, Dinner; MEA-315).
 				await update({ navigate: false, reset: false });
 				if (result.type !== 'success') return;
-				// SvelteKit moves focus to the top of the page after a form succeeds. The sheet's
-				// button gets it back, as when the sheet closes.
+				// SvelteKit moves focus to the top of the page after a form succeeds. What opened
+				// the sheet gets it back, as when the sheet closes.
 				await tick();
 				opener?.focus();
 			} finally {
@@ -136,8 +139,6 @@
 
 <!-- Any form sent, as the person goes on, takes the last message away. -->
 <svelte:document onsubmit={() => (added = null)} />
-
-<button type="button" onclick={show} bind:this={opener}>Add to party list</button>
 
 <Sheet bind:open title="Add to party list">
 	<p>

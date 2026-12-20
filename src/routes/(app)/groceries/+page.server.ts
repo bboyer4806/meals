@@ -131,8 +131,15 @@ function changeLine(
 }
 
 // A store's Mark all sends the lines its button in the store's sheet counted, and changes only
-// those (6.2).
-const markAllSchema = z.object({ storeId: id, ids: idList });
+// those (6.2). It takes at most 1000 characters of ids, checked before they're split, as
+// splitting a long list takes memory (MEA-237).
+const markAllSchema = z.object({
+	storeId: id,
+	ids: z
+		.string()
+		.max(1000, 'Too many items to mark at once. Mark some items individually, then try again.')
+		.pipe(idList)
+});
 
 export const actions = {
 	add: async ({ locals, request }) => {

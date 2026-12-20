@@ -48,7 +48,7 @@ Google and is invite-only.
    pantry check (6.8).
 2. **"Move to another date" on a dinner.** For "we didn't make Tuesday's dinner, let's
    do it Wednesday". A date's dinners move together (6.9); if the other date already has
-   dinners, the two dates swap them. The date at the top of the page opens it (7).
+   dinners, the two dates swap them. Move, beside the date at the top of the page, opens it (7).
 3. **Received lines stay visible until the end of the day,** checked and struck
    through. Tapping one again undoes it. This handles mis-taps in a store.
 4. **The Admin page shows the date of the last backup.** Nothing else would tell you
@@ -485,10 +485,10 @@ got; 0 until it gets the first; 6.18), `default_dish_photos_added_at` (when its 
 default dishes' photos, which happens once; empty until then; 6.19).
 The time zone is saved by its canonical name, the one Node gives it, from setup, Household and an
 AI assistant's change alike (6.17, MEA-272): `america/chicago` and `US/Central` are saved as
-`America/Chicago`. These are the names the time zone picker lists, and the names of one zone share
-one date formatter. Node keeps some older names, such as `Asia/Calcutta` for the zone IANA now
-calls `Asia/Kolkata`. Until MEA-272, a time zone was saved as sent. Each then became its canonical
-name.
+`America/Chicago`. These are the names the time zone picker sends, under labels such as "Chicago
+(Central Time)" (6.1), and the names of one zone share one date formatter. Node keeps some older
+names, such as `Asia/Calcutta` for the zone IANA now calls `Asia/Kolkata`. Until MEA-272, a time
+zone was saved as sent. Each then became its canonical name.
 
 **users:** `household_id` (empty only until they join or set up a household; 6.1), `google_sub`
 (Google's permanent account ID, unique), `email` (unique, lowercase), `name`,
@@ -636,13 +636,30 @@ and proposals at it, so revoking it deletes them too.
    household can ask a member to invite that address, reload the page and choose Join
    (MEA-213). It lists each household that invited them, by name, with Join, and for someone
    with an invite for a new household, or the admin, the form to set one up (household name,
-   usual servings, time zone). Nobody else can set up a household. Invites from several
-   households can wait there at once, and the person joins none of them, not even the first to
-   invite them, until they choose one with Join. Joining or setting up a household uses up
-   every invite for their email: each household's, and the admin's for a new household. Join
-   on an invite that was cancelled after the page opened says "That invite was cancelled." and
-   shows the invites as they are now. When none is left, the page says there's no invite
-   waiting for their address, with Use another account.
+   usual servings, starting at 4, and time zone, starting at the browser's; MEA-308). Nobody
+   else can set up a household. Invites from several households can wait there at once, and the
+   person joins none of them, not even the first to invite them, until they choose one with
+   Join. Joining or setting up a household uses up every invite for their email: each
+   household's, and the admin's for a new household. Join on an invite that was cancelled after
+   the page opened says "That invite was cancelled." and shows the invites as they are now. When
+   none is left, the page says there's no invite waiting for their address, with Use another
+   account.
+
+   Setup and Household offer the same list of time zones (MEA-308). Each shows its city, then its
+   zone's English name, with no UTC offset: "New York (Eastern Time)". The zone's name leaves out
+   "Standard" and the place Intl sometimes adds, so Phoenix is "Phoenix (Mountain Time)" and
+   Vancouver "Vancouver (Pacific Time)". A city in a region names it too, as "Knox, Indiana
+   (Central Time)", and cities Node knows by a former name show their names now, such as Kolkata
+   and Kyiv. A time zone that names no city shows as it is, such as UTC. The list goes west to
+   east by standard offset, the offset without daylight saving time, then alphabetically by city,
+   so it's in the same order all year. Setup starts at the browser's time zone and Household at
+   the household's, and what's picked stays when the page's data reloads. When the list doesn't
+   have the time zone it starts at, that one is added in its place and stays after another is
+   picked, so it can be picked again: UTC, or a browser's name for a zone Node lists by another,
+   such as Asia/Kolkata for Asia/Calcutta, which then shows that zone's label twice. Each sends
+   its name, such as America/New_York, which is saved by its canonical name (section 5). The
+   server builds the list, so the labels are the same in a browser whose time zone data names a
+   few zones differently.
 4. Members (all equal; E2) can invite by email, cancel invites, and remove other
    members. Each household's invites stand on their own, so another household's invite to
    the same email never stops one (MEA-112). Inviting fails if the email already belongs to
@@ -738,6 +755,12 @@ those still To Order (or Ordered) at that store (MEA-68). The list doesn't updat
 (Q11), so a line added there since, such as Eggs from another phone, is left for next time. The
 group then says how many lines changed: "Marked 7 Walmart items as ordered."
 
+The button sends the ids of the lines it counted, joined by commas, and Mark all takes at most
+1,000 characters of them, commas included, enough for 100 lines even when each id has 9 digits.
+The length is checked before the ids are split, since splitting a long list takes memory
+(MEA-237). A longer list marks nothing and shows no count. Instead, "Too many items to mark at
+once. Mark some items individually, then try again." shows under the add bar.
+
 ### 6.3 Default store
 
 When a line leaves To Order (to Ordered or Received), its store becomes the item's
@@ -820,6 +843,13 @@ for any line leaving To Order.
   2/3 or 3/4. Anything above zero shows as at least 1/8.
 - Custom units and counts are scaled and rounded the same way and keep their unit.
 - Ingredients with no amount are never scaled (Q33).
+- A count of 1 or less names the item in the singular when it's one of the standard items (6.13)
+  that recipes count one at a time, listed in `src/lib/recipe-view.ts`: 1 Egg, 1 Yellow Onion,
+  1/2 Lemon (MEA-301). It goes by the count shown, after rounding, so 15/16 of an egg is 1 Egg.
+  The whole name is matched, ignoring case as item names are (2.3), and keeps its letters: "eggs"
+  says "egg". Any other name shows as stored: a count above 1 (2 Eggs), an amount with a unit
+  (1 cup Eggs), no amount (Eggs), and an item with no singular listed, such as Asparagus, or
+  Kidney Beans, which come by the can, not the bean. The item keeps its name everywhere else.
 - Checklist totals (section 6.8) always use the ranges above, because a total can combine
   several recipes. The per-recipe amounts listed under a total follow the rules above.
 
@@ -892,8 +922,9 @@ Moving to an occupied date from the dinner page names its dinners and asks for c
   needs one: up to 30 characters, unique within the date ignoring case. Adding the second
   dinner asks for both labels. When clearing leaves one dinner, its label is removed. A new
   dinner starts as Cooking at home with the usual servings, an empty note and no dishes.
-- Add a dinner asks for the labels the date needs when it opens, and a reload while it's open
-  doesn't change what it asks. When Add dinner is refused, the sheet asks again from the date's
+- Add a dinner asks for the labels the date needs when it opens, with focus in the first one
+  rather than on ✕ (MEA-201), and a reload while it's open doesn't change what it asks. When Add
+  dinner is refused, the sheet asks again from the date's
   dinners as they are now, keeping what was typed (MEA-146). So when someone else added or
   cleared a dinner meanwhile, and the sheet asked for a label too many or too few, nothing is
   added, it says "This day's dinners changed. Check the labels and try again.", and the next try
@@ -906,7 +937,9 @@ Moving to an occupied date from the dinner page names its dinners and asks for c
 - **Copy a dinner** (Q3, Q30): the picker groups past dinners that have dishes by their
   exact set of non-archived dishes. Past means dated today or earlier, in the household's time
   zone (2.3), since one planned for a later date isn't made yet. Each group shows its dishes,
-  how many times it was made, and when it was last made. The most-made groups are listed
+  how many times it was made, and when it was last made. A group whose copy sets a type other
+  than Cooking at home names it first on that line, such as "Bringing a dish · Made Fri, Oct 23",
+  so nobody changes a dinner's type without seeing it (MEA-199). The most-made groups are listed
   first. Typing, up to 80 characters as in a dish name, filters to groups with a dish whose
   name matches, most recent first. After each change to the search, screen readers hear how many
   groups it leaves, such as "2 past dinners", or "No past dinners with “fish”." (MEA-171).
@@ -914,7 +947,8 @@ Moving to an occupied date from the dinner page names its dinners and asks for c
   date with Kids and Adults dinners counts as one make for each.
 - The picker asks for the groups each time it opens, rather than the date's page sending them,
   so the page and its reload after every change stay small however long the household's history
-  grows (MEA-102). Until they come, it says "Loading past dinners…". Without an answer from Meals
+  grows (MEA-102). Until they come, it says "Loading past dinners…", and once they come, focus
+  moves from ✕ to the search (MEA-201). Without an answer from Meals
   it says "Couldn't reach Meals. Check your connection and try again.", and after an error there
   "Something went wrong. Please try again." (6.11). Opening it again asks again.
 - A copy has exactly the dishes the picked group showed (MEA-85). The type and roles come from
@@ -923,8 +957,8 @@ Moving to an occupied date from the dinner page names its dinners and asks for c
   along. When no past dinner has them anymore, nothing is copied: the picker says "That dinner has
   changed. Pick one to copy again." and lists the dinners as they are now.
 - **Move to another date** (addition 2.2.2) moves all of a date's dinners, and swaps them
-  with the other date's if it has any; a date's dinners can't be moved separately. Tapping
-  the date at the top of its page opens it (7). Dragging a day onto another in the week view
+  with the other date's if it has any; a date's dinners can't be moved separately. Move, beside
+  the date at the top of its page, opens it (7). Dragging a day onto another in the week view
   does the same, with a mouse or a finger (7, Menu).
 - **Add to party list** (MEA-268) puts what a dinner's dishes need, for its servings, on a party
   list (6.15), so a party can be planned as a dinner of its own beside the family's, such as one
@@ -1167,8 +1201,9 @@ shows on both.
   "Candles is archived. Restore it on Items first." A thing's quantity can be changed and the thing
   removed, but its unit stays as it was added; another unit means removing it and adding it again.
   Things are listed by name.
-- **Add to party list**, on a date's page, puts what a dinner's dishes need on a party list, for a
-  party planned as a dinner of its own (6.9, MEA-268). It asks for the list: one the household has,
+- **Add to party list**, under a dinner's More actions on its date's page (7, Dinner), puts what
+  the dinner's dishes need on a party list, for a party planned as a dinner of its own (6.9,
+  MEA-268). It asks for the list: one the household has,
   or a new one, whose name starts as the dinner's label, or "Party" when it has none, and its date,
   such as "Party Sat Dec 6", and follows the rules for any list's name. Each ingredient is scaled by
   the dinner's servings, as saved, over its recipe's, as the recipe opened from the dinner scales it
@@ -1435,10 +1470,12 @@ apart at a glance when browsing Recipes and planning dinners (MEA-259).
 On a phone, tabs at the bottom switch between **Groceries**, **Menu** and **Recipes**. The tabs
 come last in the page, after the screen, so on every screen with them a keyboard's first Tab
 reaches Skip to tabs. It shows only while it has focus, Enter on it goes to Groceries, the first
-tab, and printing leaves it out (MEA-219). A
-header menu, More, holds Items, Grocery History, Reports, Household, What's new, Admin (admin only)
-and Sign out. It closes when one of its links is followed, with Escape or with a tap outside it, and
-that tap still goes to the page. Help sits in the header to the left of More. Every screen can be
+tab, and printing leaves it out (MEA-219). The header has Meals, which opens Groceries, on the
+left, and Help and More together on the right, in that order. It leaves out the household's name,
+which Household shows, so the name isn't repeated on every screen or cut off on a narrow phone
+(MEA-306). More opens a menu of Items, Grocery History, Reports, Household, What's new, Admin
+(admin only) and Sign out. It closes when one of its links is followed, with Escape or with a tap
+outside it, and that tap still goes to the page. Every screen can be
 left with the app's own links and buttons, such as the tab bar, a ‹ link back, or Back to Meals on
 Privacy and the plain error page (Error pages, below), since Meals opened from a phone's home
 screen has no browser Back button (8, MEA-223).
@@ -1455,7 +1492,7 @@ header does.
 | ---------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Sign in          | `/login`                             | "Sign in with Google", and above it, after a sign-in that didn't finish, why (6.1).                                                  |
 | Invite-only      | `/not-invited`                       | Shown to an account without an invite, with the email it used.                                                                      |
-| Household setup  | `/setup`                             | After signing in without a household: the households that invited them, each with Join, and for a new household, name, usual servings and time zone (6.1). |
+| Household setup  | `/setup`                             | After signing in without a household: the households that invited them, each with Join, and for a new household, name, usual servings, starting at 4, and time zone, starting at the browser's and listed by city and zone name, such as "New York (Eastern Time)" (6.1, MEA-308). |
 | Grocery list     | `/groceries`                         | See below.                                                                                                                           |
 | Grocery History  | `/groceries/history`                 | "‹ Groceries", then received lines by date, newest first, with each line’s note, searchable by item. Show older, under the newest 100, adds the next 100 below them, keeping the reader's place and the search, and adds no Back step (MEA-137). |
 | Items            | `/groceries/items`                   | "‹ Groceries", then the catalog: rename, notes, image, archive and restore. Shows each item's image, default store and when and where it was last bought. Saving, archiving or restoring an item keeps the page's address, and with it the list's search and whether it shows archived items (MEA-131). A link to one item, such as from Reports, opens its sheet (see Reports below). |
@@ -1471,7 +1508,7 @@ header does.
 | Completed requests | `/menu/completed`                  | "‹ Menu", which goes to this week, then the completed requests newest first (6.12), or "No completed requests yet.", each with its dish, linked to its recipe, or "Eating out" and the restaurant's name, then its note and "Asked by", each on a line of its own, then "Completed" and the date, such as "Completed Sat, Nov 7" (with the year when it isn't this year), and no buttons. The link under the Menu's Requests opens it (MEA-316). |
 | Pantry checklist | `/pantry`                            | Section 6.8. Hidden for now: nothing leads to it, and the page is not found.                                                         |
 | Reports          | `/reports`                           | See below.                                                                                                                           |
-| Household        | `/household`                         | Name, usual servings and time zone, where what's typed stays until Save, also when the page's data reloads (6.11, MEA-130), and each Save says "Saved.", which screen readers hear every time (MEA-172); members; invites; stores, where the store name or Add keeps focus once a store is added, for the next one (MEA-167). |
+| Household        | `/household`                         | Name, usual servings and time zone, listed as on setup (6.1, MEA-308), where what's typed stays until Save, also when the page's data reloads (6.11, MEA-130), and each Save says "Saved.", which screen readers hear every time (MEA-172); members; invites; stores, where the store name or Add keeps focus once a store is added, for the next one (MEA-167). |
 | What's new       | `/whats-new`                         | See below.                                                                                                                           |
 | Admin            | `/admin`                             | Invite households, list households with their members and invites, last backup date, send a test email, AI assistants. See below.   |
 | Connect an assistant | `/oauth/authorize`               | "Connect ChatGPT to Meals?" (or Claude): what it will be able to do, Allow and Deny. Admin only (6.17).                             |
@@ -1481,8 +1518,9 @@ header does.
 feedback" button with a speech-bubble icon at the bottom right, just above the tab bar. Pages
 leave room at the end so it never covers their last row, and printing hides it. It opens a "Send
 feedback" sheet with a Feedback box of up to 2,000 characters, a count such as "120 / 2,000"
-("You've reached the 2,000-character limit." at 2,000), an optional Screenshot, and Send. An
-empty box says "Enter your feedback". Add screenshot opens the device's photo or file picker for
+("You've reached the 2,000-character limit." at 2,000), an optional Screenshot, and Send. The
+sheet opens with focus in the Feedback box rather than on ✕ (MEA-201). An empty box says "Enter
+your feedback". Add screenshot opens the device's photo or file picker for
 one PNG or JPEG of up to 3 MB (3,000,000 bytes), which then shows as a thumbnail with Replace
 and Remove (MEA-44). A larger file says "That screenshot is over 3 MB. Choose a smaller one."
 and any other file, whatever its name says, "The screenshot must be a PNG or JPEG."; the
@@ -1782,7 +1820,13 @@ A file with no problems whose recipe names are already in
 Recipes (ignoring case, archived included) first lists those recipes, archived ones marked so,
 each with Skip (selected to start), Replace and Rename. Skip leaves the file's recipe out.
 Replace swaps the existing recipe's details for the file's, keeping its name, photo, Tried,
-ratings, dinners and archived state. Rename imports the file's recipe under a name typed there, which no
+ratings, dinners and archived state, and whatever the file has no column for (MEA-204). So a
+file of only Recipe and Ingredients changes the ingredients and keeps the servings, times, tags,
+steps, notes, source and nutrition, and a file without Ingredients keeps the ingredients, which
+can still use an archived item (6.10). A column the file has still clears a detail its cell
+leaves blank, a blank Servings being the household's usual servings. A new or renamed recipe has
+nothing to keep, so a missing column leaves its detail empty.
+Rename imports the file's recipe under a name typed there, which no
 recipe or other row may have; a name that breaks this is a problem, listed with "Fix these
 problems, then import again." The chosen file stays in the form and is sent again with the
 choices; nothing is kept between the two. The file is read first. Then, in one transaction, so
@@ -1969,10 +2013,11 @@ buttons named "Previous week" and "Next week" sit either side of the week's name
 Nov 29 to Dec 5", "Next week · Dec 6 to Dec 12" or "Last week · Nov 22 to Nov 28", or the dates
 alone for any other week. The dates have the year when it isn't this year, or when the week
 crosses into a new one, and keep together on a line of their own when they don't fit beside
-"This week" (MEA-284). The days run Sunday to Saturday (Q27b), so compact that on a 412 × 915
-phone on a Friday, with an ordinary dinner each day, the whole week, tonight's dinner included,
-fits on the first screen. Long notes and several dinners on a day still show in full, so they can
-make it longer.
+"This week" (MEA-284). The year comes once, after the last date, as in "Dec 27 to Jan 2, 2027",
+so the dates fit on a line of their own on a 320 px phone too (MEA-324). The days run Sunday to
+Saturday (Q27b), so compact that on a 412 × 915 phone on a Friday, with an ordinary dinner each
+day, the whole week, tonight's dinner included, fits on the first screen. Long notes and several
+dinners on a day still show in full, so they can make it longer.
 
 Each day before today, in the household's time zone, is one dimmed line on every week, with no
 card and nothing crossed off (MEA-284, replacing MEA-270 and MEA-278): its weekday and its date's
@@ -2067,11 +2112,15 @@ goes to + Request.
 + Request opens a sheet titled "Request" that asks "Is it a dish or a restaurant?", with Dish and
 Restaurant side by side. The one picked is filled in and shows its fields under them: Dish (with
 suggestions, or a new dish), an optional Note and Request; or Restaurant, an optional Note and
-Request. Each keeps what's typed in it until it's requested, through switching between them too.
+Request. Picking one puts focus in its Dish or Restaurant field (MEA-201). Each keeps what's typed
+in it until it's requested, through switching between them too.
 The sheet asks again each time it opens, and closing it requests nothing. The week shown stays
-open, including through Restore it and request (6.12, MEA-141). The suggestions show in the sheet
-under Dish, about four at a time with the rest scrolling, so they never cover Note or Request, and
-a tap or click elsewhere closes them once it's done, so it lands where it was aimed (MEA-151).
+open, including through Restore it and request (6.12, MEA-141). While a request is on its way,
+Request reads "Requesting…" and Restore it and request reads "Restoring…", and neither can be
+tapped again, so a slow connection doesn't look like a failed request (MEA-200). The suggestions
+show in the sheet under Dish, about four at a time with the rest scrolling, so they never cover
+Note or Request, and a tap or click elsewhere closes them once it's done, so it lands where it
+was aimed (MEA-151).
 Under Requests, on every week, a **Completed requests** link opens the completed requests (6.12)
 on a page of their own (table above; MEA-316, replacing MEA-245's section folded away under
 Requests), so the Menu doesn't grow longer as more requests are completed. It's bold, as the
@@ -2103,14 +2152,22 @@ word don't fit beside them, such as on a 320 px phone, so its words stay whole (
 shows the photo each
 recipe has when its data loads, so one added, replaced or removed shows once the day reloads
 (6.11). Eating out has a Restaurant field, with "Where to go" as its
-hint, in place of servings and dishes (MEA-58; 6.9). Actions: Copy a dinner, Add to party list on
-a dinner with dishes (6.15), and Clear. A date
+hint, in place of servings and dishes (MEA-58; 6.9). Under each dinner, Copy a dinner and **More
+actions** share a row, also on a 320 px phone; a date with no dinner has Copy a dinner alone, across
+the row (MEA-303). More actions opens a dropdown under it, ending at its right edge, over what's
+below: Add to party list on a dinner with dishes (6.15), then Clear in the danger color, or Clear
+alone on a dinner without dishes. Each opens its sheet as before, for that dinner only, and Cancel
+there changes nothing. Picking one, More actions again, a tap outside the dropdown, Escape, or
+opening another dropdown, such as another dinner's More actions or the header's More, closes it.
+With a keyboard, Tab goes through its actions, and Escape there gives focus back to More actions,
+as closing an action's sheet does. When it opens near the bottom of the
+screen, the page scrolls just far enough to show it above the tab bar. A date
 with more than one dinner shows them all on its one page, in the order they were added, each with its own label
 (as a heading, and a Label field saved with its servings and note), type, dishes, servings,
-note, Copy a dinner, Add to party list and Clear; changing one never changes another (6.9). A planned date has
-**Add a dinner** until it has 5. On a planned date,
-the date at the top is a button, with an icon, that opens Move to another date; on a date
-with no dinner it's plain text. A date with no dinner says "Not planned yet" and shows Cooking
+note, Copy a dinner and More actions; changing one never changes another (6.9). A planned date has
+**Add a dinner** until it has 5. The date at the top is plain text. On a planned date, **Move**,
+with a calendar icon, ends the date's row, after any Today, or the next row when the date and Today
+leave it no room, and opens Move to another date (2.2.2); a date with no dinner has no Move (MEA-303). A date with no dinner says "Not planned yet" and shows Cooking
 at home selected, with its servings and note ready to fill in, unsaved (6.9). Under the dinners,
 **Requests** lists the Menu's active requests: a dish request's Add puts its dish on one of the
 date's dinners, and a restaurant request's Add makes a new Eating out dinner there, and each
@@ -2131,9 +2188,11 @@ why, and the types show what's saved (MEA-145). On a date with no dinner, what's
 done while the change that plans it is still on its way, such as picking a dish or tapping Save
 just after a type, waits for it, then goes to the dinner it planned as if done then, so quick
 changes in a row all go through; a switch that would now take a dish off asks first. When that
-change is refused, what waited isn't sent, and the page says why (MEA-128). Save on the servings
-or restaurant and note goes to the dinner's week, where that dinner's line says "Saved" for 3
-seconds, scrolled so that line is on screen, clear of the header and tabs; on a date with no
+change is refused, what waited isn't sent, and the page says why (MEA-128). Only what's done on
+that date waits for it, and what waited isn't sent once the person has left it by a swipe, Back
+or Forward, as leaving asks about anything typed and Back brings it back (MEA-322). Save on the
+servings or restaurant and note goes to the dinner's week, where that dinner's line says "Saved"
+for 3 seconds, scrolled so that line is on screen, clear of the header and tabs; on a date with no
 dinner it plans it as the type shown. A day before today is one line for all its dinners, and a
 card's only dinner is the whole card, either of which goes to the middle of the screen (MEA-192),
 and a card taller than the screen, as with a long note, shows its top, with "Saved", just under
@@ -2192,11 +2251,12 @@ down over its first 10 pixels, as the week's days do (MEA-318). Only the page mo
 the tab bar and the feedback button stay put, and the page never scrolls sideways. Beside it is the
 top of the next date's page on the right, or the previous date's on the left: ‹ Week of with its
 week, its date as its heading shows it, and Today when it's today, at the top of the screen however
-far down the page is scrolled. It has no links or buttons, and screen readers skip it. Past the
+far down the page is scrolled. It has no links or buttons, Move included, and screen readers skip it. Past the
 first or last date, nothing is beside the page, and a swipe toward it slides the page back and
 opens no date. When the finger lifts from a swipe that changes the date, the page slides on until
 the date beside is in its place, and that date opens as tapping that day on the week opens it, with
-a Back step and the page at its top, so its heading is where the date beside stopped. If it's still
+a Back step and the page at its top, so its heading is where the date beside stopped, Move or no
+Move, also on a 320 px phone (MEA-303). If it's still
 loading once in place, it's dimmed until it shows. Leaving with something typed asks first, as
 above, before the page slides on, and Cancel slides it back with what was typed still there. A
 swipe that doesn't change the date, as when it's short or slanted, becomes a pinch or is
@@ -2209,7 +2269,9 @@ opens another date leaves that date's page as the person has it (MEA-319). A ref
 Clear after someone put another dinner on the date, or a dish added after someone switched the
 dinner to Eating out, says nothing there, and a Clear that goes through leaves focus where the
 person put it, not on that date's heading or "Not planned yet." Going back to the first date shows
-its dinners as they are now, with no message.
+its dinners as they are now, with no message. What's done on the other date goes at once, also
+while a change that plans the first date is still on its way, and that change's answer, whether it
+went through or not, never holds, sends again or drops it (MEA-322).
 
 **Reports.** Five reports show a household its habits from what Meals already keeps, the Menu and
 Grocery History, so nobody tracks anything new (MEA-14). More opens it. They're stacked on one page
@@ -2256,14 +2318,21 @@ the household's own data (4.5).
 **What's new.** What each release changed, newest first, in words for the people using the
 app; every household sees the same page. Each release's heading is its version, such as "1.2"
 for the "Meals 1.2" sprint, then "Released" with its date and one line per change people will
-notice. Internal changes, such as tests or instruction files, aren't listed, and the page never
-says "sprint". Releases live in `src/lib/whats-new.ts`, and when a sprint closes, one pull
-request adds its release. When the person hasn't seen the newest release and it came out after
-the day their account was created (in the household's time zone), a dot, read by screen readers
-as "new", shows on More and on What's new. What they've seen is the release in their
-`whats_new_seen` and every release below it in the list, which tells apart releases on the same
-day: someone who saw 1.3 still gets a dot for 1.4 (MEA-25). Opening the page records the newest
-release's version, which clears the dot on every device. The link doesn't preload on hover, as
+notice. On a phone and on a computer alike, the three newest releases show in full, or every
+release when there are fewer than three. Each older one is folded to a header of its version, its
+"Released" line and an arrow that points down while its lines show (MEA-304). A tap or click
+anywhere on that header, out to the card's edges, or Enter or Space while it has focus, shows or
+hides its lines, and screen readers hear whether it's expanded. Each opens and closes on its own,
+leaving the others as they are, and nothing keeps which are open: they're all folded whenever
+the page opens, such as from More, by going Back to it or by reloading it. Internal changes, such
+as tests or instruction files, aren't listed, and the page never says "sprint". Releases live in
+`src/lib/whats-new.ts`, and when a sprint closes, one pull request adds its release. When the
+person hasn't seen the newest release and it came out after the day their account was created (in
+the household's time zone), a dot, read by screen readers as "new", shows on More and on What's
+new. What they've seen is the release in their `whats_new_seen` and every release below it in the
+list, which tells apart releases on the same day: someone who saw 1.3 still gets a dot for 1.4
+(MEA-25). Opening the page records the newest release's version, which clears the dot on every
+device; opening or closing a release on it records nothing. The link doesn't preload on hover, as
 that would run the page's load and clear the dot without anyone opening it.
 
 **Admin.** Only the `ADMIN_EMAIL` account can open it (4.5). Its sections are Backups, Email, AI

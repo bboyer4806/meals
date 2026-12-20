@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { timeZoneOptions } from '#lib/dates.ts';
 import { requireHousehold } from '#lib/server/auth/guards.ts';
 import {
 	cancelInvite,
@@ -30,7 +31,7 @@ export function load({ locals }) {
 		members: listMembers(user.householdId),
 		invites: listInvites(user.householdId),
 		stores: listStores(user.householdId),
-		timeZones: Intl.supportedValuesOf('timeZone')
+		timeZones: timeZoneOptions(Date.now())
 	};
 }
 
