@@ -295,7 +295,7 @@
 					>
 						<input type="hidden" name="id" value={thing.id} />
 						<button class="quiet" aria-label="Add to Groceries: {thing.itemName}" {disabled}>
-							Add to Groceries
+							Add
 						</button>
 					</form>
 				{/if}
@@ -512,11 +512,10 @@
 		color: var(--muted);
 	}
 
-	/* Under the thing's text, lined up with it. */
+	/* At the end of the thing's row, keeping its width, so a long name or amount wraps beside it
+	   (design 7, Party list; MEA-296). */
 	.to-groceries {
-		flex-basis: 100%;
-		padding-left: var(--tap);
-		margin-top: -0.5rem;
+		flex: none;
 	}
 
 	.actions {
