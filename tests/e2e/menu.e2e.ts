@@ -3518,9 +3518,10 @@ test('copies a past dinner from the most-made list or by searching a dish name',
 		'Pancakes',
 		'Fried rice'
 	]);
+	// A group whose copy sets a type other than Cooking at home names it first (MEA-199).
 	await expect(groups.locator('.made')).toHaveText([
 		`Made 3 times, last ${madeOn(ago(6))}`,
-		`Made 2 times, last ${madeOn(ago(2))}`,
+		`Bringing a dish · Made 2 times, last ${madeOn(ago(2))}`,
 		'Made today',
 		`Made ${madeOn(ago(1))}`
 	]);
