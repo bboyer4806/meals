@@ -56,6 +56,13 @@ async function newTexts(status: Locator): Promise<() => Promise<string[]>> {
 	return () => added.jsonValue();
 }
 
+/** Checks that the time zone picker shows `label` and sends `id` (design 6.1, MEA-308). */
+async function expectTimeZone(page: Page, id: string, label: string) {
+	const timeZone = page.getByLabel('Time zone');
+	await expect(timeZone).toHaveValue(id);
+	await expect(timeZone.locator('option:checked')).toHaveText(label);
+}
+
 /**
  * An email address longer than a small phone is wide, unique to the test, in one word that can't
  * wrap at a space or a hyphen.
@@ -89,15 +96,21 @@ test('sets up a household on first sign-in', async ({ page, db, context, baseURL
 	await open(page, '/groceries');
 	await expect(page).toHaveURL(/\/setup$/);
 	await page.getByLabel('Household name').fill('The Robins');
-	await page.getByLabel('Usual number of servings').fill('3');
-	await page.getByLabel('Time zone').selectOption('America/Denver');
+	// Servings start at 4, and can be changed (6.1, MEA-308).
+	const servings = page.getByLabel('Usual number of servings');
+	await expect(servings).toHaveValue('4');
+	await servings.fill('3');
+	await page.getByLabel('Time zone').selectOption('Denver (Mountain Time)');
 	await page.getByRole('button', { name: 'Create household' }).click();
 
 	await expect(page).toHaveURL(/\/groceries$/);
-	// Household shows the name, and the header leaves it out (design 7; MEA-306).
+	// Household shows the name, and the header leaves it out (design 7; MEA-306). It shows the
+	// servings and time zone saved, the time zone by its city and zone name (MEA-308).
 	await open(page, '/household');
 	await expect(page.getByLabel('Household name')).toHaveValue('The Robins');
 	await expect(page.getByRole('banner')).not.toContainText('The Robins');
+	await expect(page.getByLabel('Usual number of servings')).toHaveValue('3');
+	await expectTimeZone(page, 'America/Denver', 'Denver (Mountain Time)');
 	const household = db
 		.prepare('select h.* from households h join users u on u.household_id = h.id where u.id = ?')
 		.get(userId) as { id: number };
@@ -143,6 +156,59 @@ test('sets up a household on first sign-in', async ({ page, db, context, baseURL
 	await expect
 		.poll(() => pie.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth))
 		.toBe(400);
+});
+
+test.describe('on a phone whose time zone has another name', () => {
+	// Chromium calls it Asia/Calcutta, as Node's list does.
+	test.use({ timezoneId: 'Asia/Kolkata' });
+
+	test("sets up a household with 4 servings in the phone's time zone (MEA-308)", async ({
+		page,
+		db,
+		context,
+		baseURL
+	}) => {
+		const { userId } = addNewcomer(db, { startInvite: true });
+		await signInAs(db, context, baseURL, userId);
+		await open(page, '/setup');
+		await page.getByLabel('Household name').fill('The Wrens');
+		await expect(page.getByLabel('Usual number of servings')).toHaveValue('4');
+		// Labeled Kolkata, the city's name now, though Node names the zone Asia/Calcutta.
+		await expectTimeZone(page, 'Asia/Calcutta', 'Kolkata (India Time)');
+		await page.getByRole('button', { name: 'Create household' }).click();
+		await expect(page).toHaveURL(/\/groceries$/);
+
+		const household = db.prepare(
+			'select default_servings, time_zone from households h join users u on u.household_id = h.id where u.id = ?'
+		);
+		expect(household.get(userId)).toEqual({ default_servings: 4, time_zone: 'Asia/Calcutta' });
+		await open(page, '/household');
+		await expect(page.getByLabel('Usual number of servings')).toHaveValue('4');
+		await expectTimeZone(page, 'Asia/Calcutta', 'Kolkata (India Time)');
+	});
+});
+
+test('keeps the servings and time zone picked on setup when it says what to fix (MEA-308)', async ({
+	page,
+	db,
+	context,
+	baseURL
+}) => {
+	const { userId } = addNewcomer(db, { startInvite: true });
+	await signInAs(db, context, baseURL, userId);
+	await open(page, '/setup');
+	const servings = page.getByLabel('Usual number of servings');
+	await servings.fill('6');
+	await page.getByLabel('Time zone').selectOption('Denver (Mountain Time)');
+
+	// A name of only spaces is refused once it's sent, and the page's data reloads (6.1).
+	await page.getByLabel('Household name').fill('   ');
+	const reloaded = page.waitForResponse((response) => response.url().includes('/__data.json'));
+	await page.getByRole('button', { name: 'Create household' }).click();
+	await expect(page.getByRole('alert')).toHaveText('Enter a household name');
+	await reloaded;
+	await expect(servings).toHaveValue('6');
+	await expectTimeZone(page, 'America/Denver', 'Denver (Mountain Time)');
 });
 
 test('asks someone invited by more than one household which to join (MEA-112)', async ({
@@ -233,6 +299,45 @@ test('keeps typed settings through the page reloading until Save (MEA-130)', asy
 		time_zone: 'America/Denver'
 	});
 	await expect(name).toHaveValue('The Robins');
+});
+
+test('lists time zones by city and zone name, west to east, with the one saved picked (MEA-308)', async ({
+	page,
+	db,
+	person
+}) => {
+	await open(page, '/household');
+	// The person fixture's household is in America/Chicago.
+	await expectTimeZone(page, 'America/Chicago', 'Chicago (Central Time)');
+	const timeZone = page.getByLabel('Time zone');
+	const across = [
+		'Honolulu (Hawaii-Aleutian Time)',
+		'Anchorage (Alaska Time)',
+		'Los Angeles (Pacific Time)',
+		'Denver (Mountain Time)',
+		'Phoenix (Mountain Time)',
+		'Chicago (Central Time)',
+		'New York (Eastern Time)',
+		'London (United Kingdom Time)',
+		'Paris (Central European Time)'
+	];
+	const labels = await timeZone.locator('option').allTextContents();
+	expect(labels.filter((label) => across.includes(label))).toEqual(across);
+
+	// UTC, which isn't in that list, shows as UTC, in its place. It stays there after another time
+	// zone is picked, so it can be picked again, and saves as it is.
+	db.prepare("update households set time_zone = 'UTC' where id = ?").run(person.householdId);
+	await open(page, '/household');
+	await expectTimeZone(page, 'UTC', 'UTC');
+	await timeZone.selectOption('Paris (Central European Time)');
+	const around = ['London (United Kingdom Time)', 'UTC', 'Paris (Central European Time)'];
+	const withUtc = await timeZone.locator('option').allTextContents();
+	expect(withUtc.filter((label) => around.includes(label))).toEqual(around);
+	await timeZone.selectOption('UTC');
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(card(page, 'Settings').getByRole('status')).toHaveText('Saved.');
+	const saved = db.prepare('select time_zone from households where id = ?').pluck();
+	expect(saved.get(person.householdId)).toBe('UTC');
 });
 
 // Its status came with "Saved." as focus went back to the start of the page, which screen readers
