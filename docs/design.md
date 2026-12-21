@@ -2466,9 +2466,10 @@ Warmer and food-themed (Q39), following the phone's light or dark setting:
   the page back to its top.
 - Contrast themes: a Windows contrast theme puts its own colors in place of the page's, and
   what's selected still shows. A dinner's type, Dish or Restaurant in the Menu's + Request
-  (MEA-302), the tags Recipes is filtered by and the highlighted suggestion are filled in with the
-  theme's colors for something selected, and the current tab keeps its bar along the top
-  (MEA-229).
+  (MEA-302), the tags Recipes is filtered by, Recipes' current view and Reports' current period
+  (MEA-312) and the highlighted suggestion are filled in with the theme's colors for something
+  selected, and the current tab keeps its bar along the top (MEA-229). The dot for something new
+  on More and What's new (7) shows in the theme's color for what's highlighted (MEA-312).
 - Home screen: added to a phone's home screen, Meals shows the tomato from `static/favicon.svg`
   and opens as an app, without the browser's address bar or Back button (MEA-223). iPhone shows
   `static/apple-touch-icon.png`, 180 px on the light theme's cream, since iOS shows a home-screen
