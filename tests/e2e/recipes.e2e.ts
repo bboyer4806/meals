@@ -334,6 +334,54 @@ test('creates a recipe with every field on a phone, with a photo', async ({ page
 	);
 });
 
+test("shows the household's other tags only while someone works on the tags (MEA-210)", async ({
+	page,
+	db,
+	person
+}) => {
+	addRecipe(db, person.householdId, { name: 'Pancakes', tags: ['Baking', 'Breakfast', 'Quick'] });
+	const chiliId = addRecipe(db, person.householdId, {
+		name: 'Chili',
+		tags: ['Dinner'],
+		ingredients: [{ item: 'Ground beef', amount: 1, unit: 'lb' }]
+	});
+	await open(page, `/recipes/${chiliId}/edit`);
+	const tags = page.getByLabel('Tags');
+	const suggestions = page.getByRole('list', { name: 'Add a tag' });
+	const add = (tag: string) => suggestions.getByRole('button', { name: `Add ${tag}` });
+
+	// The other tags don't show until someone works on the tags.
+	await expect(tags).toHaveValue('Dinner');
+	await expect(suggestions).toHaveCount(0);
+	await tags.click();
+	await expect(suggestions.getByRole('button')).toHaveText(['+ Baking', '+ Breakfast', '+ Quick']);
+
+	// A tag tapped or chosen with the keyboard is added, and the next one in its place has focus.
+	await add('Baking').click();
+	await expect(tags).toHaveValue('Dinner, Baking');
+	await expect(add('Breakfast')).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(tags).toHaveValue('Dinner, Baking, Breakfast');
+	await expect(add('Quick')).toBeFocused();
+	// Leaving the last one takes them away.
+	await page.keyboard.press('Tab');
+	await expect(suggestions).toHaveCount(0);
+
+	// A tag partly typed keeps the ones that finish it after focus leaves, but a new one doesn't.
+	await tags.fill('Dinner, q');
+	await page.getByLabel('Steps').click();
+	await expect(page.getByLabel('Steps')).toBeFocused();
+	await expect(suggestions.getByRole('button')).toHaveText(['+ Quick']);
+	await tags.fill('Dinner, Game day');
+	await expect(suggestions.getByRole('button')).toHaveText(['+ Baking', '+ Breakfast', '+ Quick']);
+
+	// They go once a tap elsewhere is let go, so it lands on what was under it as it started, even
+	// when it's held a moment, as people do.
+	await page.getByRole('button', { name: 'Add ingredient' }).click({ delay: 100 });
+	await expect(ingredientRow(page, 2).getByRole('combobox', { name: 'Item' })).toBeFocused();
+	await expect(suggestions).toHaveCount(0);
+});
+
 test('keeps everything typed when the name is taken, and offers to restore an archived one', async ({
 	page,
 	db,
