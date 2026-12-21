@@ -15,7 +15,7 @@
 	import { failureMessage } from '#lib/submit.ts';
 	import { tick } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { reloadDinner, stillShowing } from '../dinner-changes.ts';
+	import { finishedElsewhere, reloadDinner, stillShowing } from '../dinner-changes.ts';
 	import {
 		DINNER_TYPES,
 		DINNER_TYPE_LABELS,
@@ -200,8 +200,11 @@
 		savingType = type;
 		typeError = '';
 		const hadFocus = formElement.contains(document.activeElement);
+		const showing = stillShowing();
 		return async ({ result, update }) => {
 			try {
+				// Once another page shows, the answer leaves it as the person has it (MEA-323).
+				if (await finishedElsewhere(result, showing)) return;
 				switchOpen = false;
 				if (result.type === 'failure') {
 					typeError = failureMessage(result.data);
@@ -226,10 +229,11 @@
 
 	// Clearing removes the actions it was among, so the page moves focus. The form drops what was
 	// typed for the cleared dinner. Once another date's page shows, after a swipe, Back or Forward,
-	// the answer leaves it as the person has it: no message, and focus stays (MEA-319).
+	// the answer leaves it as the person has it: no message, and focus stays (MEA-319, MEA-323).
 	const submitClear: SubmitFunction = () => {
 		const showing = stillShowing();
 		return async ({ result, update }) => {
+			if (await finishedElsewhere(result, showing)) return;
 			if (result.type === 'failure') {
 				// Someone put another dinner on this date meanwhile, so this one isn't cleared, and
 				// the page shows that dinner under the message. update() would show the message on
@@ -238,8 +242,6 @@
 				if (showing()) onlost(failureMessage(result.data));
 				return;
 			}
-			// update() would move focus to the top of another date's page.
-			if (!showing()) return reloadDinner();
 			// As with the type, someone who left the page meanwhile stays where they went.
 			await update({ navigate: false, reset: false });
 			if (result.type !== 'success' || !showing()) return;

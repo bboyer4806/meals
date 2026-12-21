@@ -2,7 +2,7 @@
 	import { onDestroy, tick } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
-	import { stillShowing } from '../dinner-changes.ts';
+	import { finishedElsewhere, stillShowing } from '../dinner-changes.ts';
 	import { partyListNameFor } from '../menu.ts';
 	import type { Dinner } from '../server/data/dinners.ts';
 	import type { DinnerIngredientsAdded } from '../server/data/party-lists.ts';
@@ -90,6 +90,9 @@
 		const showing = stillShowing();
 		return async ({ result, update }) => {
 			try {
+				// Once another page shows, the answer leaves it as the person has it, with focus where
+				// they put it (MEA-323).
+				if (await finishedElsewhere(result, showing)) return;
 				if (result.type === 'failure' || (result.type === 'error' && result.status === 404)) {
 					// Someone may have changed the dinner or the party lists since the page showed them,
 					// so it shows them as they are now. When that takes the dinner off this form, the

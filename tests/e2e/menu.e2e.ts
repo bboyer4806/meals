@@ -3259,6 +3259,23 @@ function brokeOn(date: string) {
 /** No answer from Meals, as when the connection drops (design 6.11, MEA-111). */
 const dropped = (route: Route) => route.abort('internetdisconnected');
 
+/**
+ * What SvelteKit answers when the date's action refuses the change with `error`, as when someone
+ * else changed the dinner meanwhile. Its data is as devalue writes it (fixtures.ts, answerAction).
+ */
+function refusedWith(date: string, error: string) {
+	return (route: Route) =>
+		route.fulfill({
+			status: 400,
+			json: {
+				type: 'failure',
+				status: 400,
+				location: `/menu/${date}`,
+				data: JSON.stringify([{ error: 1 }, error])
+			}
+		});
+}
+
 test('stays on the week, which shows the date planned again, when Save finishes after leaving (MEA-320)', async ({
 	page,
 	db,
@@ -3361,6 +3378,34 @@ test('stays on the week, with no error page, when Save or Move gets an error or 
 	await expect(page.getByLabel('Note', { exact: true })).toHaveValue('Chili');
 	expect(dinnerRow(db, person.householdId, next)).toMatchObject({ id: dinnerId });
 	expect(errors).toEqual([]);
+});
+
+// While the date's page still shows, an error from Meals, or no answer, for one of its changes
+// shows the error page there, as before (design 7, Dinner; MEA-323).
+test('shows the error page on the date when a change there gets an error or no answer while it shows (MEA-323)', async ({
+	page,
+	db,
+	person
+}) => {
+	const date = addDays(today(), 1);
+	addDinner(db, person.householdId, date, { note: 'Pizza' });
+	const wentWrong = page.getByRole('heading', {
+		name: 'Something went wrong. Please try again.'
+	});
+
+	await open(page, `/menu/${date}`);
+	await page.route((url) => url.search === '?/type', brokeOn(date));
+	await typeButton(page, 'Leftovers').click();
+	await expect(wentWrong).toBeVisible();
+	await expect(page).toHaveURL(new RegExp(`/menu/${date}$`));
+
+	await open(page, `/menu/${date}`);
+	await page.route((url) => url.search === '?/addDish', dropped);
+	await dishField(page).fill('Rice');
+	await addButton(page).click();
+	await expect(wentWrong).toBeVisible();
+	await expect(page).toHaveURL(new RegExp(`/menu/${date}$`));
+	expect(dinnerRow(db, person.householdId, date)?.type).toBe('cook');
 });
 
 test('asks once before leaving a day with several dinners, naming each with something typed (MEA-126)', async ({
@@ -10324,6 +10369,421 @@ test.describe('swiping between dates', () => {
 			expect.objectContaining({ id: tacos, type: 'eat_out', note: 'Tacos' })
 		]);
 		expect(dinnerDishes(db, tacos)).toEqual([]);
+	});
+
+	// Each change on a date's page that finishes once the person went to another date, by a swipe,
+	// Back or Forward, or left for the week, leaves where they went as they have it: what they
+	// typed and focus stay, with no message and no error page. One that went through shows back on
+	// its date (design 7, Dinner; MEA-323).
+
+	/** A change made on a date's page. */
+	type LateChange = {
+		/** What the person does, as the tests' titles say it. */
+		name: string;
+		/** The form action it sends, as in ?/type. */
+		action: string;
+		/**
+		 * Puts what the change needs on `date`, which has nothing planned, and gives what the change
+		 * changes, as stored.
+		 */
+		seed: (db: Database.Database, person: Person, date: string) => () => unknown;
+		/** Makes the change on the date's page. */
+		make: (page: Page) => Promise<unknown>;
+		/** Checks that `date`'s page shows the change. */
+		shows: (page: Page, date: string) => Promise<void>;
+	};
+	type Person = { userId: number; householdId: number };
+
+	const lateChanges: LateChange[] = [
+		{
+			name: 'the type',
+			action: 'type',
+			seed: (db, { householdId }, date) => {
+				addDinner(db, householdId, date, { note: 'Pizza' });
+				return () => dinnerRow(db, householdId, date)?.type;
+			},
+			make: (page) => typeButton(page, 'Leftovers').click(),
+			shows: (page) =>
+				expect(typeButton(page, 'Leftovers')).toHaveAttribute('aria-pressed', 'true')
+		},
+		{
+			name: 'Copy a dinner',
+			action: 'copy',
+			seed: (db, { householdId }, date) => {
+				const rice = addRecipe(db, householdId, { name: 'Rice' });
+				addDinner(db, householdId, addDays(today(), -1), { dishes: [[rice, 'main']] });
+				const dinnerId = addDinner(db, householdId, date, { note: 'Pizza' });
+				return () => dinnerDishes(db, dinnerId);
+			},
+			make: async (page) => {
+				await page.getByRole('button', { name: 'Copy a dinner' }).click();
+				await page
+					.getByRole('dialog', { name: 'Copy a dinner' })
+					.getByRole('button', { name: /^Rice/ })
+					.click();
+			},
+			shows: (page) => expect(dishLinks(page)).toHaveText(['Rice'])
+		},
+		{
+			name: 'Add a dinner',
+			action: 'addDinner',
+			seed: (db, { householdId }, date) => {
+				addDinner(db, householdId, date, { note: 'Pizza' });
+				return () => dinnerRows(db, householdId, date).map((dinner) => dinner.label);
+			},
+			make: async (page) => {
+				await page.getByRole('button', { name: 'Add a dinner' }).click();
+				const sheet = page.getByRole('dialog', { name: 'Add a dinner' });
+				await sheet.getByLabel('Label for the dinner already planned').fill('Early');
+				await sheet.getByLabel('Label for the new dinner').fill('Late');
+				await sheet.getByRole('button', { name: 'Add dinner' }).click();
+			},
+			shows: async (page) => {
+				await expect(page.getByRole('heading', { name: 'Early', exact: true })).toBeVisible();
+				await expect(page.getByRole('heading', { name: 'Late', exact: true })).toBeVisible();
+			}
+		},
+		{
+			name: 'adding a dish',
+			action: 'addDish',
+			seed: (db, { householdId }, date) => {
+				const dinnerId = addDinner(db, householdId, date, { note: 'Pizza' });
+				return () => dinnerDishes(db, dinnerId);
+			},
+			make: async (page) => {
+				await dishField(page).fill('Rice');
+				await addButton(page).click();
+			},
+			shows: (page) => expect(dishLinks(page)).toHaveText(['Rice'])
+		},
+		{
+			name: 'restoring an archived dish',
+			action: 'restoreDish',
+			seed: (db, { householdId }, date) => {
+				addRecipe(db, householdId, { name: 'Banana bread', archived: true });
+				const dinnerId = addDinner(db, householdId, date, { note: 'Pizza' });
+				return () => dinnerDishes(db, dinnerId);
+			},
+			make: async (page) => {
+				await dishField(page).fill('banana bread');
+				await page.getByRole('option', { name: 'Add “banana bread” as a new dish' }).click();
+				await page
+					.getByRole('dialog', { name: 'Banana bread' })
+					.getByRole('button', { name: 'Restore it and add' })
+					.click();
+			},
+			shows: (page) => expect(dishLinks(page)).toHaveText(['Banana bread'])
+		},
+		{
+			name: "a dish's role",
+			action: 'role',
+			seed: (db, { householdId }, date) => {
+				const tacos = addRecipe(db, householdId, { name: 'Tacos' });
+				const rice = addRecipe(db, householdId, { name: 'Rice' });
+				const dinnerId = addDinner(db, householdId, date, {
+					dishes: [
+						[tacos, 'main'],
+						[rice, 'side']
+					]
+				});
+				return () => dinnerDishes(db, dinnerId);
+			},
+			make: (page) => page.getByLabel('Role for Rice').selectOption('dessert'),
+			shows: (page) => expect(page.getByLabel('Role for Rice')).toHaveValue('dessert')
+		},
+		{
+			name: "a dish's Remove",
+			action: 'removeDish',
+			seed: (db, { householdId }, date) => {
+				const tacos = addRecipe(db, householdId, { name: 'Tacos' });
+				const rice = addRecipe(db, householdId, { name: 'Rice' });
+				const dinnerId = addDinner(db, householdId, date, {
+					dishes: [
+						[tacos, 'main'],
+						[rice, 'side']
+					]
+				});
+				return () => dinnerDishes(db, dinnerId);
+			},
+			make: (page) => page.getByRole('button', { name: 'Remove Rice' }).click(),
+			shows: (page) => expect(dishLinks(page)).toHaveText(['Tacos'])
+		},
+		{
+			name: "a request's Add",
+			action: 'promoteDishRequest',
+			seed: (db, person, date) => {
+				const gumbo = addRecipe(db, person.householdId, { name: 'Gumbo' });
+				askFor(db, person, 'Gumbo', { dishId: gumbo });
+				addDinner(db, person.householdId, date, { note: 'Pizza' });
+				return () => requestIds(db, person.householdId);
+			},
+			make: (page) => requestsSection(page).getByRole('button', { name: 'Add Gumbo' }).click(),
+			shows: (page) => expect(dishLinks(page)).toHaveText(['Gumbo'])
+		},
+		{
+			name: 'Remove request',
+			action: 'removeRequest',
+			seed: (db, person, date) => {
+				const lasagna = addRecipe(db, person.householdId, { name: 'Lasagna' });
+				askFor(db, person, 'Lasagna', { dishId: lasagna });
+				addDinner(db, person.householdId, date, { dishes: [[lasagna, 'main']] });
+				return () => requestIds(db, person.householdId);
+			},
+			// Add offers Remove request, since the dish is already on the dinner (MEA-198).
+			make: async (page) => {
+				await requestsSection(page).getByRole('button', { name: 'Add Lasagna' }).click();
+				await requestsSection(page).getByRole('button', { name: 'Remove request' }).click();
+			},
+			shows: (page) => expect(requestsSection(page).getByText('No requests yet.')).toBeVisible()
+		},
+		{
+			name: "a request's Edit",
+			action: 'editRequest',
+			seed: (db, person, date) => {
+				const gumbo = addRecipe(db, person.householdId, { name: 'Gumbo' });
+				const requestId = askFor(db, person, 'Gumbo', { dishId: gumbo, note: 'Spicy' });
+				addDinner(db, person.householdId, date, { note: 'Pizza' });
+				return () => requestRow(db, requestId).note;
+			},
+			make: async (page) => {
+				await requestsSection(page).getByRole('button', { name: 'Edit Gumbo' }).click();
+				await editSheet(page).getByLabel('Note (optional)').fill('Extra spicy');
+				await editSheet(page).getByRole('button', { name: 'Save', exact: true }).click();
+			},
+			shows: (page) => expect(requestsSection(page).getByText('Extra spicy')).toBeVisible()
+		},
+		{
+			name: 'Add to party list',
+			action: 'addToNewPartyList',
+			seed: (db, { householdId }, date) => {
+				const burgers = addRecipe(db, householdId, {
+					name: 'Burgers',
+					ingredients: [{ item: 'Buns', amount: 4 }]
+				});
+				addDinner(db, householdId, date, { dishes: [[burgers, 'main']] });
+				return () =>
+					db.prepare('select name from party_lists where household_id = ?').all(householdId);
+			},
+			make: async (page) => {
+				await pickAction(page, 'Add to party list');
+				await page
+					.getByRole('dialog', { name: 'Add to party list' })
+					.getByRole('button', { name: 'Add to new list' })
+					.click();
+			},
+			// The sheet offers the list it made.
+			shows: async (page, date) => {
+				await pickAction(page, 'Add to party list');
+				await expect(
+					page
+						.getByRole('dialog', { name: 'Add to party list' })
+						.getByRole('button', { name: `Party ${weekday(date)} ${monthDay(date)}` })
+				).toBeVisible();
+			}
+		},
+		{
+			name: 'Clear',
+			action: 'clear',
+			seed: (db, { householdId }, date) => {
+				addDinner(db, householdId, date, { note: 'Pizza' });
+				return () => dinnerRow(db, householdId, date);
+			},
+			make: (page) => clear(page),
+			shows: (page) => expect(page.getByText('Not planned yet.')).toBeVisible()
+		}
+	];
+
+	/** Two dinners on the date, Kids and Adults, so its last dinner has a heading to focus. */
+	function kidsAndAdults(db: Database.Database, householdId: number, date: string) {
+		const kids = addDinner(db, householdId, date, { type: 'leftovers', note: 'Soup' });
+		const adults = addDinner(db, householdId, date, { type: 'leftovers', note: 'Stew' });
+		labelDinner(db, kids, 'Kids');
+		labelDinner(db, adults, 'Adults');
+	}
+
+	/** The Kids dinner's note, on a date kidsAndAdults planned. */
+	function kidsNote(page: Page) {
+		return page
+			.getByRole('region', { name: 'Kids', exact: true })
+			.getByLabel('Note', { exact: true });
+	}
+
+	/** Closes the sheet the change was made in, if it's open, so the person can swipe or go on. */
+	async function closeSheet(page: Page) {
+		const sheet = page.locator('dialog[open]');
+		if ((await sheet.count()) > 0) await sheet.getByRole('button', { name: 'Close' }).click();
+	}
+
+	/**
+	 * Swipes the date's page across its heading, at the top of the page, which a change made
+	 * further down, such as a request's Add, scrolled away.
+	 */
+	async function swipeFromTop(page: Page, across: number) {
+		await page.evaluate(() => window.scrollTo(0, 0));
+		await swipe(heading(page), across);
+	}
+
+	/** Collects what the page throws. */
+	function thrown(page: Page): string[] {
+		const errors: string[] = [];
+		page.on('pageerror', (error) => errors.push(error.message));
+		return errors;
+	}
+
+	/**
+	 * Makes the change on the date's page with its request held back, then goes to `to` with
+	 * `leave` and types in its Kids note, which keeps focus. Lets the request through, or gives it
+	 * `answer`, and once the page has had time to deal with the answer, checks that `to` is as the
+	 * person has it: what they typed, focus where they put it, no message and no error page.
+	 */
+	async function finishesOn(
+		page: Page,
+		change: LateChange,
+		to: string,
+		leave: () => Promise<unknown>,
+		answer?: (route: Route) => Promise<void>
+	): Promise<void> {
+		const typed = `Soup, with ${change.action} on its way`;
+		const held = await changeThenLeave(
+			page,
+			change.action,
+			() => change.make(page),
+			async () => {
+				await leave();
+				await expect(heading(page)).toHaveText(dateHeading(to));
+				await kidsNote(page).fill(typed);
+			},
+			answer
+		);
+		await held.response();
+		// Time for the page to show anything it would (MEA-320).
+		await page.waitForTimeout(500);
+		await expect(page).toHaveURL(new RegExp(`/menu/${to}$`));
+		await expect(heading(page)).toHaveText(dateHeading(to));
+		await expect(kidsNote(page)).toHaveValue(typed);
+		await expect(kidsNote(page)).toBeFocused();
+		await expect(page.getByRole('alert')).toHaveCount(0);
+	}
+
+	for (const change of lateChanges) {
+		test(`leaves the date Back or a swipe opens as the person has it when ${change.name}, still on its way, is refused or goes through, and shows it back on its date (MEA-323)`, async ({
+			page,
+			db,
+			person
+		}) => {
+			const date = addDays(today(), 1);
+			const next = addDays(date, 1);
+			const stored = change.seed(db, person, date);
+			const before = stored();
+			kidsAndAdults(db, person.householdId, next);
+			// Leaving the next date with its note typed asks, and goes.
+			page.on('dialog', (dialog) => void dialog.accept());
+			const errors = thrown(page);
+			await open(page, `/menu/${next}`);
+			await swipeFromTop(page, 200);
+			await expect(heading(page)).toHaveText(dateHeading(date));
+
+			// Refused after Back: nothing changed, and Forward shows the date with no message.
+			await finishesOn(page, change, next, () => page.goBack(), refusedWith(date, CHANGED));
+			expect(stored()).toEqual(before);
+			await page.goForward();
+			await expect(heading(page)).toHaveText(dateHeading(date));
+			await expect(page.getByRole('alert')).toHaveCount(0);
+
+			// Goes through after a swipe, and shows once the person swipes back to its date.
+			await finishesOn(page, change, next, async () => {
+				await closeSheet(page);
+				await swipeFromTop(page, -200);
+			});
+			expect(stored()).not.toEqual(before);
+			await swipeFromTop(page, 200);
+			await expect(heading(page)).toHaveText(dateHeading(date));
+			await change.shows(page, date);
+			expect(errors).toEqual([]);
+		});
+
+		test(`shows no error page on the date Forward opens or on the week when ${change.name}, still on its way, gets an error or no answer (MEA-323)`, async ({
+			page,
+			db,
+			person
+		}) => {
+			const date = addDays(today(), 1);
+			const next = addDays(date, 1);
+			const stored = change.seed(db, person, date);
+			const before = stored();
+			kidsAndAdults(db, person.householdId, next);
+			page.on('dialog', (dialog) => void dialog.accept());
+			const errors = thrown(page);
+			await open(page, `/menu/${date}`);
+			await swipeFromTop(page, -200);
+			await expect(heading(page)).toHaveText(dateHeading(next));
+			await page.goBack();
+			await expect(heading(page)).toHaveText(dateHeading(date));
+
+			// An error from Meals after Forward.
+			await finishesOn(page, change, next, () => page.goForward(), brokeOn(date));
+			await page.goBack();
+			await expect(heading(page)).toHaveText(dateHeading(date));
+
+			// No answer after leaving for the week, where focus stays on the day the person picked.
+			const held = await changeThenLeave(
+				page,
+				change.action,
+				() => change.make(page),
+				async () => {
+					await closeSheet(page);
+					await page.getByRole('link', { name: weekOf(date) }).click();
+					await day(page, date).focus();
+				},
+				dropped
+			);
+			await held.response();
+			await page.waitForTimeout(500);
+			await expect(page).toHaveURL(new RegExp(`/menu\\?week=${sundayOf(date)}$`));
+			await expect(day(page, date)).toBeFocused();
+			await expect(
+				page.getByRole('heading', { name: 'Something went wrong. Please try again.' })
+			).toHaveCount(0);
+			expect(stored()).toEqual(before);
+			expect(errors).toEqual([]);
+		});
+	}
+
+	test('keeps the date two swipes on as the person has it when Add a dinner, still on its way, goes through, and shows it back on its date (MEA-323)', async ({
+		page,
+		db,
+		person
+	}) => {
+		const addingDinner = lateChanges.find((change) => change.action === 'addDinner')!;
+		const date = addDays(today(), 1);
+		const [next, after] = [addDays(date, 1), addDays(date, 2)];
+		addingDinner.seed(db, person, date);
+		addDinner(db, person.householdId, next, { type: 'leftovers', note: 'Soup' });
+		kidsAndAdults(db, person.householdId, after);
+		page.on('dialog', (dialog) => void dialog.accept());
+		const errors = thrown(page);
+		await open(page, `/menu/${date}`);
+
+		// Focus stays in the Kids note, not on the last dinner of the date it's on.
+		await finishesOn(page, addingDinner, after, async () => {
+			await closeSheet(page);
+			await swipeFromTop(page, -200);
+			await showsDate(page, next, 'Soup');
+			await swipeFromTop(page, -200);
+		});
+		expect(dinnerRows(db, person.householdId, date).map((dinner) => dinner.label)).toEqual([
+			'Early',
+			'Late'
+		]);
+
+		// The date between, and then the first date, which shows the new dinner.
+		await page.goBack();
+		await showsDate(page, next, 'Soup');
+		await expect(page.getByRole('alert')).toHaveCount(0);
+		await page.goBack();
+		await expect(heading(page)).toHaveText(dateHeading(date));
+		await addingDinner.shows(page, date);
+		expect(errors).toEqual([]);
 	});
 
 	test.describe('with reduced motion', () => {

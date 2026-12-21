@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { failureMessage } from '#lib/submit.ts';
 	import { enhance, type SubmitFunction } from '$app/forms';
-	import { reloadDinner } from '../dinner-changes.ts';
+	import { finishedElsewhere, reloadDinner, stillShowing } from '../dinner-changes.ts';
 	import { DAY_CHANGED, DINNER_CHANGED } from '../menu.ts';
 	import DinnerLabels from './DinnerLabels.svelte';
 	import Sheet from './Sheet.svelte';
@@ -40,7 +40,9 @@
 
 	const submit: SubmitFunction = () => {
 		problem = '';
+		const showing = stillShowing();
 		return async ({ result, update }) => {
+			if (await finishedElsewhere(result, showing)) return;
 			if (result.type === 'failure') {
 				const error = failureMessage(result.data);
 				problem = error === DINNER_CHANGED ? DAY_CHANGED : error;
@@ -54,7 +56,9 @@
 			// Landing on the action's address would take someone who left the page meanwhile back
 			// to it. They stay where they went (design 7, Dinner; MEA-315).
 			await update({ navigate: false, reset: false });
-			if (result.type === 'success') onadded();
+			// Focus goes to the new dinner only while its date shows, not to the last dinner of the
+			// date a swipe, Back or Forward opened meanwhile (MEA-323).
+			if (result.type === 'success' && showing()) onadded();
 		};
 	};
 </script>

@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
+	import { finishedElsewhere } from '../dinner-changes.ts';
 	import { REQUEST_NAME_MAX, REQUEST_NOTE_MAX } from '../menu.ts';
 	import type { DishRequest } from '../server/data/requests.ts';
 	import ItemInput from './ItemInput.svelte';
@@ -14,10 +15,17 @@
 	// nothing, and the next Edit starts again from the request as it is. The fields stop taking
 	// characters at their limit, pasted text included, and say so while they're full.
 	let {
-		dishes
+		dishes,
+		stillShowing = () => () => true
 	}: {
 		/** The household's active dishes, for the dish name's suggestions. */
 		dishes: { id: number; name: string; timesAdded: number }[];
+		/**
+		 * On a date's page, called as a save is sent, gives what says whether that date's page still
+		 * shows, so a save that finishes once it doesn't leaves the page the person went to as they
+		 * have it (design 7, Dinner; MEA-323). The Menu's saves finish where the person is.
+		 */
+		stillShowing?: () => () => boolean;
 	} = $props();
 
 	const uid = $props.id();
@@ -67,8 +75,10 @@
 		saving = true;
 		problem = '';
 		const sent = { name, note };
+		const showing = stillShowing();
 		return async ({ result, update }) => {
 			try {
+				if (await finishedElsewhere(result, showing)) return;
 				const message = failureIn(result);
 				if (message !== null) {
 					problem = message;
@@ -114,8 +124,10 @@
 		if (restoring) return cancel();
 		restoring = true;
 		restoreProblem = '';
+		const showing = stillShowing();
 		return async ({ result, update }) => {
 			try {
+				if (await finishedElsewhere(result, showing)) return;
 				const message = failureIn(result);
 				if (message !== null) {
 					restoreProblem = message;
