@@ -5786,8 +5786,9 @@ test('requests a new name, adding it to Recipes and linking to it', async ({
 	await expect(link).toHaveAttribute('href', `/recipes/${dish.id}`);
 	await link.click();
 	await expect(page.getByRole('heading', { name: 'Shrimp boil' })).toBeVisible();
+	// With no recipe yet, its card on Recipes has no Recipe badge (2.1.1).
 	await page.goto('/recipes');
-	await expect(page.getByRole('link', { name: /Shrimp boil/ })).toContainText('No recipe');
+	await expect(page.getByRole('link', { name: /Shrimp boil/ })).toHaveAccessibleName('Shrimp boil');
 });
 
 test('offers to restore an archived dish typed in a request', async ({ page, db, person }) => {

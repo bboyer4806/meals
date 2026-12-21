@@ -31,8 +31,10 @@ Google and is invite-only.
 
 1. **The Recipes page lists every dish.** In Q2 I said it would list only dishes with
    recipe details. Any rule for "has details" makes a recipe vanish from the list while
-   you're still writing it. Instead every dish is listed, and dishes with no ingredients
-   and no steps are labeled "No recipe".
+   you're still writing it. Instead every dish is listed, and dishes with ingredients or
+   steps are labeled "Recipe"; a photo, tags, times or notes alone don't count. Until
+   MEA-298, dishes with neither were labeled "No recipe" instead, which was most of the list
+   once every household started with 80 dishes by name only (6.18).
 2. **Checklist totals are shown in one unit.** The Q32c example said "1 cup + 2 tbsp".
    Totals use the same display rule as scaled amounts ("1 1/8 cups"), and each line
    lists the amount for each recipe underneath ("1 cup for Pound cake, Tue" and
@@ -1058,8 +1060,8 @@ when someone else checked it off first, the row says "This line was already rece
   asker's name (6.1). Showing who asked is an exception to section 12, for requests only.
 - The dish field suggests the household's active dishes and offers a new one, like adding a
   dish to a dinner (6.9). Every dish request links to a recipe. A name that matches an active
-  dish, ignoring case, links to it. Any other name adds a dish to Recipes with that name and the
-  household's usual servings, labeled "No recipe", and links to it. A name that matches an
+  dish, ignoring case, links to it. Any other name adds a dish to Recipes with that name, the
+  household's usual servings and no recipe yet (2.1.1), and links to it. A name that matches an
   archived dish asks "Chili is archived. Restore it and request it?" with **Restore it and
   request**, which restores it and adds the request, and **Cancel**, which adds nothing (6.10).
 - A recipe's page also has **Request** (MEA-41; section 7, "Recipe"), which adds a request for
@@ -1477,10 +1479,10 @@ by name only, so people can plan dinners before writing any recipe (MEA-258). Th
 is easy to review; dishes have no categories, and a dish's role is set per dinner (Q29).
 
 - Each is added as a dish made by name from the Menu or a request is (2.3, 6.12): a name and the
-  household's usual servings, with no ingredients, steps or anything else, so Recipes labels it
-  "No recipe" (2.1.1). The original 80 but Sloppy Joes then get a photo (6.19). They're ordinary
-  dishes: suggested for dinners and requests, given a recipe, renamed, archived and restored like
-  any other.
+  household's usual servings, with no ingredients, steps or anything else, so Recipes doesn't
+  label it "Recipe" (2.1.1). The original 80 but Sloppy Joes then get a photo (6.19). They're
+  ordinary dishes: suggested for dinners and requests, given a recipe, renamed, archived and
+  restored like any other.
 - A new household gets them as it's set up (6.1), with its standard items (6.13): it's set up with
   all of them or not at all. A household set up before them gets them when the app starts, and so
   does one set up on the old version during a deploy (4.4), at the next start.
@@ -1564,7 +1566,7 @@ header does.
 | Items            | `/groceries/items`                   | "‹ Groceries", then the catalog: rename, notes, image, archive and restore. Shows each item's image, default store and when and where it was last bought, the household's own items first and the standard items it hasn't used under More items (see below). Saving, archiving or restoring an item keeps the page's address, and with it the list's search and whether it shows archived items (MEA-131). A link to one item, such as from Reports, opens its sheet (see Reports below), under More items too. |
 | Party lists      | `/groceries/parties`                 | "‹ Groceries", then New list and the household's party lists, each with how many of its things are bought (6.15). |
 | Party list       | `/groceries/parties/[id]`            | "‹ Party lists", the name with Edit, an add form, Add all to Groceries, and the things with their circles, amounts, and what's bought and on Groceries (6.15). A thing with more to put on Groceries has Add to Groceries at the end of its row, beside its name and amount rather than on a line of its own. It shows as "Add", and screen readers hear it as "Add to Groceries: Napkins". A long name or amount wraps beside it, also on a 320 px phone (MEA-296). Tapping a thing opens a sheet with its quantity, Save and Remove. When a thing's circle or Add to Groceries finds that someone else removed it, the list doesn't reload, so the row stays where it was, with its buttons dimmed, and says "This item has been removed by a user" until the list next reloads, as the Grocery list does (MEA-136, MEA-280). Its sheets say the same, and the list reloads behind them. |
-| Recipes          | `/recipes`                           | Search by name, filter by tags, sort by name or rating, or group by when each was last on the Menu (see below), photo thumbnails, total time, the "No recipe" label, the household's rating ("★ 4.5 (2)", which screen readers hear as "Rated 4.5 by 2 people", MEA-175) in the upper right of rated recipes, a "Tried" badge in the bottom right of tried recipes, Import and New recipe. |
+| Recipes          | `/recipes`                           | Search by name, filter by tags, sort by name or rating, or group by when each was last on the Menu (see below), photo thumbnails, total time, a "Recipe" badge under the name and details of recipes with ingredients or steps (2.1.1; MEA-298), the household's rating ("★ 4.5 (2)", which screen readers hear as "Rated 4.5 by 2 people", MEA-175) in the upper right of rated recipes, a "Tried" badge in the bottom right of tried recipes, Import and New recipe. |
 | Import recipes   | `/recipes/import`                    | See below.                                                                                                                           |
 | Recipe           | `/recipes/[id]`                      | See below.                                                                                                                           |
 | Edit recipe      | `/recipes/new`, `/recipes/[id]/edit` | See below.                                                                                                                           |
@@ -1956,7 +1958,7 @@ and on a 448 × 843 phone the ingredients start on the first screen (MEA-285).
 "‹ Recipes" goes to the Recipes list with no search or filters, sorted by name, even when the
 recipe was opened from a dinner. Then the photo, full width and cropped to 16:9, and the name with
 **Edit** at its right in the quiet style, as on a party list. A long name wraps, and Edit stays
-beside it. It's the page's only Edit, "No recipe" ones included, and opens the editor with the
+beside it. It's the page's only Edit, even with no recipe yet, and opens the editor with the
 servings shown when the page has a servings control (MEA-156), and without them otherwise. On an
 archived recipe, the Archived badge and **Restore** sit under the name. Under them, a line has the
 household's average, rounded to the nearest half star, with the number of ratings, such as
@@ -1967,7 +1969,7 @@ in words instead, such as "Rated 4.5 by 2 people" or "Rated 4 by 1 person", here
 **Cook** and **Request** share a row: Cook, the page's only primary button, fills it, and Request
 keeps its own width. Cook shows for a recipe with ingredients or steps, and opens the cooking view
 at the servings shown. Request asks for the dish on the Menu's Requests (6.12), on any recipe that
-isn't archived, "No recipe" ones included. It saves as soon as it's tapped, and the page stays at
+isn't archived, even with no recipe yet. It saves as soon as it's tapped, and the page stays at
 the servings shown. A recipe with any active request says "Requested" in its place, and the row
 stays as tall as Cook, so that doesn't move the page. When only one of them shows, it starts the
 row.

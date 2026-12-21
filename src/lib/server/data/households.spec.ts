@@ -468,7 +468,7 @@ describe('default dishes', () => {
 		const householdId = createHousehold(newcomer(), ADMIN, servings, NOW);
 		expect(allDishes(householdId)).toEqual(added(householdId, DEFAULT_DISHES, 3, NOW));
 		expect(getHousehold(householdId).defaultDishesRevision).toBe(RELEASED);
-		// Recipes lists them all, each labeled "No recipe" (2.1.1).
+		// Recipes lists them all, none labeled "Recipe" (2.1.1).
 		const recipes = listDishes(householdId, ACTIVE);
 		expect(recipes).toHaveLength(80);
 		expect(recipes.filter((dish) => dish.hasRecipe)).toEqual([]);
