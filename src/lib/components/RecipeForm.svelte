@@ -159,8 +159,18 @@
 	async function show(failure: RecipeFailure, sent: EditorRow[]) {
 		setProblems(failure, sent);
 		await tick();
-		if (failure.error !== undefined) problemElement?.focus();
-		else formElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+		if (failure.error !== undefined) {
+			problemElement?.focus();
+			return;
+		}
+		const field = formElement.querySelector<HTMLElement>('[aria-invalid="true"]');
+		if (!field) return;
+		field.focus();
+		// The last of what describes the field is under it: its problem, or for Tags the help under
+		// that. The page scrolls to show that above the bar too, so the problem shows whole however
+		// many lines it takes (MEA-299).
+		const described = field.getAttribute('aria-describedby')!.split(' ').at(-1)!;
+		showAboveBar(field, document.getElementById(described)!);
 	}
 
 	/** Marks a field invalid and described by its problem, when it has one. */
@@ -255,6 +265,62 @@
 			}
 		};
 	};
+
+	// Save and Cancel stay on screen in a bar just above the tab bar, so the recipe can be saved or
+	// left from anywhere in it (design 7, Edit recipe; MEA-299). A phone's keyboard covers the
+	// bottom of the window, shortening the visual viewport, the part of the page on screen, and
+	// leaves the page and the tab bar under it. So the bar keeps to the visual viewport, as a sheet
+	// does (MEA-277): fit gives it the visual viewport's bottom, measured from the top of the
+	// window, and it sits just above the keyboard while that's open.
+	let bar: HTMLDivElement;
+	// How far above the bottom of the window the bar is, in pixels.
+	let raised = 0;
+
+	// The pixels left between what the page shows above the bar and the bar, room for a focus ring,
+	// as a sheet leaves between the field being typed in and a phone's keyboard.
+	const BAR_GAP = 8;
+
+	/**
+	 * Scrolls the page just far enough to show `first` to `last` above the bar, but no further than
+	 * keeps the top of `first` clear of the sticky header.
+	 */
+	function showAboveBar(first: Element, last: Element) {
+		const top = Math.max(
+			window.visualViewport!.offsetTop,
+			parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
+		);
+		const hidden = last.getBoundingClientRect().bottom + BAR_GAP - bar.getBoundingClientRect().top;
+		const scroll = Math.min(hidden, first.getBoundingClientRect().top - top);
+		if (scroll > 0) window.scrollBy(0, scroll);
+	}
+
+	/**
+	 * Puts the bar above the keyboard, or the tab bar when it's closed. A keyboard that opens or
+	 * grows can leave the field being typed in under the bar, so the page then scrolls just far
+	 * enough to show the field above it. Only then: scrolling the page by hand is left alone.
+	 */
+	function fit(event?: Event) {
+		const viewport = window.visualViewport!;
+		bar.style.setProperty('--visible-bottom', `${viewport.offsetTop + viewport.height}px`);
+		const was = raised;
+		raised = parseFloat(getComputedStyle(bar).bottom);
+		if (event?.type !== 'resize' || raised <= was) return;
+		const field = document.activeElement;
+		if (field && formElement.contains(field) && !bar.contains(field)) showAboveBar(field, field);
+	}
+
+	// As the editor opens, and as the keyboard opens, closes or changes size, and as the browser
+	// moves the visual viewport within the window, such as to show a focused field.
+	$effect(() => {
+		fit();
+		const viewport = window.visualViewport!;
+		viewport.addEventListener('resize', fit);
+		viewport.addEventListener('scroll', fit);
+		return () => {
+			viewport.removeEventListener('resize', fit);
+			viewport.removeEventListener('scroll', fit);
+		};
+	});
 
 	// Enter in a one-line field goes to the next field, as a phone's Next key does, rather than
 	// saving a recipe that's half typed. An item field's suggestions use Enter first.
@@ -447,7 +513,9 @@
 		</div>
 	</section>
 
-	<div class="actions">
+	<!-- The bar of Save and Cancel, fixed at the bottom of the screen (fit). Still the form's last
+	controls, so Tab and screen readers reach them after the nutrition, as before. -->
+	<div class="actions no-print" bind:this={bar}>
 		<button class="primary" disabled={!ready || saving || preparingPhoto}>
 			{saving ? 'Saving…' : 'Save'}
 		</button>
@@ -534,9 +602,29 @@
 		gap: 0.75rem 0.5rem;
 	}
 
+	/* Just above the tab bar and the 1px border along its top, or above a phone's keyboard while
+	   it's open (fit). Under the header, the tab bar, the feedback button and Couldn't refresh, so
+	   the More menu opens over it, and under item suggestions and sheets. Its buttons line up with
+	   the cards above, the page's 40rem less its 1rem padding on each side, keep clear of a phone's
+	   rounded corners and notch, and leave room at the right end for the feedback button, 1rem
+	   from the edge of the screen, which sits in the bar (design 7, Edit recipe; MEA-299). */
 	.actions {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: max(
+			var(--tabs-height) + 1px + env(safe-area-inset-bottom),
+			100% - var(--visible-bottom, 100%)
+		);
+		z-index: 10;
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 0.5rem;
+		min-height: var(--editor-bar-height);
+		padding-block: 0.75rem;
+		padding-inline: max(1rem + env(safe-area-inset-left), 50% - 19rem)
+			max(1rem + env(safe-area-inset-right), 50% - 19rem, 1.5rem + var(--feedback-size));
+		border-top: 1px solid var(--border);
+		background: var(--bg);
 	}
 </style>

@@ -85,4 +85,12 @@
 		box-shadow: var(--shadow);
 		font-weight: 600;
 	}
+
+	/* On the recipe editor, the feedback button sits in a bar of Save and Cancel just above the tab
+	   bar, so this shows above that bar instead of over Save (design 7, Edit recipe; MEA-299). */
+	:global(:root:has(#recipe-form)) .stale {
+		bottom: calc(
+			var(--tabs-height) + 1px + var(--editor-bar-height) + 0.75rem + env(safe-area-inset-bottom)
+		);
+	}
 </style>

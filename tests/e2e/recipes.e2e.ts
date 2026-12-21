@@ -15,9 +15,11 @@ import {
 	dayLabel,
 	dropActions,
 	expect,
+	keyboard,
 	lineCount,
 	makeJpeg,
 	open,
+	pan,
 	paragraph,
 	photoFile,
 	signInAs,
@@ -3603,4 +3605,345 @@ test('puts the servings control under Ingredients on a phone too narrow for it b
 			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 		)
 	).toBe(0);
+});
+
+// The editor keeps Save and Cancel on screen, in a bar just above the tab bar, or above a phone's
+// keyboard while it's open, with the feedback button at its right end (design 7, Edit recipe;
+// MEA-299).
+
+const saveButton = (page: Page) => page.getByRole('button', { name: 'Save', exact: true });
+const cancelLink = (page: Page) => page.getByRole('link', { name: 'Cancel', exact: true });
+/** The bar Save and Cancel are in. */
+const saveBar = (page: Page) => saveButton(page).locator('..');
+const feedbackButton = (page: Page) => page.getByRole('button', { name: 'Send feedback' });
+const tabBar = (page: Page) => page.getByRole('navigation', { name: 'Main' });
+
+/** Nine ingredients, which put the editor's Save several screens down a phone without the bar. */
+const longRecipe = {
+	name: 'Meatballs',
+	ingredients: [
+		'Ground beef',
+		'Onion',
+		'Garlic',
+		'Bread crumbs',
+		'Parmesan cheese',
+		'Olive oil',
+		'Yellow onions',
+		'Crushed tomatoes',
+		'Basil'
+	].map((item) => ({ item, amount: 1, unit: 'cup' }))
+};
+
+/** Where the element is on the screen. */
+async function boxOf(locator: Locator): Promise<Box> {
+	return (await locator.boundingBox())!;
+}
+
+/** Where the element ends on the screen. */
+async function bottomOf(locator: Locator): Promise<number> {
+	const { y, height } = await boxOf(locator);
+	return y + height;
+}
+
+/** Whether nothing covers the middle of the element, so a tap there reaches it. */
+function uncovered(locator: Locator) {
+	return locator.evaluate((element) => {
+		const box = element.getBoundingClientRect();
+		const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+		return top !== null && element.contains(top);
+	});
+}
+
+/** Scrolls the page `at` of the way down: 0 at its top, 1 at its end. */
+async function scrollPart(page: Page, at: number) {
+	await page.evaluate((at) => {
+		const end = document.documentElement.scrollHeight - window.innerHeight;
+		window.scrollTo(0, at * end);
+	}, at);
+}
+
+/**
+ * Save and Cancel show whole in their bar, which ends at `bottom` on the screen, each a tap
+ * target, uncovered and clear of the feedback button.
+ */
+async function expectSaveBar(page: Page, bottom: number) {
+	const bar = await boxOf(saveBar(page));
+	expect(bar.y + bar.height).toBe(bottom);
+	const feedback = await boxOf(feedbackButton(page));
+	for (const control of [saveButton(page), cancelLink(page)]) {
+		const shown = await boxOf(control);
+		expect(shown.y).toBeGreaterThan(bar.y);
+		expect(shown.y + shown.height).toBeLessThan(bar.y + bar.height);
+		expect(shown.height).toBeGreaterThanOrEqual(44);
+		expect(overlap(shown, feedback)).toBe(false);
+		expect(await uncovered(control)).toBe(true);
+	}
+}
+
+/** The end of the editor, its last field included, shows above the bar. */
+async function expectEndAboveBar(page: Page) {
+	await scrollPart(page, 1);
+	const nutrition = await boxOf(section(page, 'Nutrition per serving'));
+	expect(nutrition.y + nutrition.height).toBeLessThanOrEqual((await boxOf(saveBar(page))).y);
+}
+
+test('keeps Save and Cancel on screen above the tab bar, from the top of a long recipe to its end (MEA-299)', async ({
+	page,
+	db,
+	person
+}) => {
+	const dishId = addRecipe(db, person.householdId, longRecipe);
+	for (const path of [`/recipes/${dishId}/edit`, '/recipes/new']) {
+		await open(page, path);
+		// One Save and one Cancel, with Save still the main action.
+		await expect(saveButton(page)).toHaveCount(1);
+		await expect(cancelLink(page)).toHaveCount(1);
+		await expect(saveButton(page)).toHaveClass(/\bprimary\b/);
+		await expect(cancelLink(page)).not.toHaveClass(/\bprimary\b/);
+
+		// At the top of the editor, partway down and at its end, the bar is just above the tab
+		// bar, with the feedback button beside Cancel, uncovered.
+		const tabsTop = (await boxOf(tabBar(page))).y;
+		for (const at of [0, 0.5, 1]) {
+			await scrollPart(page, at);
+			await expectSaveBar(page, tabsTop);
+			expect(await uncovered(feedbackButton(page))).toBe(true);
+		}
+		await expectEndAboveBar(page);
+	}
+
+	// Cancel still returns to the recipe, and Save still opens it, from anywhere in the editor.
+	await open(page, `/recipes/${dishId}/edit`);
+	await scrollPart(page, 0.5);
+	await cancelLink(page).click();
+	await expect(page).toHaveURL(new RegExp(`/recipes/${dishId}$`));
+	await open(page, `/recipes/${dishId}/edit`);
+	await scrollPart(page, 0.5);
+	await ingredientRow(page, 5).getByLabel('Prep note', { exact: true }).fill('grated');
+	await saveButton(page).click();
+	await expect(page).toHaveURL(new RegExp(`/recipes/${dishId}$`));
+	await expect(ingredients(page).nth(4)).toHaveText('1 cup Parmesan cheese, grated');
+});
+
+test('keeps Save and Cancel above the tab bar on a 320 px phone, sideways and on a computer (MEA-299)', async ({
+	page,
+	db,
+	person
+}) => {
+	const dishId = addRecipe(db, person.householdId, longRecipe);
+	for (const size of [
+		{ width: 320, height: 640 },
+		{ width: 863, height: 360 },
+		{ width: 1280, height: 800 }
+	]) {
+		await page.setViewportSize(size);
+		await open(page, `/recipes/${dishId}/edit`);
+		const tabsTop = (await boxOf(tabBar(page))).y;
+		for (const at of [0, 1]) {
+			await scrollPart(page, at);
+			await expectSaveBar(page, tabsTop);
+		}
+		await expectEndAboveBar(page);
+		// Wider than a phone, Save and Cancel line up with the cards above them.
+		if (size.width === 1280) {
+			const card = await boxOf(section(page, 'Ingredients'));
+			const save = await boxOf(saveButton(page));
+			const cancel = await boxOf(cancelLink(page));
+			expect(save.x).toBe(card.x);
+			expect(cancel.x + cancel.width).toBe(card.x + card.width);
+		}
+	}
+});
+
+// As on the Grocery list, but clear of the bar rather than the feedback button (design 8; MEA-168).
+test('keeps each control tabbed to clear of the header and the bar of Save and Cancel (MEA-299)', async ({
+	page,
+	db,
+	person
+}) => {
+	const dishId = addRecipe(db, person.householdId, {
+		...longRecipe,
+		ingredients: longRecipe.ingredients.slice(0, 3)
+	});
+	await open(page, `/recipes/${dishId}/edit`);
+	const name = page.getByLabel('Name', { exact: true });
+	const last = page.getByLabel('Fat (g)');
+	const scrollY = () => page.evaluate(() => window.scrollY);
+	const focused = (control: Locator) =>
+		control.evaluate((element) => element === document.activeElement);
+	const headerBottom = await bottomOf(page.getByRole('banner'));
+	const barTop = (await boxOf(saveBar(page))).y;
+	// The focus ring's 3 px outline and the 2 px gap inside it (app.css).
+	const ring = 5;
+	// A field's height for one line. The browser shows where typing goes in a box taller than
+	// that, such as Steps, rather than all of it, so only its top, where that starts, has to show.
+	const line = 44;
+
+	// Down to the last field with Tab, then back up to Name with Shift+Tab, the page scrolling
+	// along the way. Each control shows whole, or a tall box its top, with its focus ring.
+	await name.focus();
+	for (const [key, end] of [
+		['Tab', last],
+		['Shift+Tab', name]
+	] as const) {
+		const before = await scrollY();
+		for (let presses = 0; presses < 100 && !(await focused(end)); presses += 1) {
+			await page.keyboard.press(key);
+			const control = (await page.locator(':focus').boundingBox())!;
+			expect(control.y - ring).toBeGreaterThanOrEqual(headerBottom);
+			expect(control.y + Math.min(control.height, line) + ring).toBeLessThanOrEqual(barTop);
+		}
+		await expect(end).toBeFocused();
+		expect(await scrollY()).not.toBe(before);
+	}
+
+	// From the last field, Tab goes on to Save and then Cancel, in the bar, which leaves the page
+	// where it is.
+	await last.focus();
+	const scrolled = await scrollY();
+	await page.keyboard.press('Tab');
+	await expect(saveButton(page)).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(cancelLink(page)).toBeFocused();
+	expect(await scrollY()).toBe(scrolled);
+});
+
+test("shows a failed save's problems above the bar, focusing the first (MEA-299)", async ({
+	page,
+	person: _
+}) => {
+	await open(page, '/recipes/new');
+	const name = page.getByLabel('Name', { exact: true });
+	const amount = ingredientRow(page, 6).getByLabel('Amount', { exact: true });
+	const headerBottom = await bottomOf(page.getByRole('banner'));
+	await name.fill('Meatballs');
+	for (let row = 1; row <= 6; row += 1) {
+		if (row > 1) await page.getByRole('button', { name: 'Add ingredient' }).click();
+		await fillIngredient(ingredientRow(page, row), { amount: '1', unit: 'cup', item: `Item ${row}` });
+	}
+	// The last row's amount, just above the bar, is a range, which the server refuses with a
+	// problem two lines long on this phone, under the row.
+	await amount.fill('2-3');
+	const barTop = (await boxOf(saveBar(page))).y;
+	await amount.evaluate((field, barTop) => {
+		window.scrollBy(0, field.getBoundingClientRect().bottom - (barTop - 12));
+	}, barTop);
+	await saveButton(page).click();
+
+	// The amount has focus, and the page scrolls just far enough to show its problem whole above
+	// the bar, with the amount still under the header.
+	await expect(amount).toBeFocused();
+	const range = 'Ingredient 6: enter one amount, and put a range like 2 to 3 in the prep note';
+	await expect(amount).toHaveAccessibleDescription(range);
+	const problem = ingredientRow(page, 6).getByText(range);
+	const shown = await boxOf(problem);
+	expect(shown.height).toBeGreaterThan(40);
+	expect(shown.y + shown.height).toBeLessThanOrEqual(barTop);
+	expect(barTop - (shown.y + shown.height)).toBeLessThan(16);
+	expect(await uncovered(problem)).toBe(true);
+	expect((await boxOf(amount)).y).toBeGreaterThanOrEqual(headerBottom);
+
+	// With a problem further up too, a blank name, Save from the end of the editor focuses that
+	// first one, with its problem above the bar as well.
+	await name.fill('   ');
+	await scrollPart(page, 1);
+	await saveButton(page).click();
+	await expect(name).toBeFocused();
+	await expect(name).toHaveAccessibleDescription('Enter a recipe name');
+	const nameProblem = page.getByText('Enter a recipe name');
+	const nameShown = await boxOf(nameProblem);
+	expect(nameShown.y + nameShown.height).toBeLessThanOrEqual(barTop);
+	expect((await boxOf(name)).y).toBeGreaterThanOrEqual(headerBottom);
+	expect(await uncovered(nameProblem)).toBe(true);
+	await expect(page).toHaveURL(/\/recipes\/new$/);
+});
+
+test('keeps Save and Cancel above a phone keyboard, and the field typed in above them (MEA-299)', async ({
+	page,
+	db,
+	person
+}) => {
+	// The Pixel 7's screen, which the tests run as.
+	const screenHeight = 839;
+	const dishId = addRecipe(db, person.householdId, longRecipe);
+	await open(page, `/recipes/${dishId}/edit`);
+	const tabsTop = (await boxOf(tabBar(page))).y;
+	const headerBottom = await bottomOf(page.getByRole('banner'));
+	// A field without suggestions, which would show over the bar under an item field.
+	const prepNote = ingredientRow(page, 5).getByLabel('Prep note', { exact: true });
+	const scrollY = () => page.evaluate(() => window.scrollY);
+	// The field's bottom, with the room for its focus ring, is above the bar, and its top is under
+	// the header.
+	const expectFieldAboveBar = async () => {
+		const field = await boxOf(prepNote);
+		expect(field.y + field.height + 5).toBeLessThanOrEqual((await boxOf(saveBar(page))).y);
+		expect(field.y).toBeGreaterThanOrEqual(headerBottom);
+	};
+
+	// A field just above the bar is tapped to type in it.
+	const barTop = (await boxOf(saveBar(page))).y;
+	await prepNote.evaluate((field, barTop) => {
+		window.scrollBy(0, field.getBoundingClientRect().bottom - (barTop - 12));
+		(field as HTMLElement).focus({ preventScroll: true });
+	}, barTop);
+
+	// The keyboard opens over the bottom of the screen, so the bar moves up to just above it,
+	// and the page scrolls just far enough to show the field above the bar.
+	await keyboard(page, 330);
+	await expectSaveBar(page, screenHeight - 330);
+	await expectFieldAboveBar();
+
+	// A taller keyboard, as on a shorter phone, the same.
+	await keyboard(page, 543);
+	await expectSaveBar(page, screenHeight - 543);
+	await expectFieldAboveBar();
+
+	// Scrolled by hand, the page stays where it's scrolled to, even as the browser moves the visual
+	// viewport down the window, and the bar goes with it, still just above the keyboard.
+	await page.evaluate(() => window.scrollBy(0, -100));
+	const byHand = await scrollY();
+	await pan(page, 100);
+	await expectSaveBar(page, 100 + screenHeight - 543);
+	await pan(page, 0);
+	await expectSaveBar(page, screenHeight - 543);
+	expect(await scrollY()).toBe(byHand);
+
+	// Once the keyboard closes, the bar is back above the tab bar, and the page stays put.
+	await keyboard(page, 0);
+	await expectSaveBar(page, tabsTop);
+	expect(await scrollY()).toBe(byHand);
+	await expect(prepNote).toBeFocused();
+});
+
+test("opens sheets over the bar of Save and Cancel, and shows Couldn't refresh above it (MEA-299)", async ({
+	page,
+	context,
+	db,
+	person
+}) => {
+	const dishId = addRecipe(db, person.householdId, longRecipe);
+	await open(page, `/recipes/${dishId}/edit`);
+	await scrollPart(page, 0.5);
+
+	// Help's sheet goes over the bar, and its own buttons take a tap.
+	await page.getByRole('button', { name: 'Help', exact: true }).click();
+	const help = page.getByRole('dialog', { name: 'Help: Edit recipe' });
+	await expect(help).toBeVisible();
+	expect(await uncovered(saveButton(page))).toBe(false);
+	expect(await uncovered(help.getByRole('button', { name: 'Close' }))).toBe(true);
+	await help.getByRole('button', { name: 'Close' }).click();
+	await expect(help).toBeHidden();
+
+	// Coming back without a connection, Couldn't refresh shows above the bar, not over Save
+	// (6.11).
+	await context.setOffline(true);
+	await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+	const stale = page.getByRole('status').filter({ hasText: "Couldn't refresh" });
+	await expect(stale).toBeVisible();
+	const shown = await boxOf(stale);
+	expect(shown.y + shown.height).toBeLessThanOrEqual((await boxOf(saveBar(page))).y);
+	expect(await uncovered(stale)).toBe(true);
+	await expectSaveBar(page, (await boxOf(tabBar(page))).y);
+	await context.setOffline(false);
+	await expect(stale).toHaveCount(0);
 });
