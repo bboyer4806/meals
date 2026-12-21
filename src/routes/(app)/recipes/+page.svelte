@@ -238,7 +238,8 @@
 			<span class="name">{recipe.name}</span>
 			{#if info}<span class="muted small">{info}</span>{/if}
 			{#if lastMade}<span class="muted small">Last made {lastMade}</span>{/if}
-			{#if !recipe.hasRecipe}<span class="badge">No recipe</span>{/if}
+			<!-- Picks out the dishes with ingredients or steps among those with only a name (2.1.1). -->
+			{#if recipe.hasRecipe}<span class="badge">Recipe</span>{/if}
 		</span>
 		{#if recipe.rating || recipe.tried}
 			<span class="corner">

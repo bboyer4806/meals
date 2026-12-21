@@ -1200,7 +1200,7 @@ test("rates a recipe from its page, shown with the household's average on its ca
 	await page.goto('/recipes');
 	await expect(cardRating).toHaveCount(1);
 	await expect(card.locator('.rating [aria-hidden="true"]')).toHaveText('★ 4 (1)');
-	await expect(card).toHaveAccessibleName('Omelet No recipe Rated 4 by 1 person');
+	await expect(card).toHaveAccessibleName('Omelet Rated 4 by 1 person');
 	const cardBox = await card.boundingBox();
 	const ratingBox = await cardRating.boundingBox();
 	expect(cardBox && ratingBox).toBeTruthy();
@@ -2511,9 +2511,9 @@ test('finds recipes by name and tag, and archives and restores one', async ({
 	await open(page, '/recipes');
 	await expect(names).toHaveText(['Chili', 'Lemon bars', 'Pound cake', 'Tacos']);
 	await expect(page.getByRole('link', { name: /^Chili/ })).toContainText('45 min · Dinner');
-	// Only the recipe with no ingredients and no steps says so.
-	await expect(page.getByText('No recipe', { exact: true })).toHaveCount(1);
-	await expect(page.getByRole('link', { name: /^Tacos/ })).toContainText('No recipe');
+	// Only the recipes with ingredients or steps say so (2.1.1).
+	await expect(page.getByText('Recipe', { exact: true })).toHaveCount(3);
+	await expect(page.getByRole('link', { name: /^Tacos/ })).toHaveAccessibleName('Tacos Dinner');
 	await expect(page.getByRole('link', { name: /^Tacos/ }).locator('img')).toHaveCount(0);
 
 	const search = page.getByLabel('Search recipes');
@@ -3076,6 +3076,124 @@ test('keeps the search, tags and sort across views, and only lists archived reci
 	await page.getByRole('link', { name: 'Recipes', exact: true }).click();
 	await expect(page).toHaveURL(/\/recipes$/);
 	await expect(current).toHaveText(['List']);
+});
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/** Whether two boxes on the screen share any of it. */
+function overlap(a: Box, b: Box): boolean {
+	return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+// Recipes marks the dishes with ingredients or steps, not the ones with neither (2.1.1; MEA-298).
+test('marks recipes with ingredients or steps with a Recipe badge, in both views', async ({
+	page,
+	db,
+	person
+}) => {
+	addRecipe(db, person.householdId, {
+		name: 'Chili',
+		tags: ['Dinner'],
+		ingredients: [{ item: 'Beans', amount: 2, unit: 'cans' }]
+	});
+	addRecipe(db, person.householdId, { name: 'Lemon bars', tags: ['Dessert'], steps: 'Mix.' });
+	const cakeId = addRecipe(db, person.householdId, {
+		name: 'Pound cake',
+		tags: ['Dessert'],
+		steps: 'Bake.',
+		ingredients: [{ item: 'Butter', amount: 1, unit: 'cup' }]
+	});
+	// A photo, tags, times and notes alone don't count.
+	addRecipe(db, person.householdId, {
+		name: 'Pot roast',
+		tags: ['Dinner'],
+		prepMinutes: 20,
+		cookMinutes: 40,
+		notes: 'Use a chuck roast.',
+		photoKey: addPhotoFiles(
+			await makeJpeg(page, { width: 800, height: 600 }),
+			await makeJpeg(page, { width: 400, height: 300 })
+		)
+	});
+	const tacosId = addRecipe(db, person.householdId, { name: 'Tacos' });
+	// Tried, rated and made tonight, so its card shows everything a card can.
+	db.prepare('update dishes set tried = 1 where id = ?').run(cakeId);
+	db.prepare(
+		'insert into dish_ratings (household_id, dish_id, user_id, stars) values (?, ?, ?, ?)'
+	).run(person.householdId, cakeId, person.userId, 4);
+	addDinner(db, person.householdId, today(), { dishes: [[cakeId, 'dessert']] });
+	const card = (name: string) => page.getByRole('link', { name: new RegExp(`^${name}`) });
+	const badge = (name: string) => card(name).getByText('Recipe', { exact: true });
+	// The names on the cards with the badge, in the order they show.
+	const marked = page
+		.locator('.recipe', { has: page.getByText('Recipe', { exact: true }) })
+		.locator('.name');
+	const names = page.locator('.recipes .name');
+
+	await open(page, '/recipes');
+	await expect(names).toHaveText(['Chili', 'Lemon bars', 'Pot roast', 'Pound cake', 'Tacos']);
+	await expect(marked).toHaveText(['Chili', 'Lemon bars', 'Pound cake']);
+	// Once, with both.
+	await expect(badge('Pound cake')).toHaveCount(1);
+	await expect(page.getByText('No recipe', { exact: true })).toHaveCount(0);
+	// Screen readers hear it after the name and details, and before the rating and Tried.
+	await expect(card('Pound cake')).toHaveAccessibleName(
+		'Pound cake Dessert Recipe Rated 4 by 1 person Tried'
+	);
+	await expect(card('Lemon bars')).toHaveAccessibleName('Lemon bars Dessert Recipe');
+	await expect(card('Pot roast')).toHaveAccessibleName('Pot roast 1 hr · Dinner');
+	await expect(card('Tacos')).toHaveAccessibleName('Tacos');
+
+	// The same in Grouped, where it follows when the recipe was last made, and in what a search or
+	// a tag finds.
+	await page.goto('/recipes?view=grouped');
+	await expect(marked).toHaveText(['Pound cake', 'Chili', 'Lemon bars']);
+	await expect(card('Pound cake')).toHaveAccessibleName(
+		`Pound cake Dessert ${lastMade(today())} Recipe Rated 4 by 1 person Tried`
+	);
+	await page.goto('/recipes?q=po');
+	await expect(names).toHaveText(['Pot roast', 'Pound cake']);
+	await expect(marked).toHaveText(['Pound cake']);
+	await page.goto('/recipes?tag=Dinner&view=grouped');
+	await expect(names).toHaveText(['Chili', 'Pot roast']);
+	await expect(marked).toHaveText(['Chili']);
+
+	// Saving steps adds it, and saving without them takes it away, leaving the recipe's own page
+	// saying it has none yet.
+	await open(page, `/recipes/${tacosId}/edit`);
+	await page.getByLabel('Steps').fill('Warm the tortillas.');
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByRole('link', { name: 'Cook', exact: true })).toBeVisible();
+	await page.goto('/recipes');
+	await expect(marked).toHaveText(['Chili', 'Lemon bars', 'Pound cake', 'Tacos']);
+	await open(page, `/recipes/${tacosId}/edit`);
+	await page.getByLabel('Steps').fill('');
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByText('No recipe yet.')).toBeVisible();
+	await page.goto('/recipes');
+	await expect(marked).toHaveText(['Chili', 'Lemon bars', 'Pound cake']);
+
+	// The same small label as Tried, under the name and details, and clear of the rating and Tried
+	// on the Pixel 7 the tests run as, a 320 px phone and a computer.
+	const style = (locator: Locator) =>
+		locator.evaluate((element) => {
+			const { color, fontSize, fontWeight, borderTopStyle, borderTopWidth, borderRadius } =
+				getComputedStyle(element);
+			return { color, fontSize, fontWeight, borderTopStyle, borderTopWidth, borderRadius };
+		});
+	const cake = card('Pound cake');
+	expect(await style(badge('Pound cake'))).toEqual(await style(cake.locator('.tried')));
+	const box = async (locator: Locator) => (await locator.boundingBox())!;
+	for (const size of [null, { width: 320, height: 640 }, { width: 1280, height: 800 }]) {
+		if (size) await page.setViewportSize(size);
+		const shown = await box(badge('Pound cake'));
+		const details = await box(cake.getByText('Dessert', { exact: true }));
+		expect(shown.y).toBeGreaterThanOrEqual(details.y + details.height);
+		expect(shown.x).toBeCloseTo(details.x, 0);
+		for (const corner of [cake.locator('.rating'), cake.locator('.tried')]) {
+			expect(overlap(shown, await box(corner))).toBe(false);
+		}
+	}
 });
 
 test.describe('on a computer', () => {

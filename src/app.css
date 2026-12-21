@@ -289,7 +289,7 @@ button:disabled {
 	white-space: nowrap;
 }
 
-/* A small label, such as "No recipe" or "Archived". */
+/* A small label, such as "Recipe" or "Archived". */
 .badge {
 	display: inline-block;
 	font-size: 0.8rem;

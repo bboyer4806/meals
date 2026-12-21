@@ -85,7 +85,7 @@ export const HELP: Record<HelpRouteId, Help> = {
 			'Search by name, or tap Tags and pick tags to see only recipes with all of them. Tap a tag again to remove it.',
 			'Sort the list by name, or by rating with the highest first. Grouped sorts recipes by when they were last on the Menu: in the last 60 days, longer ago, or never.',
 			'New recipe adds one. Import adds many at once from a spreadsheet.',
-			'No recipe means a dish has a name but no ingredients or steps yet.',
+			'Recipe marks a dish with ingredients or steps.',
 			'Show archived lists recipes you archived, so you can restore them.'
 		]
 	},

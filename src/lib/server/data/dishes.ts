@@ -115,7 +115,7 @@ export type DishSummary = {
 	/** Null until someone rates it. */
 	rating: DishRating | null;
 	tags: string[];
-	/** False for a dish with no ingredients and no steps, labeled "No recipe" (change 2.1.1). */
+	/** True for a dish with ingredients or steps, labeled "Recipe" (change 2.1.1). */
 	hasRecipe: boolean;
 };
 
@@ -228,7 +228,7 @@ export function setDishPhoto(
 
 /**
  * A dish made by name, from a dinner or a request, has the usual servings and no recipe yet, so
- * Recipes labels it "No recipe" (2.3, 6.12). Returns its id.
+ * Recipes doesn't label it "Recipe" (2.1.1, 2.3, 6.12). Returns its id.
  */
 export function insertDish(householdId: number, name: string, now: number): number {
 	const servings = getHousehold(householdId).defaultServings;
