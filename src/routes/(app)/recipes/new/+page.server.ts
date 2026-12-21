@@ -3,7 +3,6 @@ import { filledIn } from '#lib/recipe-schema.ts';
 import { requireHousehold } from '#lib/server/auth/guards.ts';
 import { listDishTags } from '#lib/server/data/dishes.ts';
 import { getHousehold } from '#lib/server/data/households.ts';
-import { listPickerItems } from '#lib/server/data/items.ts';
 import { newRecipeValues, saveRecipe } from '#lib/server/recipe-form.ts';
 import { IMPORT_ACTION, importLink } from '#lib/server/recipe-link.ts';
 
@@ -12,12 +11,7 @@ export function load({ locals }) {
 	return {
 		// A new recipe starts at the household's usual servings (design 7).
 		values: newRecipeValues(getHousehold(user.householdId).defaultServings),
-		tags: listDishTags(user.householdId),
-		items: listPickerItems(user.householdId).map(({ id, name, timesAdded }) => ({
-			id,
-			name,
-			timesAdded
-		}))
+		tags: listDishTags(user.householdId)
 	};
 }
 

@@ -37,6 +37,5 @@
 	values={data.values}
 	photoKey={null}
 	tags={data.tags}
-	items={data.items}
 	cancelHref="/recipes"
 />

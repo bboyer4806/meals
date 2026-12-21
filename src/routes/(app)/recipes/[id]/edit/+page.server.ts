@@ -3,7 +3,6 @@ import type { LinkValues } from '#lib/recipe-schema.ts';
 import { parseRecipeId } from '#lib/recipe-view.ts';
 import { requireHousehold } from '#lib/server/auth/guards.ts';
 import { getDish, listDishTags } from '#lib/server/data/dishes.ts';
-import { listPickerItems } from '#lib/server/data/items.ts';
 import { recipeValues, saveRecipe } from '#lib/server/recipe-form.ts';
 import { IMPORT_ACTION, importLink } from '#lib/server/recipe-link.ts';
 
@@ -20,12 +19,7 @@ export function load({ locals, params }) {
 	return {
 		dish: { id: dish.id, name: dish.name, photoKey: dish.photoKey },
 		values: recipeValues(dish),
-		tags: listDishTags(user.householdId),
-		items: listPickerItems(user.householdId).map(({ id, name, timesAdded }) => ({
-			id,
-			name,
-			timesAdded
-		}))
+		tags: listDishTags(user.householdId)
 	};
 }
 

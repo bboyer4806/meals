@@ -3,13 +3,8 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { beforeNavigate, refreshAll } from '$app/navigation';
 	import { returnOnClick, returnTo } from '../return-to.ts';
-	import type {
-		RecipeFailure,
-		RecipeField,
-		RecipeFormValues,
-		RecipeRow
-	} from '../server/recipe-form.ts';
-	import RecipeIngredients, { blankIngredient, type EditorRow } from './RecipeIngredients.svelte';
+	import type { RecipeFailure, RecipeField, RecipeFormValues } from '../server/recipe-form.ts';
+	import RecipeIngredients from './RecipeIngredients.svelte';
 	import RecipePhoto, { type PhotoChoice } from './RecipePhoto.svelte';
 	import RecipeTags from './RecipeTags.svelte';
 
@@ -23,7 +18,6 @@
 		values,
 		photoKey,
 		tags,
-		items,
 		cancelHref
 	}: {
 		/** Where the fields start. */
@@ -32,44 +26,24 @@
 		photoKey: string | null;
 		/** The household's tags, suggested in the tags field. */
 		tags: string[];
-		/** The item catalog, suggested in each ingredient's item field. */
-		items: { id: number; name: string; timesAdded: number }[];
 		/** Where Cancel returns to: the recipe, or Recipes for a new one. */
 		cancelHref: string;
 	} = $props();
 
-	const { rows: initialRows, tags: initialTags, ...initial } = untrack(() => values);
+	const { ingredients: initialIngredients, tags: initialTags, ...initial } = untrack(() => values);
 	// Number fields put numbers back in here; the form sends the fields' text either way.
 	let fields = $state<Record<keyof typeof initial, string | number | null>>(initial);
 	let tagText = $state(initialTags);
-
-	// A recipe without ingredients, such as a new one, starts with an empty row to type in.
-	function editorRows(from: RecipeRow[]): EditorRow[] {
-		return from.length === 0
-			? [blankIngredient(1)]
-			: from.map((row, index) => ({ ...row, key: index + 1 }));
-	}
-	let rows = $state(editorRows(initialRows));
+	// The Ingredients box's text, a line each (MEA-300).
+	let ingredients = $state(initialIngredients);
 	let photo = $state<PhotoChoice>({ kind: 'keep' });
 	let preparingPhoto = $state(false);
 
 	// What Import from a link replaces (design 7): everything but the photo, tags and notes.
-	// Number fields hold numbers once typed in, so everything is compared as text. As on the
-	// server, blank ingredient rows are left out and each ingredient carries the heading above
-	// it, so a blank row or an empty heading alone changes nothing.
+	// Number fields hold numbers once typed in, so everything is compared as text.
 	function recipeText(): string {
 		const { notes: _, ...replaced } = fields;
 		const text = Object.values(replaced).map((value) => String(value ?? ''));
-		const ingredients: string[][] = [];
-		let section = '';
-		for (const row of rows) {
-			if (row.kind === 'section') {
-				section = row.heading.trim();
-				continue;
-			}
-			const cells = [row.amount, row.unit, row.item, row.prepNote].map((cell) => cell.trim());
-			if (cells.some((cell) => cell !== '')) ingredients.push([section, ...cells]);
-		}
 		return JSON.stringify([text, ingredients]);
 	}
 	const recipeTextAtStart = recipeText();
@@ -84,7 +58,7 @@
 	let done = false;
 	const LEAVE = 'Leave without saving? What you typed will be lost.';
 
-	// Saving needs the page's script (the rows are sent as one field), so Save waits for it.
+	// Saving needs the page's script, which sends the photo, so Save waits for it.
 	let ready = $state(false);
 	onMount(() => (ready = true));
 
@@ -138,26 +112,16 @@
 	};
 
 	// The last failed save's problems (MEA-207). One that isn't about one field shows above the
-	// form. Each field's shows beside it, and an ingredient row's stay with the row as it moves.
-	// They all stay until the next save, or until an import fills in the editor.
+	// form. Each field's shows beside it, and the ingredients' under them, each naming its line
+	// (MEA-300). They all stay until the next save, or until an import fills in the editor.
 	let problem = $state<RecipeFailure | null>(null);
 	let problemElement = $state<HTMLElement>();
 	let formElement: HTMLFormElement;
 	const fieldProblems = $derived(problem?.fields ?? {});
 
-	/** Shows a failed save's problems, each row's with the row it was sent as. */
-	function setProblems(failure: RecipeFailure, sent: EditorRow[]) {
-		problem = failure;
-		for (const { row, field, message } of failure.rows ?? []) {
-			const target = sent[row];
-			if (target) target.problems = { ...target.problems, [field]: message };
-		}
-	}
-
-
 	/** Shows a failed save's problems, and focuses the first one on the page. */
-	async function show(failure: RecipeFailure, sent: EditorRow[]) {
-		setProblems(failure, sent);
+	async function show(failure: RecipeFailure) {
+		problem = failure;
 		await tick();
 		if (failure.error !== undefined) {
 			problemElement?.focus();
@@ -190,28 +154,27 @@
 	}
 
 	/**
-	 * The editor's fields and rows as they are now, unsaved changes included, as text: what Import
-	 * from a link on Edit recipe compares the page's recipe with (design 7; MEA-264). The rows are
-	 * in order, with headings and blank rows, as fill takes them back.
+	 * The editor's fields as they are now, unsaved changes included, as text: what Import from a
+	 * link on Edit recipe compares the page's recipe with (design 7; MEA-264), and what fill takes
+	 * back.
 	 */
 	export function current(): RecipeFormValues {
 		const text = Object.fromEntries(
 			Object.entries(fields).map(([field, value]) => [field, String(value ?? '')])
 		) as Record<keyof typeof initial, string>;
-		const typedRows: RecipeRow[] = rows.map(({ key: _, problems: __, ...row }) => row);
-		return { ...text, tags: tagText, rows: typedRows };
+		return { ...text, tags: tagText, ingredients };
 	}
 
 	/**
-	 * Fills in a recipe from Import from a link (design 7): every field but the tags and notes, and
-	 * the ingredient rows, as New recipe's import fills them in or as Edit recipe's review leaves
+	 * Fills in a recipe from Import from a link (design 7): every field but the tags and notes, the
+	 * ingredients included, as New recipe's import fills them in or as Edit recipe's review leaves
 	 * them (MEA-264). The photo, tags and notes stay as they are. The editor's start stays as it
 	 * was, so leaving afterward asks first.
 	 */
 	export function fill(next: RecipeFormValues): void {
-		const { rows: nextRows, tags: _tags, notes: _notes, ...imported } = next;
+		const { ingredients: nextIngredients, tags: _tags, notes: _notes, ...imported } = next;
 		Object.assign(fields, imported);
-		rows = editorRows(nextRows);
+		ingredients = nextIngredients;
 		// A failed save's message was about the recipe this replaces.
 		problem = null;
 	}
@@ -221,15 +184,6 @@
 			cancel();
 			return;
 		}
-		// The rows go as one field, in order, without their keys or problems. A problem with one
-		// comes back with its place in them. The item fields are named only because ItemInput
-		// needs a name.
-		const sent = [...rows];
-		formData.delete('ingredientItem');
-		formData.set(
-			'ingredients',
-			JSON.stringify(sent.map(({ key: _, problems: __, ...row }) => row))
-		);
 		if (photo.kind === 'new') {
 			formData.set('photo', photo.photo, 'photo.jpg');
 			formData.set('thumb', photo.thumb, 'thumb.jpg');
@@ -238,7 +192,6 @@
 		}
 		saving = true;
 		problem = null;
-		for (const row of rows) row.problems = undefined;
 
 		return async ({ result, update }) => {
 			const signedOut =
@@ -249,17 +202,17 @@
 			// Nothing here clears or reloads the form, so everything typed and the picked photo
 			// stay for another try.
 			if (result.type === 'failure') {
-				await show(result.data as RecipeFailure, sent);
+				await show(result.data as RecipeFailure);
 			} else if (result.type === 'error') {
 				// The action never ran, the connection dropped, or something broke on the server.
 				const error =
 					result.status === 413
 						? 'That photo is too large. Try another one.'
 						: "The recipe couldn't be saved. Check your connection and try again.";
-				await show({ action: 'recipe', error }, sent);
+				await show({ action: 'recipe', error });
 			} else if (signedOut) {
 				const error = "You've been signed out. Sign in again in another tab, then save.";
-				await show({ action: 'recipe', error }, sent);
+				await show({ action: 'recipe', error });
 			} else {
 				await update({ reset: false });
 			}
@@ -323,7 +276,7 @@
 	});
 
 	// Enter in a one-line field goes to the next field, as a phone's Next key does, rather than
-	// saving a recipe that's half typed. An item field's suggestions use Enter first.
+	// saving a recipe that's half typed, unless the field used it already.
 	function nextOnEnter(event: KeyboardEvent & { currentTarget: HTMLFormElement }) {
 		const field = event.target;
 		if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing) return;
@@ -456,7 +409,7 @@
 
 	<section class="card" aria-labelledby="ingredients-heading">
 		<h2 id="ingredients-heading">Ingredients</h2>
-		<RecipeIngredients bind:rows {items} />
+		<RecipeIngredients bind:value={ingredients} problems={problem?.ingredients ?? []} />
 	</section>
 
 	<section class="card">

@@ -1,7 +1,6 @@
 import { decodeHTMLStrict } from 'entities/decode';
-import { splitIngredient } from './ingredient-text.ts';
 import { IMPORT_MAX_LENGTH, NORMALIZE_MAX_LENGTH, normalizeName } from './text.ts';
-import type { RecipeFormValues, RecipeRow } from './server/recipe-form.ts';
+import type { RecipeFormValues } from './server/recipe-form.ts';
 
 // Reading a web page's schema.org Recipe, which most recipe sites embed as JSON-LD for search
 // engines, into the recipe editor's fields (design 7, Import from a link). It only reads JSON
@@ -24,7 +23,7 @@ export type PageField =
 	| 'proteinG'
 	| 'carbsG'
 	| 'fatG'
-	| 'rows';
+	| 'ingredients';
 
 /**
  * A Recipe read into the editor's fields: each as the page writes it, or null where the page has
@@ -44,7 +43,7 @@ export type ImportedRecipe = { values: RecipeFormValues; leftOut: LeftOut[] };
 
 // The editor's limits (server/recipe-form.ts): a recipe takes up to 100 ingredients and 10,000
 // characters of steps. Reading stops there, so a page of millions of them can't hold up the
-// server or send the person's phone rows that Save would refuse (MEA-84).
+// server or send the person's phone lines that Save would refuse (MEA-84).
 const MAX_INGREDIENTS = 100;
 const MAX_STEPS_LENGTH = 10_000;
 
@@ -159,19 +158,18 @@ function firstTexts(value: unknown, count: number): string[] {
 }
 
 /**
- * Each of recipeIngredient's first 100 entries, the most the editor takes, as an editor row split
- * as Import recipes splits them. Blank entries count but make no row, so a page of millions of
- * them stops there too.
+ * recipeIngredient's first 100 entries, the most the editor takes, a line each, as the editor's
+ * Ingredients box takes them, which reads them when the recipe is saved (MEA-300). Blank entries
+ * count but make no line, so a page of millions of them stops there too.
  */
-function ingredientRows(recipeIngredient: unknown, plain: Plain): Read<RecipeRow[]> {
+function ingredientText(recipeIngredient: unknown, plain: Plain): Read<string> {
 	// One more than are read, to know whether the page has more.
 	const entries = firstTexts(recipeIngredient, MAX_INGREDIENTS + 1);
-	const rows = entries
-		.slice(0, MAX_INGREDIENTS)
-		.map(plain)
-		.filter(hasText)
-		.map((line): RecipeRow => ({ kind: 'ingredient', ...splitIngredient(line) }));
-	return { value: rows.length > 0 ? rows : null, leftOut: entries.length > MAX_INGREDIENTS };
+	const lines = entries.slice(0, MAX_INGREDIENTS).map(plain).filter(hasText);
+	return {
+		value: lines.length > 0 ? lines.join('\n') : null,
+		leftOut: entries.length > MAX_INGREDIENTS
+	};
 }
 
 /**
@@ -234,8 +232,8 @@ function nutrient(value: unknown): string | null {
 }
 
 /**
- * The editor's fields read from a Recipe: its name, servings, prep and cook minutes, ingredients,
- * steps one per line, and calories, protein, carbs and fat. A field the Recipe leaves out, or
+ * The editor's fields read from a Recipe: its name, servings, prep and cook minutes, ingredients
+ * and steps one per line, and calories, protein, carbs and fat. A field the Recipe leaves out, or
  * that can't be read, is null (PageValues). Values are as the page writes them, and the editor
  * checks them when the recipe is saved. The text is read in the editor's order, the name, the
  * ingredients and then the steps, so a page with more than one import reads loses its last steps
@@ -246,10 +244,10 @@ export function schemaRecipeValues(recipe: JsonLdNode): PageRecipe {
 	const nutrition = isNode(recipe.nutrition) ? recipe.nutrition : {};
 	const plain = plainReader();
 	const name = recipeName(recipe.name, plain);
-	const rows = ingredientRows(recipe.recipeIngredient, plain);
+	const ingredients = ingredientText(recipe.recipeIngredient, plain);
 	const stepText = steps(recipe.recipeInstructions, plain);
 	const leftOut: LeftOut[] = [];
-	if (rows.leftOut) leftOut.push('ingredients');
+	if (ingredients.leftOut) leftOut.push('ingredients');
 	if (stepText.leftOut) leftOut.push('steps');
 	return {
 		values: {
@@ -262,7 +260,7 @@ export function schemaRecipeValues(recipe: JsonLdNode): PageRecipe {
 			proteinG: nutrient(nutrition.proteinContent),
 			carbsG: nutrient(nutrition.carbohydrateContent),
 			fatG: nutrient(nutrition.fatContent),
-			rows: rows.value
+			ingredients: ingredients.value
 		},
 		leftOut
 	};
@@ -284,6 +282,6 @@ export function filledIn(start: RecipeFormValues, values: PageValues): RecipeFor
 		proteinG: values.proteinG ?? start.proteinG,
 		carbsG: values.carbsG ?? start.carbsG,
 		fatG: values.fatG ?? start.fatG,
-		rows: values.rows ?? start.rows
+		ingredients: values.ingredients ?? start.ingredients
 	};
 }

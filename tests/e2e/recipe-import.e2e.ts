@@ -33,10 +33,6 @@ function savedFile(csv: string): string {
 	return path;
 }
 
-function ingredientRow(page: Page, number: number) {
-	return page.getByRole('group', { name: `Ingredient ${number}`, exact: true });
-}
-
 function duplicate(page: Page, name: string) {
 	return page.getByRole('group', { name: new RegExp(`^${name}\\b`) });
 }
@@ -111,23 +107,11 @@ test('imports a recipe with a section, a range and an extra column', async ({
 	await expect(page.getByLabel('Prep (min)')).toHaveValue('10');
 	await expect(page.getByLabel('Tags')).toHaveValue('Side, Quick');
 	await expect(page.getByLabel('Steps')).toHaveValue('Toast the bread.\nAdd the topping.');
-	const garlic = ingredientRow(page, 1);
-	await expect(garlic.getByLabel('Amount')).toHaveValue('2');
-	await expect(garlic.getByLabel('Unit')).toHaveValue('cloves');
-	await expect(garlic.getByRole('combobox', { name: 'Item' })).toHaveValue('garlic');
-	await expect(garlic.getByLabel('Prep note')).toHaveValue('2 to 3');
-	await expect(page.getByRole('group', { name: 'Section 1' }).getByRole('textbox')).toHaveValue(
-		'Topping'
+	await expect(page.getByRole('textbox', { name: 'Ingredients', exact: true })).toHaveValue(
+		['2 cloves garlic, 2 to 3', '# Topping', '1 1/2 cups cheese, grated', 'Salt, to taste'].join(
+			'\n'
+		)
 	);
-	const cheese = ingredientRow(page, 2);
-	await expect(cheese.getByLabel('Amount')).toHaveValue('1 1/2');
-	await expect(cheese.getByLabel('Unit')).toHaveValue('cup');
-	await expect(cheese.getByRole('combobox', { name: 'Item' })).toHaveValue('cheese');
-	await expect(cheese.getByLabel('Prep note')).toHaveValue('grated');
-	const salt = ingredientRow(page, 3);
-	await expect(salt.getByLabel('Amount')).toHaveValue('');
-	await expect(salt.getByRole('combobox', { name: 'Item' })).toHaveValue('Salt');
-	await expect(salt.getByLabel('Prep note')).toHaveValue('to taste');
 });
 
 test('Skip, Replace and Rename a recipe already in Recipes', async ({ page, db, person }) => {

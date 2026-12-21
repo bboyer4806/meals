@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs';
 import type { Dialog, Locator, Page } from '@playwright/test';
 import type Database from 'better-sqlite3';
 import type { LinkValues } from '#lib/recipe-schema.ts';
-import type { RecipeRow } from '#lib/server/recipe-form.ts';
 import {
 	UNREACHABLE,
 	addDays,
@@ -27,27 +26,9 @@ import {
 	today
 } from './fixtures.ts';
 
-function ingredientRow(page: Page, number: number) {
-	return page.getByRole('group', { name: `Ingredient ${number}`, exact: true });
-}
-
-function sectionRow(page: Page, number: number) {
-	return page.getByRole('group', { name: `Section ${number}`, exact: true });
-}
-
-/** Types into one ingredient row of the editor. The item goes last, as a person would type it. */
-async function fillIngredient(
-	row: Locator,
-	fields: { amount?: string; unit?: string; item: string; prepNote?: string }
-) {
-	if (fields.amount !== undefined) {
-		await row.getByLabel('Amount', { exact: true }).fill(fields.amount);
-	}
-	if (fields.unit !== undefined) await row.getByLabel('Unit', { exact: true }).fill(fields.unit);
-	await row.getByRole('combobox', { name: 'Item', exact: true }).fill(fields.item);
-	if (fields.prepNote !== undefined) {
-		await row.getByLabel('Prep note', { exact: true }).fill(fields.prepNote);
-	}
+/** The editor's Ingredients box, a line each (MEA-300). */
+function ingredientBox(page: Page) {
+	return page.getByRole('textbox', { name: 'Ingredients', exact: true });
 }
 
 /** A card on the recipe page, found by its heading. */
@@ -126,7 +107,7 @@ async function answerEditImport(page: Page, dishId: number, fields: Partial<Link
 		proteinG: null,
 		carbsG: null,
 		fatG: null,
-		rows: null,
+		ingredients: null,
 		...fields
 	};
 	await answerAction(page, `/recipes/${dishId}/edit`, 'import', {
@@ -134,10 +115,6 @@ async function answerEditImport(page: Page, dishId: number, fields: Partial<Link
 		values,
 		leftOut: []
 	});
-}
-
-function importedIngredient(amount: string, unit: string, item: string, prepNote = ''): RecipeRow {
-	return { kind: 'ingredient', amount, unit, item, prepNote };
 }
 
 /** Imports LINK into the editor. */
@@ -183,47 +160,32 @@ test('creates a recipe with every field on a phone, with a photo', async ({ page
 	await expect(tags).toHaveValue('Dessert, Baking');
 	await expect(suggestions.getByRole('button')).toHaveText(['+ Breakfast']);
 
-	// A custom unit, a known unit typed another way, a count with a prep note.
-	await fillIngredient(ingredientRow(page, 1), {
-		amount: '2',
-		unit: 'sticks',
-		item: 'Butter',
-		prepNote: 'softened'
-	});
-	await page.getByRole('button', { name: 'Add ingredient' }).click();
-	await expect(ingredientRow(page, 2).getByRole('combobox', { name: 'Item' })).toBeFocused();
-	await fillIngredient(ingredientRow(page, 2), { amount: '1 1/2', unit: 'cups', item: 'Sugar' });
-	await page.getByRole('button', { name: 'Add ingredient' }).click();
-	await fillIngredient(ingredientRow(page, 3), {
-		amount: '4',
-		item: 'Eggs',
-		prepNote: 'room temperature'
-	});
-
-	// A section with two rows; the first one, with no amount, then moves above the heading.
-	await page.getByRole('button', { name: 'Add section' }).click();
-	await expect(sectionRow(page, 1).getByLabel('Heading')).toBeFocused();
-	await sectionRow(page, 1).getByLabel('Heading').fill('For the glaze');
-	await fillIngredient(ingredientRow(page, 4), { item: 'Salt' });
-	await page.getByRole('button', { name: 'Add ingredient' }).click();
-	// An item the household has, picked from the suggestions.
-	const row5 = ingredientRow(page, 5);
-	await row5.getByLabel('Amount', { exact: true }).fill('1');
-	await row5.getByLabel('Unit', { exact: true }).fill('cup');
-	await row5.getByRole('combobox', { name: 'Item' }).fill('powd');
-	await page.getByRole('option', { name: 'Powdered sugar' }).click();
-	await expect(row5.getByRole('combobox', { name: 'Item' })).toHaveValue('Powdered sugar');
-	await row5.getByLabel('Prep note', { exact: true }).fill('sifted');
-	await page.getByRole('button', { name: 'Move ingredient 4 up' }).click();
-	await expect(page.locator('ol.rows > li .label')).toHaveText([
-		'Ingredient 1',
-		'Ingredient 2',
-		'Ingredient 3',
-		'Ingredient 4',
-		'Section 1',
-		'Ingredient 5'
-	]);
-	await expect(ingredientRow(page, 4).getByRole('combobox', { name: 'Item' })).toHaveValue('Salt');
+	// One ingredient a line, typed and pasted (MEA-300): a common unit, a known unit typed another
+	// way, a count with a prep note, an item without an amount, a unit in brackets and a heading.
+	// Enter starts a new line, rather than going on to the next field.
+	const box = ingredientBox(page);
+	await expect(box).toHaveValue('');
+	await expect(box).toHaveAccessibleDescription(
+		'One per line, like 1 1/2 cups flour, sifted. Start a heading with #, like # For the sauce. ' +
+			'Put other units in brackets, like 2 [bags] spinach.'
+	);
+	await box.click();
+	await page.keyboard.type('2 sticks Butter, softened');
+	await page.keyboard.press('Enter');
+	await expect(box).toBeFocused();
+	await page.keyboard.insertText(
+		[
+			'1 1/2 cups Sugar',
+			'4 Eggs, room temperature',
+			'Salt',
+			'1 [packet] Vanilla sugar',
+			'',
+			'# For the glaze',
+			// An item the household has, named as it's typed.
+			'1 cup powdered sugar, sifted'
+		].join('\n')
+	);
+	await expect(box).toBeFocused();
 
 	await page
 		.getByLabel('Steps')
@@ -267,12 +229,13 @@ test('creates a recipe with every field on a phone, with a photo', async ({ page
 		'1 1/2 cups Sugar',
 		'4 Eggs, room temperature',
 		'Salt',
+		'1 packet Vanilla sugar',
 		'1 cup Powdered sugar, sifted'
 	]);
 	await expect(section(page, 'Ingredients').getByRole('heading', { level: 3 })).toHaveText([
 		'For the glaze'
 	]);
-	// The heading comes after Salt and before Powdered sugar.
+	// The heading comes after the vanilla sugar and before the powdered sugar.
 	await expect(
 		section(page, 'Ingredients').locator('h3 + ul').getByRole('listitem')
 	).toHaveText(['1 cup Powdered sugar, sifted']);
@@ -327,9 +290,18 @@ test('creates a recipe with every field on a phone, with a photo', async ({ page
 	await page.goto(`/recipes/${dishId}/edit`);
 	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Pound cake');
 	await expect(page.getByLabel('Tags')).toHaveValue('Dessert, Baking');
-	await expect(ingredientRow(page, 2).getByLabel('Amount')).toHaveValue('1 1/2');
-	await expect(ingredientRow(page, 2).getByLabel('Unit')).toHaveValue('cup');
-	await expect(sectionRow(page, 1).getByLabel('Heading')).toHaveValue('For the glaze');
+	// The household's item by its own name, the custom unit in brackets, and no blank line.
+	await expect(ingredientBox(page)).toHaveValue(
+		[
+			'2 sticks Butter, softened',
+			'1 1/2 cups Sugar',
+			'4 Eggs, room temperature',
+			'Salt',
+			'1 [packet] Vanilla sugar',
+			'# For the glaze',
+			'1 cup Powdered sugar, sifted'
+		].join('\n')
+	);
 	await expect(page.getByRole('group', { name: 'Photo' }).locator('img')).toHaveAttribute(
 		'src',
 		`/photos/${key}-thumb.jpg`
@@ -378,9 +350,10 @@ test("shows the household's other tags only while someone works on the tags (MEA
 	await expect(suggestions.getByRole('button')).toHaveText(['+ Baking', '+ Breakfast', '+ Quick']);
 
 	// They go once a tap elsewhere is let go, so it lands on what was under it as it started, even
-	// when it's held a moment, as people do.
-	await page.getByRole('button', { name: 'Add ingredient' }).click({ delay: 100 });
-	await expect(ingredientRow(page, 2).getByRole('combobox', { name: 'Item' })).toBeFocused();
+	// when it's held a moment, as people do. The top of the Ingredients box would move out from
+	// under the tap if they went sooner.
+	await ingredientBox(page).click({ delay: 100, position: { x: 20, y: 5 } });
+	await expect(ingredientBox(page)).toBeFocused();
 	await expect(suggestions).toHaveCount(0);
 });
 
@@ -400,12 +373,13 @@ test('keeps everything typed when the name is taken, and offers to restore an ar
 
 	await open(page, `/recipes/${lemonId}/edit`);
 	await expect(page.getByRole('heading', { name: 'Edit recipe' })).toBeVisible();
-	await expect(ingredientRow(page, 1).getByLabel('Amount')).toHaveValue('1/2');
+	await expect(ingredientBox(page)).toHaveValue('1/2 cup Lemon juice');
 	await page.getByLabel('Name', { exact: true }).fill('pound cake');
 	await page.getByLabel('Servings').fill('12');
 	await page.getByLabel('Tags').fill('Dessert');
-	await page.getByRole('button', { name: 'Add ingredient' }).click();
-	await fillIngredient(ingredientRow(page, 2), { amount: '3', item: 'Eggs', prepNote: 'beaten' });
+	// A blank line and extra spaces, which stay as they were typed (MEA-300).
+	const typed = '1/2 cup Lemon juice\n\n3  Eggs,  beaten';
+	await ingredientBox(page).fill(typed);
 	await page.getByLabel('Steps').fill('Mix.\nBake for 25 minutes.\nCool.');
 	await photoInput(page).setInputFiles({ name: 'bars.jpg', mimeType: 'image/jpeg', buffer: jpeg });
 	await expectPreview(page);
@@ -419,9 +393,7 @@ test('keeps everything typed when the name is taken, and offers to restore an ar
 	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('pound cake');
 	await expect(page.getByLabel('Servings')).toHaveValue('12');
 	await expect(page.getByLabel('Tags')).toHaveValue('Dessert');
-	await expect(ingredientRow(page, 2).getByLabel('Amount')).toHaveValue('3');
-	await expect(ingredientRow(page, 2).getByRole('combobox', { name: 'Item' })).toHaveValue('Eggs');
-	await expect(ingredientRow(page, 2).getByLabel('Prep note')).toHaveValue('beaten');
+	await expect(ingredientBox(page)).toHaveValue(typed);
 	await expect(page.getByLabel('Steps')).toHaveValue('Mix.\nBake for 25 minutes.\nCool.');
 	await expect(page.getByRole('group', { name: 'Photo' }).locator('img')).toHaveAttribute(
 		'src',
@@ -501,9 +473,8 @@ test('asks before restoring archived items a recipe names, restoring only those 
 	await photoInput(page).setInputFiles({ name: 'chai.jpg', mimeType: 'image/jpeg', buffer: jpeg });
 	await expectPreview(page);
 	await page.getByLabel('Servings').fill('2');
-	await fillIngredient(ingredientRow(page, 1), { amount: '4', item: 'cardamom', prepNote: 'crushed' });
-	await page.getByRole('button', { name: 'Add ingredient' }).click();
-	await fillIngredient(ingredientRow(page, 2), { amount: '2', unit: 'cups', item: 'Milk' });
+	const box = ingredientBox(page);
+	await box.fill('4 cardamom, crushed\n2 cups Milk');
 	await page.getByLabel('Steps').fill('Simmer.\nStrain.');
 
 	// Saving names the item, and changes nothing until it's restored.
@@ -515,15 +486,12 @@ test('asks before restoring archived items a recipe names, restoring only those 
 	expect(archivedAt(cardamom)).not.toBeNull();
 	expect(dishCount()).toBe(0);
 	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Chai');
-	await expect(ingredientRow(page, 1).getByRole('combobox', { name: 'Item' })).toHaveValue(
-		'cardamom'
-	);
+	await expect(box).toHaveValue('4 cardamom, crushed\n2 cups Milk');
 	await expect(preview).toHaveAttribute('src', /^data:image\/jpeg/);
 
 	// Another archived item typed after the question isn't restored without being named. Saving
 	// again names both, and still changes nothing.
-	await page.getByRole('button', { name: 'Add ingredient' }).click();
-	await fillIngredient(ingredientRow(page, 3), { amount: '1', item: 'nutmeg', prepNote: 'grated' });
+	await box.fill('4 cardamom, crushed\n2 cups Milk\n1 nutmeg, grated');
 	await page.getByRole('button', { name: 'Restore and save' }).click();
 	await expect(problem).toHaveText(
 		'Cardamom and Nutmeg are archived. Restore them and save the recipe?'
@@ -534,9 +502,7 @@ test('asks before restoring archived items a recipe names, restoring only those 
 	expect(archivedAt(nutmeg)).not.toBeNull();
 	expect(dishCount()).toBe(0);
 	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Chai');
-	await expect(ingredientRow(page, 3).getByRole('combobox', { name: 'Item' })).toHaveValue(
-		'nutmeg'
-	);
+	await expect(box).toHaveValue('4 cardamom, crushed\n2 cups Milk\n1 nutmeg, grated');
 	await expect(preview).toHaveAttribute('src', /^data:image\/jpeg/);
 
 	await page.getByRole('button', { name: 'Restore and save' }).click();
@@ -570,19 +536,27 @@ test('shows every problem beside its field at once, and focuses the first (MEA-2
 	await open(page, '/recipes/new');
 	const name = page.getByLabel('Name', { exact: true });
 	const tags = page.getByLabel('Tags');
-	const item = (row: number) => ingredientRow(page, row).getByRole('combobox', { name: 'Item' });
-	const amount = (row: number) => ingredientRow(page, row).getByLabel('Amount', { exact: true });
+	const box = ingredientBox(page);
 
-	// Blank once trimmed, so the browser lets it through and the server refuses it.
+	// Blank once trimmed, so the browser lets it through and the server refuses it. Three of the
+	// ingredients' lines have problems, with a blank line and a heading among them (MEA-300).
 	await name.fill('   ');
 	await tags.fill(Array.from({ length: 11 }, (_, i) => `Tag ${i}`).join(', '));
-	await fillIngredient(ingredientRow(page, 1), { amount: '2-3', unit: 'cloves', item: 'Garlic' });
-	await page.getByRole('button', { name: 'Add ingredient' }).click();
-	await fillIngredient(ingredientRow(page, 2), { amount: '1', unit: 'cup', item: '' });
+	const typed = [
+		'2-3 cloves Garlic, minced',
+		'1 cup',
+		'',
+		'# Topping',
+		'2 [] Spinach',
+		'0 Parmesan'
+	].join('\n');
+	await box.fill(typed);
 	await page.getByRole('button', { name: 'Save' }).click();
 
 	// Each problem shows under its field, which is marked invalid and described by it, and the
-	// first one has focus. Nothing shows above the form, and nothing is saved.
+	// first one has focus. Every problem with the ingredients shows under the box, naming its
+	// line, and what was typed there stays as it was. Nothing shows above the form, and nothing is
+	// saved.
 	await expect(name).toBeFocused();
 	await expect(name).toHaveAttribute('aria-invalid', 'true');
 	await expect(name).toHaveAccessibleDescription('Enter a recipe name');
@@ -590,109 +564,56 @@ test('shows every problem beside its field at once, and focuses the first (MEA-2
 	await expect(tags).toHaveAccessibleDescription(
 		'Use 10 tags or fewer Separate them with commas, like Dinner, Quick.'
 	);
-	const range = 'Ingredient 1: enter one amount, and put a range like 2 to 3 in the prep note';
-	await expect(amount(1)).toHaveAttribute('aria-invalid', 'true');
-	await expect(amount(1)).toHaveAccessibleDescription(range);
-	await expect(ingredientRow(page, 1).getByText(range)).toBeVisible();
-	await expect(item(2)).toHaveAttribute('aria-invalid', 'true');
-	await expect(item(2)).toHaveAccessibleDescription('Ingredient 2 needs an item');
-	await expect(ingredientRow(page, 2).getByText('Ingredient 2 needs an item')).toBeVisible();
-	for (const field of [
-		page.getByLabel('Servings'),
-		item(1),
-		ingredientRow(page, 1).getByLabel('Unit', { exact: true }),
-		amount(2),
-		page.getByLabel('Steps')
-	]) {
+	const problems = section(page, 'Ingredients').getByRole('listitem');
+	await expect(problems).toHaveText([
+		"Line 2: '1 cup' needs an item",
+		"Line 5: '2 [] Spinach': put the unit between [ and ], like [bags]",
+		"Line 6: '0 Parmesan': enter an amount like 1 1/2"
+	]);
+	await expect(box).toHaveAttribute('aria-invalid', 'true');
+	await expect(box).toHaveAccessibleDescription(/^One per line.*Line 2: '1 cup' needs an item/);
+	await expect(box).toHaveValue(typed);
+	for (const field of [page.getByLabel('Servings'), page.getByLabel('Steps')]) {
 		await expect(field).not.toHaveAttribute('aria-invalid');
 	}
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	await expect(page).toHaveURL(/\/recipes\/new$/);
 	expect(dishCount()).toBe(0);
 
-	// A row's problems move with it, and go when it's removed.
-	await page.getByRole('button', { name: 'Move ingredient 2 up' }).click();
-	await expect(item(1)).toHaveAccessibleDescription('Ingredient 2 needs an item');
-	await expect(amount(2)).toHaveAccessibleDescription(range);
-	await page.getByRole('button', { name: 'Remove ingredient 1' }).click();
-	await page.getByRole('button', { name: 'Add ingredient' }).click();
-	await expect(item(2)).not.toHaveAttribute('aria-invalid');
-	await expect(ingredientRow(page, 2).locator('.field-problem')).toHaveCount(0);
-
 	// Saving again checks everything again: what's fixed is no longer marked, and focus goes to
 	// the first problem left.
 	await name.fill('Garlic bread');
+	await tags.fill('Bread');
 	await page.getByRole('button', { name: 'Save' }).click();
-	await expect(tags).toBeFocused();
+	await expect(box).toBeFocused();
 	await expect(name).not.toHaveAttribute('aria-invalid');
 	await expect(name).toHaveAccessibleDescription('');
-	await expect(amount(1)).toHaveAccessibleDescription(range);
+	await expect(tags).not.toHaveAttribute('aria-invalid');
+	await expect(problems).toHaveCount(3);
 	expect(dishCount()).toBe(0);
 
-	await tags.fill('Bread');
-	await amount(1).fill('2');
-	await ingredientRow(page, 1).getByLabel('Prep note', { exact: true }).fill('2 to 3, minced');
+	await box.fill(
+		[
+			'2-3 cloves Garlic, minced',
+			'1 cup Butter',
+			'',
+			'# Topping',
+			'2 [bags] Spinach',
+			'1/2 cup Parmesan'
+		].join('\n')
+	);
 	await page.getByRole('button', { name: 'Save' }).click();
 	await expect(page).toHaveURL(/\/recipes\/\d+$/);
 	await expect(page.getByRole('heading', { name: 'Garlic bread', level: 1 })).toBeVisible();
-	await expect(ingredients(page)).toHaveText(['2 cloves Garlic, 2 to 3, minced']);
-});
-
-test('says which row Remove took out, keeping focus on the Remove in its place (MEA-155)', async ({
-	page,
-	person: _
-}) => {
-	const remove = (row: string) => page.getByRole('button', { name: `Remove ${row}`, exact: true });
-	const item = (row: number) => ingredientRow(page, row).getByRole('combobox', { name: 'Item' });
-	await open(page, '/recipes/new');
-	await fillIngredient(ingredientRow(page, 1), { amount: '1', unit: 'lb', item: 'Ground beef' });
-	await page.getByRole('button', { name: 'Add ingredient' }).click();
-	await fillIngredient(ingredientRow(page, 2), { item: 'Onion', prepNote: 'diced' });
-	// A section, which brings a blank row, and a second blank row.
-	await page.getByRole('button', { name: 'Add section' }).click();
-	await sectionRow(page, 1).getByLabel('Heading').fill('For the sauce');
-	await page.getByRole('button', { name: 'Add ingredient' }).click();
-
-	// The status is there before anything is removed, so a screen reader announces what it says.
-	// Each time, its words are put in as new text, which a screen reader announces even when they
-	// are the words it had.
-	const status = page.getByRole('status');
-	await expect(status).toHaveText('');
-	const said = await status.evaluateHandle((element) => {
-		const texts: string[] = [];
-		new MutationObserver((records) => {
-			for (const record of records) {
-				for (const node of record.addedNodes) texts.push(node.textContent ?? '');
-			}
-		}).observe(element, { childList: true, subtree: true });
-		return texts;
-	});
-
-	// The next row's Remove takes the removed row's number, and the focus.
-	await remove('ingredient 1').click();
-	await expect(status).toHaveText('Removed ingredient 1, Ground beef');
-	await expect(remove('ingredient 1')).toBeFocused();
-	await expect(item(1)).toHaveValue('Onion');
-	await remove('section 1').click();
-	await expect(status).toHaveText('Removed section 1, For the sauce');
-	await expect(remove('ingredient 2')).toBeFocused();
-
-	// Pressed again and again, Remove says each row it takes, blank ones by their number. The last
-	// row's gives focus to the row before, and with no rows left, to Add ingredient.
-	await page.keyboard.press('Enter');
-	await expect(status).toHaveText('Removed ingredient 2');
-	await expect(remove('ingredient 2')).toBeFocused();
-	await page.keyboard.press('Enter');
-	await expect(remove('ingredient 1')).toBeFocused();
-	await page.keyboard.press('Enter');
-	await expect(status).toHaveText('Removed ingredient 1, Onion');
-	await expect(page.getByRole('button', { name: 'Add ingredient' })).toBeFocused();
-	await expect.poll(() => said.jsonValue()).toEqual([
-		'Removed ingredient 1, Ground beef',
-		'Removed section 1, For the sauce',
-		'Removed ingredient 2',
-		'Removed ingredient 2',
-		'Removed ingredient 1, Onion'
+	// A range goes in the prep note.
+	await expect(ingredients(page)).toHaveText([
+		'2 cloves Garlic, 2 to 3, minced',
+		'1 cup Butter',
+		'2 bags Spinach',
+		'1/2 cup Parmesan'
+	]);
+	await expect(section(page, 'Ingredients').getByRole('heading', { level: 3 })).toHaveText([
+		'Topping'
 	]);
 });
 
@@ -705,9 +626,9 @@ test('asks before leaving the editor with changes, and leaves it behind once sav
 	await open(page, '/recipes');
 	await page.getByRole('link', { name: 'New recipe' }).click();
 	await expect(name).toBeVisible();
-	// Nothing typed yet, so nothing to ask. Blank rows and an empty heading aren't typing.
-	await page.getByRole('button', { name: 'Add ingredient' }).click();
-	await page.getByRole('button', { name: 'Add section' }).click();
+	// Nothing typed yet, so nothing to ask. What's typed and taken out again isn't typing either.
+	await ingredientBox(page).fill('2 slices Bread');
+	await ingredientBox(page).fill('');
 	await tab('Groceries').click();
 	await expect(page).toHaveURL(/\/groceries$/);
 	await page.goBack();
@@ -936,7 +857,7 @@ test('imports a link into the editor, filling in empty fields and replacing only
 	await expect(page.getByLabel('Protein (g)')).toHaveValue('');
 	await expect(page.getByLabel('Tags', { exact: true })).toHaveValue('Breakfast');
 	await expect(page.getByLabel('Notes', { exact: true })).toHaveValue('Family favorite');
-	await expect(ingredientRow(page, 1).getByRole('combobox', { name: 'Item' })).toHaveValue('Flour');
+	await expect(ingredientBox(page)).toHaveValue('2 cups Flour');
 	// Nothing is saved until Save, which saves over the recipe rather than adding one.
 	const saved = db.prepare(
 		`select id, name, servings, prep_minutes as prep, cook_minutes as cook, calories
@@ -970,15 +891,15 @@ test("matches a page's ingredients by item, keeping the recipe's order and secti
 		]
 	});
 	await answerEditImport(page, dishId, {
-		rows: [
-			importedIngredient('2', 'cups', 'flour'),
-			importedIngredient('3/4', 'cup', 'sugar'),
-			importedIngredient('1', 'tbsp', 'sugar'),
-			importedIngredient('3', '', 'egg'),
-			importedIngredient('1', 'tbsp', 'butter', 'softened'),
-			importedIngredient('1', 'cup', 'milk'),
-			importedIngredient('1', 'tsp', 'vanilla')
-		]
+		ingredients: [
+			'2 cups flour',
+			'3/4 cup sugar',
+			'1 tbsp sugar',
+			'3 egg',
+			'1 tbsp butter, softened',
+			'1 cup milk',
+			'1 tsp vanilla'
+		].join('\n')
 	});
 	await open(page, `/recipes/${dishId}/edit`);
 	await importLink(page);
@@ -987,20 +908,18 @@ test("matches a page's ingredients by item, keeping the recipe's order and secti
 	// The flour is already there.
 	await expect(review.getByText(/flour/i)).toHaveCount(0);
 	// The recipe has sugar twice, so each of the page's is matched by hand, starting at Skip, and
-	// each of the recipe's can be replaced by one of them.
+	// each of the recipe's can be replaced by one of them, named by its line in the Ingredients box.
 	const sugar = review.getByRole('group', { name: '3/4 cup sugar' });
 	const moreSugar = review.getByRole('group', { name: '1 tbsp sugar' });
 	// Skip, a Replace for each of the recipe's, and Add.
 	await expect(sugar.getByRole('radio')).toHaveCount(4);
 	await expect(sugar.getByRole('radio', { name: 'Skip' })).toBeChecked();
 	await expect(moreSugar.getByRole('radio', { name: 'Skip' })).toBeChecked();
-	await sugar.getByRole('radio', { name: 'Replace ingredient 2: 1 cup Sugar' }).check();
+	await sugar.getByRole('radio', { name: 'Replace line 3: 1 cup Sugar' }).check();
 	await expect(
-		moreSugar.getByRole('radio', { name: 'Replace ingredient 2: 1 cup Sugar' })
+		moreSugar.getByRole('radio', { name: 'Replace line 3: 1 cup Sugar' })
 	).toBeDisabled();
-	await expect(
-		moreSugar.getByRole('radio', { name: 'Replace ingredient 4: 2 tbsp Sugar' })
-	).toBeEnabled();
+	await expect(moreSugar.getByRole('radio', { name: 'Replace line 6: 2 tbsp Sugar' })).toBeEnabled();
 	await expect(moreSugar.getByRole('radio', { name: 'Add as a new ingredient' })).toBeEnabled();
 	// The egg and butter are matched by item, and replaced only when chosen.
 	const egg = review.getByRole('group', { name: 'Egg' });
@@ -1019,30 +938,21 @@ test("matches a page's ingredients by item, keeping the recipe's order and secti
 	await review.getByRole('button', { name: 'Apply' }).click();
 	await expect(review).toBeHidden();
 
-	// Replaced in place, with the recipe's items, and the milk added at the end, after a blank
-	// heading that keeps it out of the Topping section.
-	const row = (number: number) => {
-		const fields = ingredientRow(page, number);
-		return [
-			fields.getByLabel('Amount', { exact: true }),
-			fields.getByLabel('Unit', { exact: true }),
-			fields.getByRole('combobox', { name: 'Item', exact: true }),
-			fields.getByLabel('Prep note', { exact: true })
-		];
-	};
-	const expectRow = async (number: number, values: string[]) => {
-		for (const [at, field] of row(number).entries()) await expect(field).toHaveValue(values[at]!);
-	};
-	await expectRow(1, ['2', 'cup', 'Flour', '']);
-	await expect(sectionRow(page, 1).getByLabel('Heading')).toHaveValue('Batter');
-	await expectRow(2, ['3/4', 'cup', 'Sugar', '']);
-	await expectRow(3, ['3', '', 'Egg', '']);
-	await expect(sectionRow(page, 2).getByLabel('Heading')).toHaveValue('Topping');
-	await expectRow(4, ['2', 'tbsp', 'Sugar', '']);
-	await expectRow(5, ['1', 'tbsp', 'Butter', '']);
-	await expect(sectionRow(page, 3).getByLabel('Heading')).toHaveValue('');
-	await expectRow(6, ['1', 'cup', 'milk', '']);
-	await expect(ingredientRow(page, 7)).toHaveCount(0);
+	// Replaced in place, with the recipe's items, and the milk added at the end, after a # alone
+	// that keeps it out of the Topping section.
+	await expect(ingredientBox(page)).toHaveValue(
+		[
+			'2 cups Flour',
+			'# Batter',
+			'3/4 cup Sugar',
+			'3 Egg',
+			'# Topping',
+			'2 tbsp Sugar',
+			'1 tbsp Butter',
+			'#',
+			'1 cup milk'
+		].join('\n')
+	);
 
 	await page.getByRole('button', { name: 'Save' }).click();
 	await expect(page.getByRole('heading', { name: 'Shortcake', level: 1 })).toBeVisible();
@@ -1924,33 +1834,6 @@ test("doesn't let Save be tapped before the page's script has started", async ({
 	await page.goto(`/recipes/${dishId}/edit`, { waitUntil: 'commit' });
 	await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled();
 	await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled({ timeout: 15_000 });
-});
-
-test('shows item suggestions above the tab bar', async ({ page, db, person }) => {
-	addItem(db, person.householdId, 'Sugar');
-	await open(page, '/recipes/new');
-	const item = ingredientRow(page, 1).getByRole('combobox', { name: 'Item' });
-	await item.fill('S');
-	const option = page.getByRole('option', { name: 'Sugar' });
-	await expect(option).toBeVisible();
-	// Then scrolled so the field ends 20px above the tab bar. Typing scrolls the field clear of the
-	// feedback button and the tab bar (MEA-168), so the page is scrolled once it has. The first
-	// suggestion starts 9px below the field (a gap, then the list's border and padding), so it
-	// crosses the tab bar's top edge.
-	const tabBarTop = await page
-		.getByRole('navigation', { name: 'Main' })
-		.evaluate((bar) => bar.getBoundingClientRect().top);
-	await item.evaluate((field, top) => {
-		window.scrollBy(0, field.getBoundingClientRect().bottom - (top - 20));
-	}, tabBarTop);
-	const box = (await option.boundingBox())!;
-	expect(box.y).toBeLessThan(tabBarTop);
-	expect(box.y + box.height).toBeGreaterThan(tabBarTop);
-	const shown = await page.evaluate(
-		({ x, y }) => document.elementFromPoint(x, y)?.closest('[role=option]')?.textContent?.trim(),
-		{ x: box.x + box.width / 2, y: tabBarTop + 2 }
-	);
-	expect(shown).toBe('Sugar');
 });
 
 test('replaces and removes a photo', async ({ page, db, person }) => {
@@ -3395,32 +3278,6 @@ test('puts Import and New recipe under the title on a phone too narrow for them 
 	}
 });
 
-test('puts the prep note under amount and unit on a phone too narrow for it beside them', async ({
-	page,
-	person: _
-}) => {
-	await open(page, '/recipes/new');
-	const where = async (field: Locator) => (await field.boundingBox())!;
-	const row = ingredientRow(page, 1);
-	const item = row.getByRole('combobox', { name: 'Item', exact: true });
-	const amount = row.getByLabel('Amount', { exact: true });
-	const prepNote = row.getByLabel('Prep note', { exact: true });
-	await prepNote.fill('finely chopped');
-
-	// On the Pixel 7 the tests run as, it's beside them.
-	expect((await where(prepNote)).y).toBe((await where(amount)).y);
-
-	// Beside them on a 320 px phone, it would show about eight letters, so it goes under them,
-	// across the row like the item, where "finely chopped" shows whole (MEA-159).
-	await page.setViewportSize({ width: 320, height: 640 });
-	const below = (await where(amount)).y + (await where(amount)).height;
-	expect((await where(prepNote)).y).toBeGreaterThanOrEqual(below);
-	const across = await where(item);
-	expect(await where(prepNote)).toMatchObject({ x: across.x, width: across.width });
-	const hidden = (input: HTMLInputElement) => input.scrollWidth - input.clientWidth;
-	expect(await prepNote.evaluate(hidden)).toBe(0);
-});
-
 test('lays out the recipe in sections, top to bottom (MEA-285)', async ({ page, db, person }) => {
 	const jpeg = await makeJpeg(page, { width: 800, height: 600 });
 	const dishId = addRecipe(db, person.householdId, {
@@ -3618,7 +3475,7 @@ const saveBar = (page: Page) => saveButton(page).locator('..');
 const feedbackButton = (page: Page) => page.getByRole('button', { name: 'Send feedback' });
 const tabBar = (page: Page) => page.getByRole('navigation', { name: 'Main' });
 
-/** Nine ingredients, which put the editor's Save several screens down a phone without the bar. */
+/** Nine ingredients, in an editor several screens long on a phone. */
 const longRecipe = {
 	name: 'Meatballs',
 	ingredients: [
@@ -3719,7 +3576,8 @@ test('keeps Save and Cancel on screen above the tab bar, from the top of a long 
 	await expect(page).toHaveURL(new RegExp(`/recipes/${dishId}$`));
 	await open(page, `/recipes/${dishId}/edit`);
 	await scrollPart(page, 0.5);
-	await ingredientRow(page, 5).getByLabel('Prep note', { exact: true }).fill('grated');
+	const box = ingredientBox(page);
+	await box.fill((await box.inputValue()).replace('Parmesan cheese', 'Parmesan cheese, grated'));
 	await saveButton(page).click();
 	await expect(page).toHaveURL(new RegExp(`/recipes/${dishId}$`));
 	await expect(ingredients(page).nth(4)).toHaveText('1 cup Parmesan cheese, grated');
@@ -3814,34 +3672,37 @@ test("shows a failed save's problems above the bar, focusing the first (MEA-299)
 }) => {
 	await open(page, '/recipes/new');
 	const name = page.getByLabel('Name', { exact: true });
-	const amount = ingredientRow(page, 6).getByLabel('Amount', { exact: true });
+	const box = ingredientBox(page);
 	const headerBottom = await bottomOf(page.getByRole('banner'));
 	await name.fill('Meatballs');
-	for (let row = 1; row <= 6; row += 1) {
-		if (row > 1) await page.getByRole('button', { name: 'Add ingredient' }).click();
-		await fillIngredient(ingredientRow(page, row), { amount: '1', unit: 'cup', item: `Item ${row}` });
-	}
-	// The last row's amount, just above the bar, is a range, which the server refuses with a
-	// problem two lines long on this phone, under the row.
-	await amount.fill('2-3');
+	// The last two lines are ones the server refuses, with problems that take several lines under
+	// the box on this phone (MEA-300).
+	await box.fill(
+		['1 cup Item 1', '1 cup Item 2', '1 cup Item 3', '1 cup Item 4', '2 [] Item 5', '0 Item 6'].join(
+			'\n'
+		)
+	);
+	// The box ends just above the bar.
 	const barTop = (await boxOf(saveBar(page))).y;
-	await amount.evaluate((field, barTop) => {
+	await box.evaluate((field, barTop) => {
 		window.scrollBy(0, field.getBoundingClientRect().bottom - (barTop - 12));
 	}, barTop);
 	await saveButton(page).click();
 
-	// The amount has focus, and the page scrolls just far enough to show its problem whole above
-	// the bar, with the amount still under the header.
-	await expect(amount).toBeFocused();
-	const range = 'Ingredient 6: enter one amount, and put a range like 2 to 3 in the prep note';
-	await expect(amount).toHaveAccessibleDescription(range);
-	const problem = ingredientRow(page, 6).getByText(range);
-	const shown = await boxOf(problem);
+	// The box has focus, and the page scrolls just far enough to show its problems whole above
+	// the bar, with the box still under the header.
+	await expect(box).toBeFocused();
+	const problems = section(page, 'Ingredients').getByRole('list');
+	await expect(problems.getByRole('listitem')).toHaveText([
+		"Line 5: '2 [] Item 5': put the unit between [ and ], like [bags]",
+		"Line 6: '0 Item 6': enter an amount like 1 1/2"
+	]);
+	const shown = await boxOf(problems);
 	expect(shown.height).toBeGreaterThan(40);
 	expect(shown.y + shown.height).toBeLessThanOrEqual(barTop);
 	expect(barTop - (shown.y + shown.height)).toBeLessThan(16);
-	expect(await uncovered(problem)).toBe(true);
-	expect((await boxOf(amount)).y).toBeGreaterThanOrEqual(headerBottom);
+	expect(await uncovered(problems)).toBe(true);
+	expect((await boxOf(box)).y).toBeGreaterThanOrEqual(headerBottom);
 
 	// With a problem further up too, a blank name, Save from the end of the editor focuses that
 	// first one, with its problem above the bar as well.
@@ -3869,22 +3730,23 @@ test('keeps Save and Cancel above a phone keyboard, and the field typed in above
 	await open(page, `/recipes/${dishId}/edit`);
 	const tabsTop = (await boxOf(tabBar(page))).y;
 	const headerBottom = await bottomOf(page.getByRole('banner'));
-	// A field without suggestions, which would show over the bar under an item field.
-	const prepNote = ingredientRow(page, 5).getByLabel('Prep note', { exact: true });
+	// A field of one line, without suggestions, which would show over the bar, and with enough of
+	// the editor under it to scroll it above the tallest keyboard.
+	const field = page.getByLabel('Prep (min)', { exact: true });
 	const scrollY = () => page.evaluate(() => window.scrollY);
 	// The field's bottom, with the room for its focus ring, is above the bar, and its top is under
 	// the header.
 	const expectFieldAboveBar = async () => {
-		const field = await boxOf(prepNote);
-		expect(field.y + field.height + 5).toBeLessThanOrEqual((await boxOf(saveBar(page))).y);
-		expect(field.y).toBeGreaterThanOrEqual(headerBottom);
+		const shown = await boxOf(field);
+		expect(shown.y + shown.height + 5).toBeLessThanOrEqual((await boxOf(saveBar(page))).y);
+		expect(shown.y).toBeGreaterThanOrEqual(headerBottom);
 	};
 
-	// A field just above the bar is tapped to type in it.
+	// A field as close above the bar as it goes is tapped to type in it.
 	const barTop = (await boxOf(saveBar(page))).y;
-	await prepNote.evaluate((field, barTop) => {
-		window.scrollBy(0, field.getBoundingClientRect().bottom - (barTop - 12));
-		(field as HTMLElement).focus({ preventScroll: true });
+	await field.evaluate((element, barTop) => {
+		window.scrollBy(0, element.getBoundingClientRect().bottom - (barTop - 12));
+		(element as HTMLElement).focus({ preventScroll: true });
 	}, barTop);
 
 	// The keyboard opens over the bottom of the screen, so the bar moves up to just above it,
@@ -3912,7 +3774,7 @@ test('keeps Save and Cancel above a phone keyboard, and the field typed in above
 	await keyboard(page, 0);
 	await expectSaveBar(page, tabsTop);
 	expect(await scrollY()).toBe(byHand);
-	await expect(prepNote).toBeFocused();
+	await expect(field).toBeFocused();
 });
 
 test("opens sheets over the bar of Save and Cancel, and shows Couldn't refresh above it (MEA-299)", async ({

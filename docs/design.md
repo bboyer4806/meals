@@ -346,9 +346,11 @@ lost, so is everything. Moving backups off the server later is a small change.
   from joining the letter or sorting among the marks before it, so the text may not match the
   same text with its marks typed in another order. Length is still checked first, before
   normalizing. A name may be up to 4 times its limit as sent, since accents sent apart from
-  their letters join them and runs of spaces become one. A cell of an imported file may be up to
-  10,000 characters, and a page's text is cut to 10,000 characters in one place (7, Import from
-  a link). Those pieces add up, so one import reads up to 100,000 characters in all, about 3 times
+  their letters join them and runs of spaces become one. The recipe editor's ingredients may be
+  up to 30,000 characters, and each of their lines, normalized one at a time, up to 10,000 (7,
+  Edit recipe; MEA-300). A cell of an imported file may be up to 10,000 characters, and a page's
+  text is cut to 10,000 characters in one place (7, Import from a link). Those pieces add up, so one
+  import reads up to 100,000 characters in all, about 3 times
   the text of the longest recipe the editor takes (MEA-234; 7, Import recipes and Import from a
   link). Longer text that gets past these checks is refused with an error.
 - **Request size** (MEA-66). Node reads a URL-encoded form in time that grows with the square of
@@ -429,7 +431,7 @@ src/lib/                  used by browser and server; no database access
   components/             the Svelte components the pages use
   text.ts                 normalize names and fold their case for matching, as SQL's fold() does
   amounts.ts              read "1 1/2", format kitchen fractions
-  ingredient-text.ts      split "1 1/2 cups flour, sifted" into an ingredient's parts
+  ingredient-text.ts      read and write ingredient lines, like "1 1/2 cups flour, sifted"
   csv.ts                  read CSV files
   recipe-schema.ts        read a page's schema.org Recipe into the recipe editor's fields
   recipe-merge.ts         review and apply what Import from a link changes on Edit recipe (7)
@@ -1881,14 +1883,21 @@ matched by name ignoring case, in any order; only Recipe is needed, and other co
 ignored. Each row is one recipe, and blank rows are skipped. As in a spreadsheet, a quote opens a
 quoted cell only at the start of a cell and is text anywhere else, so Use a 9" pan keeps its inch
 mark (MEA-72). Ingredients and Steps hold several entries, each on its own line in the cell or
-separated by `|` (MEA-73), and an ingredient entry starting with `#` is a section heading. Each
-ingredient entry fills an editor row (`src/lib/ingredient-text.ts`): an amount, or a range whose
-first amount is the amount and which goes in the prep note as "2 to 3"; then a known unit (6.5)
-or a common one, such as clove, can, pinch, slice or stick, also when it's written onto the
-amount, as in 500g or 1/2cup, while any other word starts the item; then the item up to the
-first comma, and the rest as the prep note. Text in parentheses right after the amount or the
-unit, such as a size, goes in the prep note too, and an "of" after the unit is left out
-(MEA-74). A whole number and a fraction joined by "and" or "&", as in 1 and 1/3 or 1 & 1/3, are
+separated by `|` (MEA-73). Each ingredient entry is read as the recipe editor's Ingredients box
+reads a line (`src/lib/ingredient-text.ts`; Edit recipe, MEA-300), so one starting with `#` is a
+section heading. An ingredient is an amount, or a range whose first amount is the amount
+and which goes in the prep note as "2 to 3"; then a known unit (6.5) or a common one, such as
+clove, can, pinch, slice or stick, also when it's written onto the amount, as in 500g or 1/2cup,
+while any other word starts the item; then the item up to the first comma, and the rest as the
+prep note. Text in parentheses right after the amount or the unit, such as a size, goes in the
+prep note too, and an "of" after the unit is left out (MEA-74). A unit in brackets right after
+the amount is the unit, whatever it says and ahead of any unit the words after it would make, so
+"2 [bags] spinach" is 2, bags and spinach (MEA-300); one with no amount before it is still the
+unit, which then needs an amount. An item in quotes, followed by the end or a
+comma, is the item as written, so it can hold a comma or start with a number or a unit:
+'1 "Pound cake mix"' has no unit, and '"Cheese, shredded", divided' is Cheese, shredded with the
+prep note divided. Two `]` in brackets, or two `"` in quotes, stand for one. A whole number and a
+fraction joined by "and" or "&", as in 1 and 1/3 or 1 & 1/3, are
 one amount, 1 1/3 (MEA-242). The fraction can also be a half, a third or a quarter in words, so
 1 and a half is 1 1/2 (MEA-257). "1 1/2 cups flour, sifted" is 1 1/2, cup, flour and sifted;
 "1 (14 oz) can of tomatoes" is 1, can, tomatoes and 14 oz; "Salt, to taste" has no amount. Fields
@@ -1907,7 +1916,8 @@ too long to import at once. Split it into smaller files."), a 1,001st recipe, af
 row is read either ("Row 1002: the file has more than 1000 recipes. Split it into smaller
 files."), a row without a name, a name used twice in the file
 ("Row 5: Pound cake is also on row 2."), an ingredient the editor wouldn't take ("Row 7: '2 cups'
-needs an item.") and an archived item ("Row 9: Saffron is archived. Restore it on Items first."),
+needs an item." or "Row 8: '2 [] spinach': put the unit between [ and ], like [bags].") and an
+archived item ("Row 9: Saffron is archived. Restore it on Items first."),
 since importing never restores items. A quote that starts a cell and is never closed would put
 the rest of the file in that cell, so it's the only problem listed, on the row where the quote
 opens ("Row 4: a cell starts with a quote that isn't closed.").
@@ -2010,19 +2020,30 @@ under the name, Cook and Request, the Ratings card, and Print and Archive.
 
 **Edit recipe.** Name, photo (take or choose; resized on the phone), servings
 (pre-filled with the household's usual number for a new recipe), prep and cook minutes,
-tags (with suggestions), ingredients, steps (one per line in a single text box), notes,
-source, and nutrition. The household's other tags show under Tags as chips to tap only while
+tags (with suggestions), ingredients (one per line in a single text box), steps (one per line in
+a single text box), notes, source, and nutrition. The household's other tags show under Tags as
+chips to tap only while
 focus is in Tags or on one of them, or while some of them finish the tag being typed, which then
 show alone, so on a phone they don't put the ingredients a screen further down (MEA-210). Tapping
 one adds it and gives focus to the next, and a tap or click elsewhere closes them once it's done,
-so it lands where it was aimed (MEA-151). Each ingredient row has an amount, a unit (pick a known
-unit or type your own), an item (with suggestions, or a new one) and a prep note. The prep note goes
-under the amount and unit, across the row, on a screen too narrow for it to show about 11
-letters beside them, such as a 320 px phone (MEA-159). Rows move with
-up and down buttons, and "Add section" inserts a heading. Remove takes a row out and gives focus
-to the next row's Remove, or the previous row's for the last row: a button rather than a field,
-so a phone's keyboard stays closed. Screen readers also hear which row went, such as "Removed
-ingredient 2, Ground beef", since the next row's Remove takes its number (MEA-155).
+so it lands where it was aimed (MEA-151).
+The ingredients are one box, a line each, typed or pasted, such as a whole list copied from
+elsewhere (MEA-300). Above it the editor says "One per line, like 1 1/2 cups flour, sifted. Start a
+heading with #, like # For the sauce. Put other units in brackets, like 2 [bags] spinach." Each
+line is read as Import recipes reads an ingredient entry: an amount, a unit and the item, then a
+comma and the prep note, with amounts like 2, 1.5, 1 1/2 or ½ (6.5), a unit in brackets taken
+whatever it says, and an item in quotes taken as written. A line starting with # is a heading for
+the lines after it, up to the next, and # alone ends a section, so the lines after it have none.
+Blank lines are left out but keep the lines' numbers. The box has no item suggestions: each item
+is matched to the household's items by name, ignoring case (2.3), and a new name adds an item, as
+saving always has. A saved recipe opens with
+a heading line wherever the section changes, and each ingredient written as plainly as reads back
+as the same ingredient, as the recipe page shows it at its own servings, such as "1 1/2 cups Flour,
+sifted", so saving it unchanged changes nothing. A unit that wouldn't be read as one is in
+brackets, as in "2 [bags] Spinach", and an item that wouldn't be read whole is in quotes, such as
+one with a comma or one that would start with a number or a unit, as in '1 "Pound cake mix"'. In
+brackets or quotes, two `]` or two `"` stand for one. Enter starts a new line, rather than going
+on to the next field as it does in the editor's one-line fields.
 Save and Cancel stay on screen, in a bar just above the tab bar, from the top of the editor to its
 end, so a long recipe can be saved or left without scrolling down to them (MEA-299). New recipe
 and Edit recipe have the same bar, and it's the editor's only Save and Cancel: Save, filled in as
@@ -2041,16 +2062,22 @@ as Recipes with its search; otherwise that page takes the editor's place, so Bac
 doesn't open the editor again.
 When the recipe can't be saved, nothing changes, and Save shows every problem with the fields at
 once (MEA-207). Each shows under its field, or under its row of fields where they sit side by
-side and are too narrow for it: servings, prep and cook, and an ingredient's amount, unit and
-prep note. So "Ingredient 4 needs an item" shows in that row, under its item. Each of those
-fields is outlined in red, marked invalid for screen readers and described by its problem, and
-focus goes to the first one on the page, scrolled clear of the header and the bar of Save and
-Cancel, and then just far enough to show its problem whole above the bar too, however many lines
-it takes (MEA-299). A row's problems move with it and go when it's removed. A problem that isn't about one field shows above the form
-instead, and takes the focus: a name another recipe has, with Restore it when that recipe is
-archived (6.10); archived items the recipe would start using, with Restore and save; more than
-100 ingredients; a photo the server turns down; or a lost connection. What a failed save shows
-stays until the next Save, or until Import from a link fills in the editor.
+side and are too narrow for it: servings, prep and cook. Every problem with the ingredients shows
+under the box, in the order of its lines, each naming its line by its number in the box and
+quoting it, such as "Line 4: '2 cups' needs an item" or "Line 6: '2 [] spinach': put the unit
+between [ and ], like [bags]", and more than 100 ingredients says "Use 100 ingredients or fewer"
+(MEA-300). The box takes up to 30,000 characters, counting a line break as one, and each line up
+to 10,000 (4.5): "Keep the ingredients under 30000 characters", or "Line 3: '…': keep each line
+under 10000 characters". What was typed stays as it was, blank lines and spaces included. Each of
+those fields
+is outlined in red, marked invalid for screen readers and described by its problems, and focus
+goes to the first one on the page, scrolled clear of the header and the bar of Save and Cancel,
+and then just far enough to show its problems whole above the bar too, however many lines they
+take (MEA-299). A problem that isn't about one field shows above the form instead, and takes the
+focus: a name another recipe has, with Restore it when that recipe is archived (6.10); archived
+items the recipe would start using, with Restore and save; a photo the server turns down; or a
+lost connection. What a failed save shows stays until the next Save, or until Import from a link
+fills in the editor.
 
 **Import from a link.** New recipe and Edit recipe have a Link field and Import above the editor
 (MEA-47, Q37; MEA-264), so a recipe found online can be brought in on any device, a phone
@@ -2064,9 +2091,10 @@ or space between a digit and exactly three more separates thousands, even after 
 "1,250 kcal" and "1 250 kcal" are 1250 and "0,125 g" is 125 (MEA-76, MEA-233); a value with any
 other comma in its number, such as "12,5 g", is left blank rather than guessed. A period is always
 a decimal point, even before three digits, so "1.250 kcal" is 1.25 and "1.125 g" is 1.125
-(MEA-233). Each
-ingredient is split as Import recipes splits one, so "1 1/2 cups flour, sifted" is 1 1/2, cups,
-flour and sifted. Steps grouped in sections keep their order without the section names, and
+(MEA-233). The
+ingredients fill the Ingredients box a line each, as the page writes them, so Save reads them as
+it reads any line, and "1 1/2 cups flour, sifted" is 1 1/2, cups, flour and sifted (Edit recipe,
+MEA-300). Steps grouped in sections keep their order without the section names, and
 HTML is taken out of the text. Character references that end in a semicolon, as pages write them,
 are read as the characters they stand for: every one HTML names, such as `&amp;` and `&eacute;`,
 and numeric ones, where `&#128;` to `&#159;` are windows-1252's characters, as in HTML, so
@@ -2077,7 +2105,7 @@ characters in one place, such as the name, an ingredient or a step, is cut to 10
 text is read in the editor's order, the name, ingredients and then steps, up to 100,000
 characters in all, cutting the piece where it runs out and leaving out the rest (4.5). Save then
 checks it like any other. Ingredients and steps are read up to the most the editor takes
-(MEA-84): the page's first 100 ingredients, where a blank one counts though it makes no row, and
+(MEA-84): the page's first 100 ingredients, where a blank one counts though it makes no line, and
 the whole steps that fit in 10,000 characters with a line break between each, where blank lines
 count too, so a page of millions of either stops there. Lists, @graphs and sections are followed
 up to 32 deep and no further. The page is read in
@@ -2115,18 +2143,21 @@ editor has it, even empty, so an import never erases anything. Where the editor 
 else, the sheet shows both, "Keep:" the editor's, chosen to start with, and "Replace with:" the
 page's. Numbers are compared by value, so 1.25 and 1.250 are the same, and other fields as text
 without the spaces at their ends. The steps are one field, kept or replaced whole. Ingredients
-are matched by item, ignoring case. One the editor has with the same amount, unit and prep note,
-as saving reads them (½ and 1/2, cups and cup), is already there and isn't shown. Of the rest, one
+are compared a line at a time, each line read as the Ingredients box reads it (MEA-300), and
+matched by item, ignoring case. One the editor has with the same amount, unit and prep note, as
+saving reads them (½ and 1/2, cups and cup), is already there and isn't shown. Of the rest, one
 whose item is on just one of the editor's remaining ingredients, and on no other of the page's, is
-matched to it: the sheet shows both under the item, and "Replace with:" changes its amount, unit
-and prep note in place, keeping the editor's item. One whose item the editor doesn't have is added
-only when its "Add" box is ticked. When the editor or the page has the item more than once, each of
-the page's is matched by hand: Skip, chosen to start with, a Replace for each of the editor's with
-that item, by its number, such as "Replace ingredient 2: 1 cup Sugar", or "Add as a new
-ingredient"; an ingredient another of the page's already replaces can't be picked again. The
-editor's other ingredients stay, and so do their order and section headings: replaced ones change
-in place, and added ones go at the end in the page's order, in place of any blank rows there and
-after a blank heading when the last ingredients are under one, so they aren't in that section.
+matched to it: the sheet shows both lines under the item, and "Replace with:" changes its amount,
+unit and prep note in place, keeping the editor's item, written as a saved recipe's ingredients
+are (Edit recipe). One whose item the editor doesn't have, or a line that isn't an ingredient with
+an item, is added as the page writes it only when its "Add" box is ticked. When the editor or the
+page has the item more than once, each of the page's is matched by hand: Skip, chosen to start
+with, a Replace for each of the editor's with that item, by its line in the box, such as "Replace
+line 3: 1 cup Sugar", or "Add as a new ingredient"; an ingredient another of the page's already
+replaces can't be picked again. The editor's other lines stay as they were typed, and so do their
+order and section headings: replaced lines change in place, and added ones go at the end in the
+page's order, in place of any blank lines there and after a # alone when the last ingredients are
+under a heading, so they aren't in that section.
 The photo, tags and notes stay as they are. Apply, which can be tapped once something would
 change, puts it in the editor and saves nothing; the page then says what it says on New recipe,
 and Save saves over the recipe as any edit does. Cancel, ✕, Escape or a tap on the backdrop

@@ -24,7 +24,7 @@ const RECIPE = {
 	prepMinutes: '',
 	cookMinutes: '',
 	tags: '',
-	ingredients: '[]',
+	ingredients: '',
 	steps: '',
 	notes: '',
 	source: '',

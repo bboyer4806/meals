@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { ingredientLines } from './ingredient-text.ts';
 import {
 	filledIn,
 	findRecipe,
@@ -32,7 +33,7 @@ const NOTHING: PageValues = {
 	proteinG: null,
 	carbsG: null,
 	fatG: null,
-	rows: null
+	ingredients: null
 };
 
 /** A Recipe read, and filled into a new recipe as New recipe fills it in. */
@@ -69,11 +70,16 @@ function nested(value: unknown, depth: number, wrap = (inner: unknown): unknown 
 	return wrapped;
 }
 
-/** The ingredient rows as [amount, unit, item, prep note]. */
+/** The ingredients as the Ingredients box reads their lines, as [amount, unit, item, prep note]. */
 function ingredients(values: RecipeFormValues): string[][] {
-	return values.rows.map((row) =>
-		row.kind === 'ingredient' ? [row.amount, row.unit, row.item, row.prepNote] : [row.heading]
+	return ingredientLines(values.ingredients).flatMap(({ read }) =>
+		read?.kind === 'ingredient' ? [[read.amount, read.unit, read.item, read.prepNote]] : []
 	);
+}
+
+/** The lines of the ingredients, read or not. */
+function lines(values: RecipeFormValues): string[] {
+	return values.ingredients === '' ? [] : values.ingredients.split('\n');
 }
 
 describe('findRecipe', () => {
@@ -139,9 +145,9 @@ describe('schemaRecipeValues', () => {
 			proteinG: '29',
 			carbsG: '54',
 			fatG: '26',
-			rows: values.rows
+			ingredients: values.ingredients
 		});
-		// Split as Import recipes splits each ingredient.
+		// A line each, read as the Ingredients box reads them (MEA-300).
 		expect(ingredients(values)).toEqual([
 			['0.25', 'cup', 'olive oil', ''],
 			['1', 'tablespoon', 'minced garlic', ''],
@@ -195,7 +201,7 @@ describe('schemaRecipeValues', () => {
 			name: 'Red Wine-Braised Short Ribs With Cashew Cauliflower Mash Recipe by Tasty',
 			servings: '4',
 			steps: values.steps,
-			rows: values.rows
+			ingredients: values.ingredients
 		});
 		expect(values.steps.split('\n')).toHaveLength(15);
 		expect(ingredients(values)).toHaveLength(18);
@@ -411,21 +417,21 @@ describe('schemaRecipeValues', () => {
 		const values = fromRecipe({ recipeIngredient: Array<string>(250).fill(run) });
 		expect(performance.now() - started).toBeLessThan(1000);
 		// 10 ingredients come to 100,000 characters.
-		expect(values.rows).toHaveLength(10);
+		expect(lines(values)).toHaveLength(10);
 	});
 
 	it('reads the first 100 ingredients, and says when the page has more (MEA-84)', () => {
 		const hundred = Array.from({ length: 100 }, (_, at) => `${at + 1} cups flour`);
 		const all = readRecipe({ recipeIngredient: hundred });
-		expect(all.values.rows).toHaveLength(100);
+		expect(lines(all.values)).toHaveLength(100);
 		expect(all.leftOut).toEqual([]);
 
 		const more = readRecipe({ recipeIngredient: [...hundred, '1 egg'] });
 		expect(ingredients(more.values).at(-1)).toEqual(['100', 'cups', 'flour', '']);
-		expect(more.values.rows).toHaveLength(100);
+		expect(lines(more.values)).toHaveLength(100);
 		expect(more.leftOut).toEqual(['ingredients']);
 
-		// A blank entry counts, though it makes no row.
+		// A blank entry counts, though it makes no line.
 		const blank = readRecipe({ recipeIngredient: [' ', ...hundred] });
 		expect(ingredients(blank.values).at(-1)).toEqual(['99', 'cups', 'flour', '']);
 		expect(blank.leftOut).toEqual(['ingredients']);
@@ -462,7 +468,7 @@ describe('schemaRecipeValues', () => {
 		const texts = readRecipe(withText);
 		const blanks = readRecipe(blank);
 		expect(performance.now() - started).toBeLessThan(1000);
-		expect(texts.values.rows).toHaveLength(100);
+		expect(lines(texts.values)).toHaveLength(100);
 		expect(texts.values.steps).toHaveLength(9_999);
 		expect(texts.leftOut).toEqual(['ingredients', 'steps']);
 		expect(blanks.values).toEqual(START);
@@ -496,7 +502,7 @@ describe('schemaRecipeValues', () => {
 			values: {
 				...NOTHING,
 				name: 'Toast',
-				rows: [{ kind: 'ingredient', amount: '1', unit: 'slice', item: 'bread', prepNote: '' }]
+				ingredients: '1 slice bread'
 			},
 			leftOut: []
 		});
@@ -518,13 +524,12 @@ describe('schemaRecipeValues', () => {
 describe('filledIn', () => {
 	it("fills in a new recipe's fields from the page's, keeping the rest as they start", () => {
 		const start = { ...START, tags: 'Breakfast', notes: 'Day-old bread toasts best.' };
-		const eggs = { kind: 'ingredient' as const, amount: '2', unit: '', item: 'eggs', prepNote: '' };
-		const rows = [eggs];
-		expect(filledIn(start, { ...NOTHING, name: 'Eggs', cookMinutes: '5', rows })).toEqual({
+		const ingredients = '2 eggs\n1 tbsp butter';
+		expect(filledIn(start, { ...NOTHING, name: 'Eggs', cookMinutes: '5', ingredients })).toEqual({
 			...start,
 			name: 'Eggs',
 			cookMinutes: '5',
-			rows
+			ingredients
 		});
 		expect(filledIn(start, NOTHING)).toEqual(start);
 	});
