@@ -1,5 +1,5 @@
 import { parseCsv } from '../csv.ts';
-import { splitIngredient } from '../ingredient-text.ts';
+import { readIngredientLine } from '../ingredient-text.ts';
 import {
 	foldCase,
 	IMPORT_MAX_LENGTH,
@@ -19,7 +19,7 @@ import { getHousehold } from './data/households.ts';
 import { itemsByName, type Item } from './data/items.ts';
 import { transaction } from './db/index.ts';
 import { nameField } from './forms.ts';
-import { readRows, recipeDetailFields, type RecipeRow } from './recipe-form.ts';
+import { readRows, recipeDetailFields } from './recipe-form.ts';
 import { assignStandardImages } from './standard-images.ts';
 
 // Import recipes (design 7): a CSV file with one recipe per row, checked as the recipe editor
@@ -133,12 +133,6 @@ function sentence(text: string): string {
 	return `${text.charAt(0).toLowerCase()}${text.slice(1)}.`;
 }
 
-/** An entry of the Ingredients cell as an editor row. "# Batter" is a section heading. */
-function ingredientRow(entry: string): RecipeRow {
-	if (entry.startsWith('#')) return { kind: 'section', heading: entry.slice(1) };
-	return { kind: 'ingredient', ...splitIngredient(entry) };
-}
-
 /** One row of the file as a recipe, or its first problem, in the order of the editor. */
 function readRecipe(cell: (column: Column) => string, defaultServings: number): DishInput | string {
 	const details = recipeDetailFields.safeParse({
@@ -157,10 +151,15 @@ function readRecipe(cell: (column: Column) => string, defaultServings: number): 
 		fatG: cell('Fat (g)')
 	});
 	if (!details.success) return sentence(details.error.issues[0]?.message ?? 'Check this row');
+	// Each entry is read as a line of the recipe editor's Ingredients box, so "# Batter" is a
+	// section heading (MEA-300).
 	const read = readRows(
-		entries(cell('Ingredients')).map((entry) => ({ row: ingredientRow(entry), label: `'${entry}'` }))
+		entries(cell('Ingredients')).map((entry) => ({
+			row: readIngredientLine(entry),
+			label: `'${entry}'`
+		}))
 	);
-	if ('problems' in read) return sentence(read.problems[0]?.message ?? 'Check this row');
+	if ('problems' in read) return sentence(read.problems[0] ?? 'Check this row');
 	return { ...details.data, ingredients: read.ingredients };
 }
 
@@ -200,12 +199,7 @@ function replacement(file: DishInput, dish: DishInput, columns: ReadonlySet<Colu
 function readFile(
 	text: string,
 	defaultServings: number
-): {
-	recipes: FileRecipe[];
-	columns: ReadonlySet<Column>;
-	problems: Problem[];
-	ignored: string[];
-} {
+): { recipes: FileRecipe[]; columns: ReadonlySet<Column>; problems: Problem[]; ignored: string[] } {
 	const csv = parseCsv(text);
 	if (csv.kind === 'unclosed-quote') {
 		const problem = { row: csv.row, text: "a cell starts with a quote that isn't closed." };

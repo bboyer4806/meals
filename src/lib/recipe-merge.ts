@@ -1,6 +1,12 @@
 import { parseAmount } from './amounts.ts';
+import {
+	ingredientLine,
+	ingredientLines,
+	splitLines,
+	type IngredientParts
+} from './ingredient-text.ts';
 import type { LinkValues } from './recipe-schema.ts';
-import type { RecipeFormValues, RecipeRow } from './server/recipe-form.ts';
+import type { RecipeFormValues } from './server/recipe-form.ts';
 import { foldCase, normalizeName } from './text.ts';
 import { normalizeUnit } from './units.ts';
 
@@ -8,7 +14,8 @@ import { normalizeUnit } from './units.ts';
 // the editor, compared with the editor as it is, unsaved changes included, and the editor once
 // the review is applied. An empty field fills in from the page, but nothing in the editor is
 // replaced, and no ingredient added, unless the person chooses it. A field the page has none of
-// stays as it is. The photo, tags and notes are never compared.
+// stays as it is. The photo, tags and notes are never compared. Ingredients are compared a line
+// at a time, as the editor's Ingredients box reads them (MEA-300).
 
 /** The fields compared one by one, in the editor's order. The steps are one field. */
 const FIELDS = [
@@ -43,31 +50,39 @@ export type Fill = { field: ReviewField; imported: string };
 /** A field the page has something else for, and whether to replace it, which starts false. */
 export type Conflict = { field: ReviewField; current: string; imported: string; replace: boolean };
 
-/** An ingredient row's fields. */
-export type Ingredient = Omit<Extract<RecipeRow, { kind: 'ingredient' }>, 'kind'>;
-
-/** An ingredient in the editor: its place in the rows, its label there and its fields. */
-export type EditorIngredient = { at: number; label: string; ingredient: Ingredient };
+/**
+ * An ingredient on a line of the editor's Ingredients box: the line's number and its text, as
+ * normalizeName leaves it, and the ingredient's parts.
+ */
+export type EditorIngredient = { line: number; text: string; ingredient: IngredientParts };
 
 /**
- * What to do with one of the page's ingredients: nothing ('skip'), add it at the end ('add'), or
- * replace the editor's ingredient at that place in the rows.
+ * What to do with one of the page's lines: nothing ('skip'), add it at the end ('add'), or
+ * replace the ingredient on that line of the editor's Ingredients box.
  */
 export type IngredientChoice = 'skip' | 'add' | number;
 
 /**
- * One of the page's ingredients that isn't already in the editor, and the choice made for it,
- * which starts at 'skip'. It's `new` when the editor has no ingredient with its item, so it can
- * be added. It's a `match` when the editor has one with its item and the page no other, so it can
- * replace that one. Otherwise the editor or the page has its item more than once, so the person
- * chooses: replace one of the `candidates`, or add it.
+ * One of the page's ingredient lines that isn't already in the editor, its text as normalizeName
+ * leaves it, and the choice made for it, which starts at 'skip'. It's `new` when the editor has
+ * no ingredient with its item, or it isn't an ingredient with an item, so it can be added. It's a
+ * `match` when the editor has one with its item and the page no other, so it can replace that
+ * one. Otherwise the editor or the page has its item more than once, so the person chooses:
+ * replace one of the `candidates`, or add it.
  */
 export type IngredientEntry =
-	| { kind: 'new'; imported: Ingredient; choice: IngredientChoice }
-	| { kind: 'match'; imported: Ingredient; current: EditorIngredient; choice: IngredientChoice }
+	| { kind: 'new'; text: string; choice: IngredientChoice }
+	| {
+			kind: 'match';
+			text: string;
+			imported: IngredientParts;
+			current: EditorIngredient;
+			choice: IngredientChoice;
+	  }
 	| {
 			kind: 'choose';
-			imported: Ingredient;
+			text: string;
+			imported: IngredientParts;
 			candidates: EditorIngredient[];
 			choice: IngredientChoice;
 	  };
@@ -95,7 +110,7 @@ function sameAmount(a: string, b: string): boolean {
 }
 
 /** Whether two ingredients would be saved with the same amount, unit and prep note. */
-function sameDetails(a: Ingredient, b: Ingredient): boolean {
+function sameDetails(a: IngredientParts, b: IngredientParts): boolean {
 	return (
 		sameAmount(a.amount, b.amount) &&
 		normalizeUnit(a.unit) === normalizeUnit(b.unit) &&
@@ -103,59 +118,57 @@ function sameDetails(a: Ingredient, b: Ingredient): boolean {
 	);
 }
 
-/**
- * The editor's ingredients that have an item, each with its label: ingredients are numbered as
- * the editor numbers them, blank rows included and headings left out ("Ingredient 3").
- */
-function editorIngredients(rows: RecipeRow[]): EditorIngredient[] {
-	const found: EditorIngredient[] = [];
-	let number = 0;
-	rows.forEach((row, at) => {
-		if (row.kind !== 'ingredient') return;
-		number += 1;
-		const { kind: _, ...ingredient } = row;
-		if (normalizeName(ingredient.item) !== '') {
-			found.push({ at, label: `Ingredient ${number}`, ingredient });
-		}
+/** The ingredients with an item on the lines of the Ingredients box's text, in order. */
+function editorIngredients(text: string): EditorIngredient[] {
+	return ingredientLines(text).flatMap(({ number, text: line, read }) => {
+		if (read?.kind !== 'ingredient' || read.item === '') return [];
+		const { kind: _, ...ingredient } = read;
+		return [{ line: number, text: line, ingredient }];
 	});
-	return found;
 }
 
 /**
- * The page's ingredients that aren't already in the editor, in the page's order, each matched to
- * the editor's by item (IngredientEntry). One the editor has with the same item, amount, unit and
- * prep note is already there; it's paired with that ingredient, which then matches no other.
+ * The page's lines that aren't already in the editor, in the page's order, each ingredient
+ * matched to the editor's by item (IngredientEntry). One the editor has with the same item,
+ * amount, unit and prep note is already there; it's paired with that ingredient, which then
+ * matches no other. A line that isn't an ingredient with an item, which pages don't have, can
+ * only be added.
  */
-function matchIngredients(rows: RecipeRow[], imported: RecipeRow[]): IngredientEntry[] {
-	const editor = editorIngredients(rows).map((found) => ({
+function matchIngredients(current: string, imported: string): IngredientEntry[] {
+	const editor = editorIngredients(current).map((found) => ({
 		found,
 		key: itemKey(found.ingredient.item)
 	}));
-	// The places of the editor's ingredients already the same as one of the page's.
+	// The lines of the editor's ingredients already the same as one of the page's.
 	const same = new Set<number>();
-	const left: { ingredient: Ingredient; key: string }[] = [];
-	for (const row of imported) {
-		if (row.kind !== 'ingredient') continue;
-		const { kind: _, ...ingredient } = row;
+	const left: { text: string; ingredient: IngredientParts | null; key: string | null }[] = [];
+	for (const { text, read } of ingredientLines(imported)) {
+		if (read === null) continue;
+		if (read.kind !== 'ingredient' || read.item === '') {
+			left.push({ text, ingredient: null, key: null });
+			continue;
+		}
+		const { kind: _, ...ingredient } = read;
 		const key = itemKey(ingredient.item);
 		const twin = editor.find(
 			({ found, key: other }) =>
-				other === key && !same.has(found.at) && sameDetails(found.ingredient, ingredient)
+				other === key && !same.has(found.line) && sameDetails(found.ingredient, ingredient)
 		);
-		if (twin) same.add(twin.found.at);
-		else left.push({ ingredient, key });
+		if (twin) same.add(twin.found.line);
+		else left.push({ text, ingredient, key });
 	}
-	return left.map(({ ingredient, key }): IngredientEntry => {
+	return left.map(({ text, ingredient, key }): IngredientEntry => {
+		if (ingredient === null) return { kind: 'new', text, choice: 'skip' };
 		const candidates = editor
-			.filter(({ found, key: other }) => other === key && !same.has(found.at))
+			.filter(({ found, key: other }) => other === key && !same.has(found.line))
 			.map(({ found }) => found);
 		const fromPage = left.filter((other) => other.key === key).length;
 		const [first] = candidates;
-		if (!first) return { kind: 'new', imported: ingredient, choice: 'skip' };
+		if (!first) return { kind: 'new', text, choice: 'skip' };
 		if (candidates.length === 1 && fromPage === 1) {
-			return { kind: 'match', imported: ingredient, current: first, choice: 'skip' };
+			return { kind: 'match', text, imported: ingredient, current: first, choice: 'skip' };
 		}
-		return { kind: 'choose', imported: ingredient, candidates, choice: 'skip' };
+		return { kind: 'choose', text, imported: ingredient, candidates, choice: 'skip' };
 	});
 }
 
@@ -177,7 +190,10 @@ export function reviewImport(current: RecipeFormValues, imported: LinkValues): R
 			conflicts.push({ field, current: now, imported: value, replace: false });
 		}
 	}
-	const ingredients = imported.rows === null ? [] : matchIngredients(current.rows, imported.rows);
+	const ingredients =
+		imported.ingredients === null
+			? []
+			: matchIngredients(current.ingredients, imported.ingredients);
 	return { fills, conflicts, ingredients };
 }
 
@@ -197,64 +213,54 @@ export function changesEditor(review: Review): boolean {
 	);
 }
 
-/** The editor's ingredient with the page's amount, unit and prep note. The item stays. */
-export function replacement(current: Ingredient, imported: Ingredient): Ingredient {
-	return { ...current, amount: imported.amount, unit: imported.unit, prepNote: imported.prepNote };
-}
-
-function isBlank(row: RecipeRow | undefined): boolean {
-	return (
-		row?.kind === 'ingredient' &&
-		[row.amount, row.unit, row.item, row.prepNote].every((text) => text.trim() === '')
-	);
+/**
+ * The line that replaces the editor's ingredient: the page's amount, unit and prep note, with the
+ * editor's item, so it stays the same item (ingredientLine).
+ */
+export function replacement(current: EditorIngredient, imported: IngredientParts): string {
+	return ingredientLine({ ...imported, item: current.ingredient.item });
 }
 
 /**
- * The rows with ingredients added at the end, in place of blank rows there. When the last rows
- * are under a heading, a blank heading goes first, which ends that section (design 7), so the
- * added ingredients aren't in it.
+ * The lines with lines added at the end, in place of blank lines there. When the last lines are
+ * under a heading, a # alone goes first, which ends that section (design 7), so the added lines
+ * aren't in it.
  */
-function withAdded(rows: RecipeRow[], added: RecipeRow[]): RecipeRow[] {
-	const kept = [...rows];
-	while (isBlank(kept.at(-1))) kept.pop();
+function withAdded(lines: string[], added: string[]): string[] {
+	const kept = [...lines];
+	while (kept.length > 0 && kept.at(-1)?.trim() === '') kept.pop();
 	let heading = '';
-	for (const row of kept) if (row.kind === 'section') heading = row.heading.trim();
-	const end: RecipeRow[] = heading === '' ? [] : [{ kind: 'section', heading: '' }];
-	return [...kept, ...end, ...added];
+	for (const { read } of ingredientLines(kept.join('\n'))) {
+		if (read?.kind === 'section') heading = read.heading;
+	}
+	return [...kept, ...(heading === '' ? [] : ['#']), ...added];
 }
 
 /**
  * The editor's values, `current`, as the review leaves them: the fields it fills in and those
- * chosen to replace, the ingredients chosen to replace changed in place (replacement), and those
- * chosen to add at the end, in the page's order (withAdded). Everything else stays as it was, the
- * rows' order and headings included.
+ * chosen to replace, the lines of the ingredients chosen to replace changed in place
+ * (replacement), and the page's lines chosen to add at the end, in the page's order (withAdded).
+ * Every other line stays as it was, as typed.
  */
 export function applyImport(current: RecipeFormValues, review: Review): RecipeFormValues {
-	const next = { ...current, rows: [...current.rows] };
+	const next = { ...current };
 	for (const { field, imported } of review.fills) next[field] = imported;
 	for (const { field, imported, replace } of review.conflicts) {
 		if (replace) next[field] = imported;
 	}
-	const added: RecipeRow[] = [];
-	for (const { imported, choice } of review.ingredients) {
-		if (choice === 'add') {
-			added.push({ kind: 'ingredient', ...imported });
-		} else if (choice !== 'skip') {
-			const row = next.rows[choice];
-			if (row?.kind !== 'ingredient') throw new Error(`Row ${choice} isn't an ingredient`);
-			next.rows[choice] = { kind: 'ingredient', ...replacement(row, imported) };
+	const lines = splitLines(current.ingredients);
+	const added: string[] = [];
+	for (const entry of review.ingredients) {
+		if (entry.choice === 'add') {
+			added.push(entry.text);
+		} else if (entry.choice !== 'skip') {
+			if (entry.kind === 'new') throw new Error('A new ingredient can only be added');
+			const candidates = entry.kind === 'match' ? [entry.current] : entry.candidates;
+			const replaced = candidates.find((candidate) => candidate.line === entry.choice);
+			if (!replaced) throw new Error(`Line ${entry.choice} isn't one the line can replace`);
+			lines[replaced.line - 1] = replacement(replaced, entry.imported);
 		}
 	}
-	if (added.length > 0) next.rows = withAdded(next.rows, added);
+	next.ingredients = (added.length > 0 ? withAdded(lines, added) : lines).join('\n');
 	return next;
-}
-
-/** An ingredient as one line, as Import recipes reads one: "1 1/2 cups flour, sifted". */
-export function ingredientText({ amount, unit, item, prepNote }: Ingredient): string {
-	const line = [amount, unit, item]
-		.map((part) => part.trim())
-		.filter((part) => part !== '')
-		.join(' ');
-	const note = prepNote.trim();
-	return note === '' ? line : `${line}, ${note}`;
 }

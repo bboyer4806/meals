@@ -8,16 +8,15 @@
 
 	// A text field that suggests existing items as you type: names that start with the text
 	// first, then names that contain it, most often added first within each. A name that
-	// matches no item offers "Add as a new item" (design 6.4). The recipe editor turns off
-	// `required`, since a blank ingredient row is left out rather than refused. The dinner
+	// matches no item offers "Add as a new item" (design 6.4). The dinner
 	// editor suggests dishes, so its new option says "new dish", and it adds a dish picked from
 	// them right away, with its role and Add under the field (MEA-56). Its suggestions are kept
 	// above the tab bar (MEA-238) and a phone's keyboard (MEA-265). The dish request sheet
 	// offers a new dish, which requesting adds to Recipes, with the name's limit warning under the field, so they show in the
 	// sheet rather than over its Note and Request (6.12, MEA-151). Items given with their
 	// `photoKey`, as the grocery list's and a party list's are, show each one's image, or the empty
-	// square for one without (design 7, Item images; MEA-294). Dishes, and the recipe editor's
-	// items, come without it and show neither.
+	// square for one without (design 7, Item images; MEA-294). Dishes come without it and show
+	// neither.
 	let {
 		items,
 		exclude = [],
@@ -25,9 +24,7 @@
 		id,
 		name,
 		placeholder,
-		required = true,
 		noun = 'item',
-		problemId,
 		onchoose,
 		aboveTabs = false,
 		children
@@ -38,14 +35,8 @@
 		id: string;
 		name: string;
 		placeholder?: string;
-		required?: boolean;
 		/** What a name that matches nothing would be added as; null offers nothing for it. */
 		noun?: string | null;
-		/**
-		 * The id of a problem shown with the field, such as the recipe editor's from a failed save.
-		 * The field is then marked invalid and described by it.
-		 */
-		problemId?: string;
 		/** Called once the field shows the name chosen from the suggestions. */
 		onchoose?: () => void;
 		/**
@@ -212,14 +203,12 @@
 		autocomplete="off"
 		autocapitalize="sentences"
 		maxlength="80"
-		{required}
+		required
 		role="combobox"
 		aria-autocomplete="list"
 		aria-expanded={showList}
 		aria-controls={listId}
 		aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined}
-		aria-invalid={problemId === undefined ? undefined : true}
-		aria-describedby={problemId}
 		oninput={() => {
 			open = true;
 			active = -1;

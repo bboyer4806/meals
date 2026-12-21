@@ -73,26 +73,22 @@ describe('the import action', () => {
 				proteinG: '2',
 				carbsG: '20',
 				fatG: '6',
-				rows: expect.any(Array)
+				ingredients: expect.any(String)
 			},
 			leftOut: []
 		});
 		if (!('values' in result)) throw new Error('Not imported');
-		const { steps, rows } = result.values;
+		const { steps, ingredients } = result.values;
 		// The page writes its steps as paragraphs.
 		expect(steps.split('\n')).toHaveLength(12);
 		expect(steps.split('\n')[0]).toBe(
 			'Preheat the oven to 325°F. Lightly grease (or line with parchment) two baking sheets.'
 		);
-		expect(rows).toHaveLength(12);
+		// A line each, for the Ingredients box to read when the recipe is saved (MEA-300).
+		const lines = ingredients.split('\n');
+		expect(lines).toHaveLength(12);
 		// "2 cups (212g) <a href=...>medium rye flour</a>"
-		expect(rows[0]).toEqual({
-			kind: 'ingredient',
-			amount: '2',
-			unit: 'cups',
-			item: 'medium rye flour',
-			prepNote: '212g'
-		});
+		expect(lines[0]).toBe('2 cups (212g) medium rye flour');
 	});
 
 	it('saves nothing', async () => {
@@ -121,7 +117,7 @@ describe('the import action', () => {
 				name: 'Toast',
 				steps: 'Toast the bread.',
 				source: 'https://recipes.example/toast',
-				rows: [{ kind: 'ingredient', amount: '1', unit: 'slice', item: 'bread', prepNote: '' }]
+				ingredients: '1 slice bread'
 			},
 			leftOut: []
 		});
@@ -149,7 +145,7 @@ describe('the import action', () => {
 				name: 'Crème brûlée',
 				steps: 'Bake at 325°F.',
 				source: link,
-				rows: [{ kind: 'ingredient', amount: '½', unit: 'cup', item: 'sugar', prepNote: '' }]
+				ingredients: '½ cup sugar'
 			},
 			leftOut: []
 		});
@@ -175,7 +171,7 @@ describe('the import action', () => {
 				// Each line break still starts a step.
 				steps: 'Slice the apples.\nBake for an hour.',
 				source: link,
-				rows: [{ kind: 'ingredient', amount: '6', unit: '', item: 'apples', prepNote: '' }]
+				ingredients: '6 apples'
 			},
 			leftOut: []
 		});
@@ -192,7 +188,7 @@ describe('the import action', () => {
 		const result = await importLink('https://recipes.example/feast');
 		expect(result).toMatchObject({ action: 'import', leftOut: ['ingredients', 'steps'] });
 		if (!('values' in result)) throw new Error('Not imported');
-		expect(result.values.rows).toHaveLength(100);
+		expect(result.values.ingredients.split('\n')).toHaveLength(100);
 		// 1,666 steps of 5 characters with a line break between come to 9,995, and one more would
 		// pass 10,000.
 		expect(result.values.steps.split('\n')).toHaveLength(1_666);

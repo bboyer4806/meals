@@ -1,8 +1,9 @@
 import { fail, isHttpError, type ActionFailure } from '@sveltejs/kit';
 import { z } from 'zod';
 import { exactAmount, parseAmount } from '../amounts.ts';
+import { ingredientLine, ingredientLines, type IngredientLine } from '../ingredient-text.ts';
 import { foldCase, normalizeName } from '../text.ts';
-import { normalizeUnit } from '../units.ts';
+import { normalizeUnit, unitLabel } from '../units.ts';
 import {
 	createDish,
 	updateDish,
@@ -19,20 +20,16 @@ import { assignStandardImages } from './standard-images.ts';
 // maxlength attributes use the same limits.
 
 /**
- * One row of the ingredient editor, as typed. A section row is a heading for the ingredient rows
- * after it. The editor sends its rows as JSON in the `ingredients` field.
+ * Every field of the editor as text, named as the form sends them. The ingredients are lines of
+ * text, as the Ingredients box has them (ingredient-text.ts).
  */
-export type RecipeRow =
-	| { kind: 'section'; heading: string }
-	| { kind: 'ingredient'; amount: string; unit: string; item: string; prepNote: string };
-
-/** Every field of the editor as text, named as the form sends them. */
 export type RecipeFormValues = {
 	name: string;
 	servings: string;
 	prepMinutes: string;
 	cookMinutes: string;
 	tags: string;
+	ingredients: string;
 	steps: string;
 	notes: string;
 	source: string;
@@ -40,7 +37,6 @@ export type RecipeFormValues = {
 	proteinG: string;
 	carbsG: string;
 	fatG: string;
-	rows: RecipeRow[];
 };
 
 export type RecipeSubmission = {
@@ -53,27 +49,22 @@ export type RecipeSubmission = {
 	restoreItemIds: number[];
 };
 
-/** A field of the editor other than the ingredient rows, named as the form sends it. */
-export type RecipeField = Exclude<keyof RecipeFormValues, 'rows'>;
-
-/** A field of an ingredient row: a section's heading, or one of an ingredient's fields. */
-export type RowField = 'heading' | 'amount' | 'unit' | 'item' | 'prepNote';
-
-/** A problem with a field of the ingredient row at `row`, its place in the rows sent. */
-export type RowProblem = { row: number; field: RowField; message: string };
+/** A field of the editor other than the ingredients, named as the form sends it. */
+export type RecipeField = Exclude<keyof RecipeFormValues, 'ingredients'>;
 
 /**
  * Why a save didn't go through (design 7, Edit recipe). `error` is a problem that isn't about one
- * field, shown above the form. `fields` holds each field's problem and `rows` the ingredient rows',
- * each shown beside its field (MEA-207). archivedId is an archived recipe that has the name, which
- * the page offers to restore. archivedItems are archived items the recipe would start using, which
- * the page offers to restore by saving again.
+ * field, shown above the form. `fields` holds each field's problem, shown beside it (MEA-207), and
+ * `ingredients` every problem with the ingredients, each naming its line, shown under them
+ * (MEA-300). archivedId is an archived recipe that has the name, which the page offers to
+ * restore. archivedItems are archived items the recipe would start using, which the page offers
+ * to restore by saving again.
  */
 export type RecipeFailure = {
 	action: string;
 	error?: string;
 	fields?: Partial<Record<RecipeField, string>>;
-	rows?: RowProblem[];
+	ingredients?: string[];
 	archivedId?: number;
 	archivedItems?: { id: number; name: string }[];
 };
@@ -92,14 +83,14 @@ export function newRecipeValues(servings: number): RecipeFormValues {
 		prepMinutes: '',
 		cookMinutes: '',
 		tags: '',
+		ingredients: '',
 		steps: '',
 		notes: '',
 		source: '',
 		calories: '',
 		proteinG: '',
 		carbsG: '',
-		fatG: '',
-		rows: []
+		fatG: ''
 	};
 }
 
@@ -113,41 +104,52 @@ function amountText(amount: number): string {
 }
 
 /**
- * A saved recipe as the editor shows it. Amounts show as entered (formatExact), and a heading
- * row starts each run of ingredients in the same section, so the form reads back as the same
- * recipe.
+ * Saved ingredients as the Ingredients box shows them, a line each (ingredientLine), as the
+ * recipe page shows them at its own servings: "1 1/2 cups Flour, sifted". A heading line starts
+ * each run of ingredients in the same section, and a # alone ends a section before ingredients
+ * without one, so the lines read back as the same ingredients (MEA-300).
  */
-export function recipeValues(recipe: DishInput): RecipeFormValues {
-	const rows: RecipeRow[] = [];
+function ingredientsText(ingredients: IngredientInput[]): string {
+	const lines: string[] = [];
 	let section: string | null = null;
-	for (const ingredient of recipe.ingredients) {
-		// Ingredients without a section after ones with a section get a blank heading.
+	for (const ingredient of ingredients) {
 		if (ingredient.section !== section) {
-			rows.push({ kind: 'section', heading: ingredient.section ?? '' });
+			lines.push(ingredient.section === null ? '#' : `# ${ingredient.section}`);
 			section = ingredient.section;
 		}
-		rows.push({
-			kind: 'ingredient',
-			amount: ingredient.amount === null ? '' : amountText(ingredient.amount),
-			unit: ingredient.unit ?? '',
-			item: ingredient.itemName,
-			prepNote: ingredient.prepNote ?? ''
-		});
+		const { amount, unit } = ingredient;
+		lines.push(
+			ingredientLine({
+				amount: amount === null ? '' : amountText(amount),
+				unit: unit === null ? '' : unitLabel(unit, amount ?? 0),
+				item: ingredient.itemName,
+				prepNote: ingredient.prepNote ?? ''
+			})
+		);
 	}
+	return lines.join('\n');
+}
+
+/**
+ * A saved recipe as the editor shows it. Amounts show as entered (formatExact), and the
+ * ingredients as lines that read back as the same ones (ingredientsText), so the form reads back
+ * as the same recipe.
+ */
+export function recipeValues(recipe: DishInput): RecipeFormValues {
 	return {
 		name: recipe.name,
 		servings: String(recipe.servings),
 		prepMinutes: numberText(recipe.prepMinutes),
 		cookMinutes: numberText(recipe.cookMinutes),
 		tags: recipe.tags.join(', '),
+		ingredients: ingredientsText(recipe.ingredients),
 		steps: recipe.steps ?? '',
 		notes: recipe.notes ?? '',
 		source: recipe.source ?? '',
 		calories: numberText(recipe.calories),
 		proteinG: numberText(recipe.proteinG),
 		carbsG: numberText(recipe.carbsG),
-		fatG: numberText(recipe.fatG),
-		rows
+		fatG: numberText(recipe.fatG)
 	};
 }
 
@@ -222,96 +224,60 @@ const tagsField = z
 		return list;
 	});
 
-const rowsSchema = z.array(
-	z.discriminatedUnion('kind', [
-		z.object({ kind: z.literal('section'), heading: z.string() }),
-		z.object({
-			kind: z.literal('ingredient'),
-			amount: z.string(),
-			unit: z.string(),
-			item: z.string(),
-			prepNote: z.string()
-		})
-	])
-);
-
-// Only a broken page or a hand-made request sends rows that don't fit rowsSchema.
-const MAX_ROWS = 1000;
-// 1000 rows with every field at its longest come to about 250,000 characters.
-const MAX_LENGTH = 300_000;
-const UNREADABLE = "The ingredients couldn't be read. Reload the page and try again.";
+// The most text the Ingredients box takes, as its maxlength says. 100 ingredients with every part
+// at its limit, each under a heading of its own, come to about 27,000 characters (MEA-300).
+const INGREDIENTS_MAX_LENGTH = 30_000;
 
 // Two amounts joined like a range: "2-3", "2 to 3", "½ or 1", or with an en or em dash.
 const RANGE = /[\d¼½¾⅓⅔⅛⅜⅝⅞]\s*(?:-|\u2013|\u2014|to|or)\s*[\d.¼½¾⅓⅔⅛⅜⅝⅞]/i;
 
+type ReadRows = { ingredients: IngredientInput[] } | { problems: string[] };
+
 /**
- * A problem with the ingredient rows. Its path, like a Zod issue's, is the row's place in the
- * rows and the field it's about, or empty for a problem with the rows as a whole.
+ * The Ingredients box's lines as ingredients, in order, or every problem with them, each naming
+ * its line by its number in the box and quoting it, as in "Line 4: '2 cups' needs an item"
+ * (MEA-300). Blank lines are left out but counted. A line too long to read isn't quoted.
  */
-type RowsProblem = { path: [] | [number, RowField]; message: string };
-
-type ReadRows = { ingredients: IngredientInput[] } | { problems: RowsProblem[] };
-
-/** A problem with the rows as a whole. */
-function rowsProblem(message: string): ReadRows {
-	return { problems: [{ path: [], message }] };
-}
-
-/** The ingredient rows as ingredients, in order, or every problem with them. */
-function readIngredients(json: string): ReadRows {
-	// Both limits are checked before the rows are read: JSON.parse of 5 MB of nested brackets,
-	// and Zod noting a problem for each of millions of bad rows, each take seconds.
-	if (json.length > MAX_LENGTH) return rowsProblem(UNREADABLE);
-	let raw: unknown;
-	try {
-		raw = JSON.parse(json);
-	} catch {
-		return rowsProblem(UNREADABLE);
-	}
-	if (!Array.isArray(raw) || raw.length > MAX_ROWS) return rowsProblem(UNREADABLE);
-	const rows = rowsSchema.safeParse(raw);
-	if (!rows.success) return rowsProblem(UNREADABLE);
-
-	// Rows are numbered as the editor labels them: blank rows count, and headings are counted
-	// apart from ingredients.
-	let ingredientNumber = 0;
-	let sectionNumber = 0;
-	const labeled = rows.data.map((row) => {
-		if (row.kind === 'section') {
-			sectionNumber += 1;
-			return { row, label: `Section ${sectionNumber}` };
-		}
-		ingredientNumber += 1;
-		return { row, label: `Ingredient ${ingredientNumber}` };
-	});
-	return readRows(labeled);
+function readIngredientText(text: string): ReadRows {
+	return readRows(
+		ingredientLines(text).flatMap(({ number, text: line, read }) => {
+			if (read === null) return [];
+			const label = line === null ? `Line ${number}` : `Line ${number}: '${line}'`;
+			return [{ row: read, label }];
+		})
+	);
 }
 
 /**
- * The problem with a row's field over its limit, such as "Ingredient 2: keep the item under 80
- * characters". A field is checked as sent, against sentMax (forms.ts), before it's normalized,
- * and then as normalized.
+ * The problem with a part of an ingredient over its limit: its label, then something like "keep
+ * the item under 80 characters". A part is checked as sent, against sentMax (forms.ts), before
+ * it's normalized, and then as normalized.
  */
 function tooLong(label: string, field: string, max: number): string {
 	return `${label}: keep the ${field} under ${max} characters`;
 }
 
 /**
- * The rows as ingredients, in order, each in the section of the heading above it, or every
- * problem with them, in the order of the rows. A problem with a row starts with its label. Fully
- * blank rows are left out.
+ * Ingredient lines as ingredients, in order, each in the section of the heading above it, or
+ * every problem with them, in the order of the lines. A problem with a line starts with its
+ * label. Fully blank ingredients are left out.
  */
-export function readRows(rows: { row: RecipeRow; label: string }[]): ReadRows {
+export function readRows(rows: { row: IngredientLine; label: string }[]): ReadRows {
 	const ingredients: IngredientInput[] = [];
-	const problems: RowsProblem[] = [];
-	// Ingredient rows that aren't blank, whether or not they have a problem.
+	const problems: string[] = [];
+	// Ingredients that aren't blank, whether or not they have a problem.
 	let filled = 0;
 	let section: string | null = null;
-	for (const [at, { row, label }] of rows.entries()) {
+	for (const { row, label } of rows) {
+		if (row.kind === 'unreadable') {
+			filled += 1;
+			problems.push(`${label}: ${row.problem}`);
+			continue;
+		}
 		if (row.kind === 'section') {
 			const heading = row.heading.length > sentMax(60) ? null : normalizeName(row.heading);
 			if (heading === null || heading.length > 60) {
-				problems.push({ path: [at, 'heading'], message: tooLong(label, 'heading', 60) });
+				problems.push(tooLong(label, 'heading', 60));
 				continue;
 			}
 			// A blank heading ends the section above it. A heading with no ingredients after it
@@ -319,39 +285,35 @@ export function readRows(rows: { row: RecipeRow; label: string }[]): ReadRows {
 			section = orNull(heading);
 			continue;
 		}
-		const ingredient = readIngredient(row, at, label, section);
+		const ingredient = readIngredient(row, label, section);
 		if (ingredient === null) continue;
 		filled += 1;
 		if (Array.isArray(ingredient)) problems.push(...ingredient);
 		else ingredients.push(ingredient);
 	}
-	if (filled > 100) problems.push({ path: [], message: 'Use 100 ingredients or fewer' });
+	if (filled > 100) problems.push('Use 100 ingredients or fewer');
 	return problems.length > 0 ? { problems } : { ingredients };
 }
 
 /**
- * One ingredient row, at `at` in the rows: null when it's blank, or every problem with it, at
- * most one for each field, in the order they're checked.
+ * One ingredient: null when it's blank, or every problem with it, at most one for each part, in
+ * the order they're checked.
  */
 function readIngredient(
-	row: Extract<RecipeRow, { kind: 'ingredient' }>,
-	at: number,
+	row: Extract<IngredientLine, { kind: 'ingredient' }>,
 	label: string,
 	section: string | null
-): IngredientInput | null | RowsProblem[] {
-	const problems: RowsProblem[] = [];
-	const problem = (field: RowField, message: string) => {
-		problems.push({ path: [at, field], message });
-	};
-	// A field over sentMax isn't normalized (tooLong), so it's undefined here.
+): IngredientInput | null | string[] {
+	const problems: string[] = [];
+	// A part over sentMax isn't normalized (tooLong), so it's undefined here.
 	const unit = row.unit.length > sentMax(20) ? undefined : normalizeUnit(row.unit);
 	const itemName = row.item.length > sentMax(80) ? undefined : normalizeName(row.item);
 	const prepNote = row.prepNote.length > sentMax(80) ? undefined : normalizeName(row.prepNote);
-	if (unit === undefined) problem('unit', tooLong(label, 'unit', 20));
-	if (itemName === undefined) problem('item', tooLong(label, 'item', 80));
-	if (prepNote === undefined) problem('prepNote', tooLong(label, 'prep note', 80));
+	if (unit === undefined) problems.push(tooLong(label, 'unit', 20));
+	if (itemName === undefined) problems.push(tooLong(label, 'item', 80));
+	if (prepNote === undefined) problems.push(tooLong(label, 'prep note', 80));
 	const amountText = row.amount.trim();
-	// An empty row, such as the one a new recipe starts with, is left out.
+	// An empty ingredient, such as a line of only a comma, is left out.
 	if (amountText === '' && unit === null && itemName === '' && prepNote === '') return null;
 
 	let amount: number | null = null;
@@ -359,32 +321,31 @@ function readIngredient(
 		amount = parseAmount(amountText);
 		if (amount === null) {
 			// One amount per ingredient; a range goes in the prep note (design 2.3).
-			problem(
-				'amount',
+			problems.push(
 				RANGE.test(amountText)
 					? `${label}: enter one amount, and put a range like 2 to 3 in the prep note`
 					: `${label}: enter an amount like 1 1/2`
 			);
 		} else if (amount > 10_000) {
-			problem('amount', `${label}: enter a smaller amount`);
+			problems.push(`${label}: enter a smaller amount`);
 		} else if (amount < 0.001) {
 			// The smallest amount a recipe shows (amounts.ts).
-			problem('amount', `${label}: enter a larger amount`);
+			problems.push(`${label}: enter a larger amount`);
 		}
 	}
-	if (typeof unit === 'string' && unit.length > 20) problem('unit', tooLong(label, 'unit', 20));
+	if (typeof unit === 'string' && unit.length > 20) problems.push(tooLong(label, 'unit', 20));
 	// A unit alone can't be scaled or shown (design 5).
 	if (typeof unit === 'string' && amountText === '') {
-		problem('amount', `${label}: enter an amount, or clear the unit`);
+		problems.push(`${label}: enter an amount, or clear the unit`);
 	}
-	if (itemName === '') problem('item', `${label} needs an item`);
+	if (itemName === '') problems.push(`${label} needs an item`);
 	else if (itemName !== undefined && itemName.length > 80) {
-		problem('item', tooLong(label, 'item', 80));
+		problems.push(tooLong(label, 'item', 80));
 	}
 	if (prepNote !== undefined && prepNote.length > 80) {
-		problem('prepNote', tooLong(label, 'prep note', 80));
+		problems.push(tooLong(label, 'prep note', 80));
 	}
-	// A field over sentMax always has a problem, so the rest were normalized.
+	// A part over sentMax always has a problem, so the rest were normalized.
 	if (
 		problems.length > 0 ||
 		unit === undefined ||
@@ -396,13 +357,25 @@ function readIngredient(
 	return { section, amount, unit, itemName, prepNote: orNull(prepNote) };
 }
 
-// Each problem with the rows is an issue on `ingredients`, at its row and field.
-const ingredientsField = z.string({ error: UNREADABLE }).transform((json, ctx) => {
-	const read = readIngredients(json);
-	if ('ingredients' in read) return read.ingredients;
-	for (const problem of read.problems) ctx.addIssue({ code: 'custom', ...problem });
-	return z.NEVER;
-});
+// The box's text, counting a line break as one character, as its maxlength does, checked before
+// its lines are read. Each problem with them is an issue on `ingredients`.
+const ingredientsField = z
+	.string()
+	.transform((text) => text.replace(/\r\n?/g, '\n'))
+	.pipe(
+		z
+			.string()
+			.max(
+				INGREDIENTS_MAX_LENGTH,
+				`Keep the ingredients under ${INGREDIENTS_MAX_LENGTH} characters`
+			)
+	)
+	.transform((text, ctx) => {
+		const read = readIngredientText(text);
+		if ('ingredients' in read) return read.ingredients;
+		for (const message of read.problems) ctx.addIssue({ code: 'custom', message });
+		return z.NEVER;
+	});
 
 // In the order of the form. Import recipes names a row's first problem in this order.
 const recipeFields = z.object({
@@ -455,31 +428,27 @@ export const recipeDetailFields = recipeFields.omit({ ingredients: true });
 const restoreItemsField = z.string().max(1000).pipe(idList);
 
 /**
- * The failure for fields with problems (MEA-207): each field's first problem, and each ingredient
- * row's, by the row's place and field. A problem with the ingredients as a whole isn't about one
- * field, so it's the failure's `error`.
+ * The failure for fields with problems (MEA-207): each field's first problem, and every problem
+ * with the ingredients, in the order of their lines (MEA-300).
  */
 function fieldsFailure(issues: z.ZodError['issues']): ActionFailure<RecipeFailure> {
-	let error: string | undefined;
 	const fields: Partial<Record<RecipeField, string>> = {};
-	const rows: RowProblem[] = [];
+	const ingredients: string[] = [];
 	for (const { path, message } of issues) {
-		// As recipeFields and readRows make them: a field's name, or `ingredients` and, for a
-		// row's field, the row's place and the field.
-		const [field, row, rowField] = path as [RecipeField | 'ingredients', number?, RowField?];
-		if (field !== 'ingredients') fields[field] ??= message;
-		else if (row === undefined || rowField === undefined) error ??= message;
-		else rows.push({ row, field: rowField, message });
+		// A field's name, as recipeFields makes them.
+		const [field] = path as [RecipeField | 'ingredients'];
+		if (field === 'ingredients') ingredients.push(message);
+		else fields[field] ??= message;
 	}
-	return fail(400, { action: ACTION, error, fields, rows });
+	return fail(400, { action: ACTION, fields, ingredients });
 }
 
 /**
  * Reads the recipe editor's form. Names, units and amounts are normalized as they're stored,
- * blank optional fields are null, and the rows in `ingredients` become the ingredients, each in
- * the section of the heading above it. Fully blank rows are left out. A failure has every
- * problem with the fields at once (fieldsFailure), or else the one with the photo or the items
- * to restore.
+ * blank optional fields are null, and the lines of `ingredients` become the ingredients, each in
+ * the section of the heading above it. Blank lines are left out. A failure has every problem
+ * with the fields at once (fieldsFailure), or else the one with the photo or the items to
+ * restore.
  *
  * A new photo comes as two files, `photo` and `thumb`. `removePhoto` set to '1' asks to clear the
  * current photo. `restoreItems`, sent by the editor's "Restore and save" button, lists the ids of

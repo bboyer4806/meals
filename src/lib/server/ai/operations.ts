@@ -1,6 +1,7 @@
 import { error, isHttpError } from '@sveltejs/kit';
 import { z } from 'zod';
 import { formatExact } from '../../amounts.ts';
+import type { IngredientLine } from '../../ingredient-text.ts';
 import {
 	DINNER_LABEL_MAX,
 	DINNER_NOTE_MAX,
@@ -55,7 +56,7 @@ import {
 } from '../data/stores.ts';
 import { householdSettings, id, nameField, optionalText, quantity, sentName } from '../forms.ts';
 import { saveImageFromLink } from '../photos.ts';
-import { readRows, recipeDetailFields, type RecipeRow } from '../recipe-form.ts';
+import { readRows, recipeDetailFields } from '../recipe-form.ts';
 
 // The changes an AI assistant can propose (design 6.17). Each is checked with the same rules as
 // the form that makes it, and made only through the data layer's own functions, so it keeps every
@@ -474,11 +475,11 @@ const ingredientInput = z.object({
 });
 
 /**
- * The editor's rows for the ingredients: a section heading wherever the section changes, then
- * each ingredient, labeled as the editor labels them.
+ * The ingredients as the recipe editor's lines read them: a section heading wherever the section
+ * changes, then each ingredient, labeled by its place in the list.
  */
 function editorRows(ingredients: z.output<typeof ingredientInput>[]) {
-	const rows: { row: RecipeRow; label: string }[] = [];
+	const rows: { row: IngredientLine; label: string }[] = [];
 	let section = '';
 	for (const [index, ingredient] of ingredients.entries()) {
 		const heading = ingredient.section ?? '';
@@ -544,7 +545,7 @@ const recipeInput = z
 			}
 		}
 		if ('problems' in rows) {
-			for (const { message } of rows.problems) {
+			for (const message of rows.problems) {
 				context.addIssue({ code: 'custom', path: ['ingredients'], message });
 			}
 		}

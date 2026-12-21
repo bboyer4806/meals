@@ -24,8 +24,7 @@ import {
 	recipeValues,
 	saveRecipe,
 	type RecipeFailure,
-	type RecipeFormValues,
-	type RecipeRow
+	type RecipeFormValues
 } from './recipe-form.ts';
 import { TEST_ENV, freshDb, ingredient, makeDish, makeHousehold, recipe } from './testing.ts';
 import { NORMALIZE_MAX_LENGTH } from '../text.ts';
@@ -34,15 +33,14 @@ function activeDishes(householdId: number) {
 	return listDishes(householdId, { search: '', tags: [], archived: false, sort: 'name' });
 }
 
-/** The form as the editor sends it: every field, with the rows as JSON in `ingredients`. */
+/** The form as the editor sends it: every field. */
 function formData(
 	values: Partial<RecipeFormValues> = {},
 	extra: Record<string, string | File> = {}
 ): FormData {
-	const { rows, ...fields } = { ...newRecipeValues(4), name: 'Pound cake', ...values };
+	const fields = { ...newRecipeValues(4), name: 'Pound cake', ...values };
 	const data = new FormData();
 	for (const [key, value] of Object.entries(fields)) data.set(key, value);
-	data.set('ingredients', JSON.stringify(rows));
 	for (const [key, value] of Object.entries(extra)) data.set(key, value);
 	return data;
 }
@@ -55,7 +53,7 @@ function parse(values: Partial<RecipeFormValues> = {}, extra: Record<string, str
 	return result;
 }
 
-/** Why the form failed: a problem above the form, each field's, and each ingredient row's. */
+/** Why the form failed: a problem above the form, each field's, and the ingredients'. */
 function failureIn(data: FormData): RecipeFailure {
 	const result = parseRecipeForm(data);
 	if (!('failure' in result)) throw new Error('Expected a failure');
@@ -77,11 +75,11 @@ function problem(
 }
 
 function problemIn(data: FormData): string {
-	const { error, fields = {}, rows = [] } = failureIn(data);
+	const { error, fields = {}, ingredients = [] } = failureIn(data);
 	const messages = [
 		...(error === undefined ? [] : [error]),
 		...Object.values(fields),
-		...rows.map((row) => row.message)
+		...ingredients
 	];
 	const [message] = messages;
 	if (messages.length !== 1 || message === undefined) {
@@ -90,29 +88,14 @@ function problemIn(data: FormData): string {
 	return message;
 }
 
-function row(amount = '', unit = '', item = '', prepNote = ''): RecipeRow {
-	return { kind: 'ingredient', amount, unit, item, prepNote };
+/** The ingredients these lines of the Ingredients box become. */
+function ingredients(...lines: string[]) {
+	return parse({ ingredients: lines.join('\n') }).data.ingredients;
 }
 
-function heading(text: string): RecipeRow {
-	return { kind: 'section', heading: text };
-}
-
-/** The ingredients the rows become. */
-function ingredients(...rows: RecipeRow[]) {
-	return parse({ rows }).data.ingredients;
-}
-
-/** The message for these rows. */
-function rowProblem(...rows: RecipeRow[]) {
-	return problem({ rows });
-}
-
-function withIngredients(json: string | null): FormData {
-	const data = formData();
-	if (json === null) data.delete('ingredients');
-	else data.set('ingredients', json);
-	return data;
+/** The message for these lines. */
+function lineProblem(...lines: string[]) {
+	return problem({ ingredients: lines.join('\n') });
 }
 
 /** A file of `size` bytes that starts like a JPEG, filled with `fill` after that. */
@@ -137,7 +120,7 @@ describe('the fields', () => {
 			proteinG: '5.5',
 			carbsG: '50',
 			fatG: '22.25',
-			rows: [row('1', 'cup', 'Butter', 'softened')]
+			ingredients: '1 cup Butter, softened'
 		});
 		expect(data).toEqual({
 			name: 'Pound cake',
@@ -241,7 +224,7 @@ describe('the fields', () => {
 				servings: '0',
 				cookMinutes: 'soon',
 				tags: 'a'.repeat(31),
-				rows: [row('x', '', 'Flour'), heading('Glaze'), row('', 'cup')],
+				ingredients: '0 Flour\n# Glaze\n[cup]',
 				notes: 'a'.repeat(2001),
 				fatG: '-1'
 			})
@@ -255,10 +238,10 @@ describe('the fields', () => {
 				notes: 'Keep the notes under 2000 characters',
 				fatG: 'Enter fat in grams, 0 or more'
 			},
-			rows: [
-				{ row: 0, field: 'amount', message: 'Ingredient 1: enter an amount like 1 1/2' },
-				{ row: 2, field: 'amount', message: 'Ingredient 2: enter an amount, or clear the unit' },
-				{ row: 2, field: 'item', message: 'Ingredient 2 needs an item' }
+			ingredients: [
+				"Line 1: '0 Flour': enter an amount like 1 1/2",
+				"Line 3: '[cup]': enter an amount, or clear the unit",
+				"Line 3: '[cup]' needs an item"
 			]
 		} satisfies RecipeFailure);
 	});
@@ -311,10 +294,10 @@ describe('tags', () => {
 	});
 });
 
-describe('ingredient rows', () => {
+describe('ingredient lines', () => {
 	it('reads amounts as people type them', () => {
 		const amounts = ['2', '1.5', '.5', '1 1/2', '1-1/2', '1/2', '½', '1½', '1 ½', ' 3 '].map(
-			(amount) => ingredients(row(amount, '', 'Flour'))[0]?.amount
+			(amount) => ingredients(`${amount} Flour`)[0]?.amount
 		);
 		expect(amounts).toEqual([2, 1.5, 0.5, 1.5, 1.5, 0.5, 0.5, 1.5, 1.5, 3]);
 	});
@@ -328,10 +311,10 @@ describe('ingredient rows', () => {
 			'Fl. Oz.',
 			'LBS',
 			'cloves',
-			' big   cans ',
-			'',
-			'  '
-		].map((unit) => ingredients(row('2', unit, 'Flour'))[0]?.unit);
+			'[bags]',
+			'[ big   cans ]',
+			''
+		].map((unit) => ingredients(`2 ${unit} Flour`)[0]?.unit);
 		expect(units).toEqual([
 			'cup',
 			'tbsp',
@@ -340,28 +323,28 @@ describe('ingredient rows', () => {
 			'fl oz',
 			'lb',
 			'cloves',
+			'bags',
 			'big cans',
-			null,
 			null
 		]);
 	});
 
 	it('trims item names and prep notes', () => {
-		expect(ingredients(row('', '', '  Brown   sugar ', ' packed,  dark '))).toEqual([
+		expect(ingredients('  Brown   sugar ,  packed,  dark ')).toEqual([
 			ingredient('Brown sugar', null, null, { prepNote: 'packed, dark' })
 		]);
-		expect(ingredients(row('3', '', 'Eggs', '   '))).toEqual([ingredient('Eggs', 3)]);
+		expect(ingredients('3 Eggs,   ')).toEqual([ingredient('Eggs', 3)]);
 	});
 
 	it('puts each ingredient in the section of the heading above it', () => {
 		expect(
 			ingredients(
-				row('1', 'tsp', 'Salt'),
-				heading('  For the   cake '),
-				row('1', 'cup', 'Butter'),
-				row('2', 'cup', 'Flour'),
-				heading('For the glaze'),
-				row('1', 'cup', 'Powdered sugar')
+				'1 tsp Salt',
+				'#  For the   cake ',
+				'1 cup Butter',
+				'2 cup Flour',
+				'# For the glaze',
+				'1 cup Powdered sugar'
 			)
 		).toEqual([
 			ingredient('Salt', 1, 'tsp'),
@@ -371,17 +354,17 @@ describe('ingredient rows', () => {
 		]);
 	});
 
-	it('ends a section at a blank heading and drops a heading with no ingredients', () => {
+	it('ends a section at a heading of # alone and drops a heading with no ingredients', () => {
 		expect(
 			ingredients(
-				heading('For the cake'),
-				row('1', 'cup', 'Butter'),
-				heading(' '),
-				row('', '', 'Salt'),
-				heading('For the glaze'),
-				heading('To serve'),
-				row('', '', 'Berries'),
-				heading('Nothing here')
+				'# For the cake',
+				'1 cup Butter',
+				' # ',
+				'Salt',
+				'# For the glaze',
+				'# To serve',
+				'Berries',
+				'# Nothing here'
 			)
 		).toEqual([
 			ingredient('Butter', 1, 'cup', { section: 'For the cake' }),
@@ -390,181 +373,154 @@ describe('ingredient rows', () => {
 		]);
 	});
 
-	it('leaves out rows with nothing typed in them', () => {
-		expect(ingredients(row(), row('  ', ' ', '  ', ' '), row('', '', 'Salt'), row())).toEqual([
-			ingredient('Salt')
+	it('leaves out blank lines, however line breaks are sent', () => {
+		expect(ingredients('', '  ', 'Salt', '')).toEqual([ingredient('Salt')]);
+		expect(parse({ ingredients: 'Salt\r\n\r\nPepper\r' }).data.ingredients).toEqual([
+			ingredient('Salt'),
+			ingredient('Pepper')
 		]);
-		expect(ingredients(row())).toEqual([]);
-		expect(ingredients()).toEqual([]);
-		// A blank row still belongs to its section, so the section doesn't start early.
-		expect(ingredients(heading('Sauce'), row(), row('', '', 'Cream'))).toEqual([
+		expect(ingredients('')).toEqual([]);
+		// A blank line still belongs to its section, so the section doesn't start early.
+		expect(ingredients('# Sauce', '', 'Cream')).toEqual([
 			ingredient('Cream', null, null, { section: 'Sauce' })
 		]);
 	});
 
-	it('numbers rows as the editor does: blank rows count, headings are apart', () => {
-		expect(rowProblem(row('1', '', 'Eggs'), row(), heading('Sauce'), row('x', '', 'Flour'))).toBe(
-			'Ingredient 3: enter an amount like 1 1/2'
+	it('names a problem by its line in the box, blank lines and headings included (MEA-300)', () => {
+		expect(lineProblem('1 Eggs', '', '# Sauce', '0 Flour')).toBe(
+			"Line 4: '0 Flour': enter an amount like 1 1/2"
 		);
-		expect(rowProblem(heading('Cake'), heading(''), heading('a'.repeat(61)))).toBe(
-			'Section 3: keep the heading under 60 characters'
+		const long = `# ${'a'.repeat(61)}`;
+		expect(lineProblem('# Cake', '#', long)).toBe(
+			`Line 3: '${long}': keep the heading under 60 characters`
 		);
-		expect(ingredients(heading('a'.repeat(60)), row('', '', 'Salt'))[0]?.section).toBe(
-			'a'.repeat(60)
-		);
+		expect(ingredients(`# ${'a'.repeat(60)}`, 'Salt')[0]?.section).toBe('a'.repeat(60));
 	});
 
 	it('needs an item whenever anything else is typed', () => {
-		expect(rowProblem(row('', '', 'Salt'), row('2'))).toBe('Ingredient 2 needs an item');
-		expect(rowProblem(row('2', 'cups'))).toBe('Ingredient 1 needs an item');
-		expect(rowProblem(row('', '', '', 'diced'))).toBe('Ingredient 1 needs an item');
+		expect(lineProblem('Salt', '2')).toBe("Line 2: '2' needs an item");
+		expect(lineProblem('2 cups')).toBe("Line 1: '2 cups' needs an item");
+		expect(lineProblem(', diced')).toBe("Line 1: ', diced' needs an item");
+		expect(lineProblem('2 cups ""')).toBe(`Line 1: '2 cups ""' needs an item`);
 	});
 
 	it('needs an amount above 0 that it can read', () => {
-		for (const amount of ['0', '-1', 'some', '1/0', '1,5', '1 1/2 cups', 'Infinity']) {
-			expect(rowProblem(row(amount, '', 'Flour'))).toBe(
-				'Ingredient 1: enter an amount like 1 1/2'
+		for (const amount of ['0', '0.0', '1/0', '0/5']) {
+			expect(lineProblem(`${amount} Flour`)).toBe(
+				`Line 1: '${amount} Flour': enter an amount like 1 1/2`
 			);
 		}
+		// Anything else that isn't an amount starts the item.
+		expect(ingredients('some Flour')).toEqual([ingredient('some Flour')]);
 	});
 
-	it('points ranges to the prep note', () => {
-		const emDash = `2${String.fromCharCode(0x2014)}3`;
-		for (const amount of ['2-3', '2 - 3', '2 to 3', '2 or 3', '2–3', emDash, '1/2 to 1', '½-1']) {
-			expect(rowProblem(row(amount, 'cloves', 'Garlic'))).toBe(
-				'Ingredient 1: enter one amount, and put a range like 2 to 3 in the prep note'
-			);
-		}
+	it('puts a range in the prep note', () => {
+		expect(ingredients('2-3 cloves Garlic, minced')).toEqual([
+			ingredient('Garlic', 2, 'cloves', { prepNote: '2 to 3, minced' })
+		]);
 	});
 
 	it('allows amounts up to 10000', () => {
-		expect(ingredients(row('10000', 'g', 'Flour'))[0]?.amount).toBe(10_000);
-		expect(rowProblem(row('10001', 'g', 'Flour'))).toBe('Ingredient 1: enter a smaller amount');
+		expect(ingredients('10000 g Flour')[0]?.amount).toBe(10_000);
+		expect(lineProblem('10001 g Flour')).toBe("Line 1: '10001 g Flour': enter a smaller amount");
 		// Below the smallest amount a recipe shows.
-		expect(rowProblem(row('0.0009', 'oz', 'Saffron'))).toBe('Ingredient 1: enter a larger amount');
-		expect(ingredients(row('0.001', 'oz', 'Saffron'))).toEqual([
-			ingredient('Saffron', 0.001, 'oz')
-		]);
+		expect(lineProblem('0.0009 oz Saffron')).toBe(
+			"Line 1: '0.0009 oz Saffron': enter a larger amount"
+		);
+		expect(ingredients('0.001 oz Saffron')).toEqual([ingredient('Saffron', 0.001, 'oz')]);
 	});
 
 	it('takes a unit only with an amount', () => {
-		expect(rowProblem(row('', 'cup', 'Flour'))).toBe(
-			'Ingredient 1: enter an amount, or clear the unit'
+		expect(lineProblem('[cup] Flour')).toBe(
+			"Line 1: '[cup] Flour': enter an amount, or clear the unit"
 		);
+	});
+
+	it('takes a unit in brackets, and says when its brackets are empty or never closed', () => {
+		expect(ingredients('2 [bags] Spinach')).toEqual([ingredient('Spinach', 2, 'bags')]);
+		expect(lineProblem('Salt', '2 [] Spinach')).toBe(
+			"Line 2: '2 [] Spinach': put the unit between [ and ], like [bags]"
+		);
+		expect(lineProblem('2 [bags Spinach')).toBe(
+			"Line 1: '2 [bags Spinach': put the unit between [ and ], like [bags]"
+		);
+	});
+
+	it('takes an item in quotes as written', () => {
+		expect(ingredients('1 "Pound cake mix"', '"Cheese, shredded", divided')).toEqual([
+			ingredient('Pound cake mix', 1),
+			ingredient('Cheese, shredded', null, null, { prepNote: 'divided' })
+		]);
 	});
 
 	it('limits units to 20 characters, items to 80 and prep notes to 80', () => {
-		const ok = ingredients(row('1', 'u'.repeat(20), 'i'.repeat(80), 'p'.repeat(80)));
+		const ok = ingredients(`1 [${'u'.repeat(20)}] ${'i'.repeat(80)}, ${'p'.repeat(80)}`);
 		expect(ok).toEqual([
 			ingredient('i'.repeat(80), 1, 'u'.repeat(20), { prepNote: 'p'.repeat(80) })
 		]);
-		expect(rowProblem(row('1', 'u'.repeat(21), 'Flour'))).toBe(
-			'Ingredient 1: keep the unit under 20 characters'
-		);
-		expect(rowProblem(row('1', '', 'i'.repeat(81)))).toBe(
-			'Ingredient 1: keep the item under 80 characters'
-		);
-		expect(rowProblem(row('1', '', 'Flour', 'p'.repeat(81)))).toBe(
-			'Ingredient 1: keep the prep note under 80 characters'
+		const unit = `1 [${'u'.repeat(21)}] Flour`;
+		expect(lineProblem(unit)).toBe(`Line 1: '${unit}': keep the unit under 20 characters`);
+		const item = `1 ${'i'.repeat(81)}`;
+		expect(lineProblem(item)).toBe(`Line 1: '${item}': keep the item under 80 characters`);
+		const prepNote = `1 Flour, ${'p'.repeat(81)}`;
+		expect(lineProblem(prepNote)).toBe(
+			`Line 1: '${prepNote}': keep the prep note under 80 characters`
 		);
 	});
 
-	it('refuses fields over 4 times their limits before normalizing them (MEA-64)', () => {
-		// Spaces, which normalizing collapses, fill each field to 4 times its limit.
-		expect(
-			ingredients(
-				heading('For the cake'.padEnd(240)),
-				row('1', 'cup'.padEnd(80), 'Flour'.padEnd(320), 'sifted'.padEnd(320))
-			)
-		).toEqual([ingredient('Flour', 1, 'cup', { section: 'For the cake', prepNote: 'sifted' })]);
-		// One character more, and text that normalizeName would throw for (text.ts).
-		for (const extra of [1, NORMALIZE_MAX_LENGTH]) {
-			const tries: [RecipeRow, string][] = [
-				[heading('Cake'.padEnd(240 + extra)), 'Section 1: keep the heading under 60 characters'],
-				[
-					row('1', 'cup'.padEnd(80 + extra), 'Flour'),
-					'Ingredient 1: keep the unit under 20 characters'
-				],
-				[
-					row('1', '', 'Flour'.padEnd(320 + extra)),
-					'Ingredient 1: keep the item under 80 characters'
-				],
-				[
-					row('1', '', 'Flour', 'sifted'.padEnd(320 + extra)),
-					'Ingredient 1: keep the prep note under 80 characters'
-				]
-			];
-			for (const [sent, message] of tries) expect(rowProblem(sent)).toBe(message);
-		}
+	it('refuses a line too long to normalize, before normalizing it (MEA-64)', () => {
+		// Spaces, which normalizing collapses, fill the line to the longest it reads.
+		const spaced = `1 cup Flour${' '.repeat(NORMALIZE_MAX_LENGTH - 11)}`;
+		expect(ingredients(spaced)).toEqual([ingredient('Flour', 1, 'cup')]);
+		// One character more, which normalizeName would throw for (text.ts).
+		expect(lineProblem('Salt', `${spaced} `)).toBe(
+			`Line 2: '${spaced} ': keep each line under ${NORMALIZE_MAX_LENGTH} characters`
+		);
 	});
 
-	it('allows 100 ingredients, not counting blank rows', () => {
-		const hundred = Array.from({ length: 100 }, (_, i) => row('1', '', `Item ${i}`));
-		expect(ingredients(...hundred, row(), row())).toHaveLength(100);
-		expect(rowProblem(...hundred, row('1', '', 'One more'))).toBe('Use 100 ingredients or fewer');
+	it('allows 100 ingredients, not counting blank lines', () => {
+		const hundred = Array.from({ length: 100 }, (_, i) => `1 Item ${i}`);
+		expect(ingredients(...hundred, '', '')).toHaveLength(100);
+		expect(lineProblem(...hundred, '1 One more')).toBe('Use 100 ingredients or fewer');
 	});
 
-	it("reports every problem with a row's fields, each with its field (MEA-207)", () => {
-		expect(failure({ rows: [row('20000', 'u'.repeat(21), '', 'p'.repeat(81))] }).rows).toEqual([
-			{ row: 0, field: 'amount', message: 'Ingredient 1: enter a smaller amount' },
-			{ row: 0, field: 'unit', message: 'Ingredient 1: keep the unit under 20 characters' },
-			{ row: 0, field: 'item', message: 'Ingredient 1 needs an item' },
-			{ row: 0, field: 'prepNote', message: 'Ingredient 1: keep the prep note under 80 characters' }
-		]);
-		// A field over 4 times its limit isn't normalized, and the row's other fields are still read.
-		expect(failure({ rows: [row('x', 'cup'.padEnd(81))] }).rows).toEqual([
-			{ row: 0, field: 'unit', message: 'Ingredient 1: keep the unit under 20 characters' },
-			{ row: 0, field: 'amount', message: 'Ingredient 1: enter an amount like 1 1/2' },
-			{ row: 0, field: 'item', message: 'Ingredient 1 needs an item' }
+	it('reports every problem with a line, in the order of its parts (MEA-207)', () => {
+		const line = `20000 [${'u'.repeat(21)}] , ${'p'.repeat(81)}`;
+		expect(failure({ ingredients: line }).ingredients).toEqual([
+			`Line 1: '${line}': enter a smaller amount`,
+			`Line 1: '${line}': keep the unit under 20 characters`,
+			`Line 1: '${line}' needs an item`,
+			`Line 1: '${line}': keep the prep note under 80 characters`
 		]);
 	});
 
-	it('places row problems by their place in the rows sent, blank rows and headings included', () => {
-		const rows = [row(), heading('Sauce'), row('x', '', 'Flour'), row(), heading('a'.repeat(61))];
-		expect(failure({ rows }).rows).toEqual([
-			{ row: 2, field: 'amount', message: 'Ingredient 2: enter an amount like 1 1/2' },
-			{ row: 4, field: 'heading', message: 'Section 2: keep the heading under 60 characters' }
+	it('reports every problem with every line at once, in order (MEA-300)', () => {
+		const lines = ['', '# Sauce', '0 Flour', '2 [] Spinach', `# ${'a'.repeat(61)}`, 'Salt'];
+		expect(failure({ ingredients: lines.join('\n') }).ingredients).toEqual([
+			"Line 3: '0 Flour': enter an amount like 1 1/2",
+			"Line 4: '2 [] Spinach': put the unit between [ and ], like [bags]",
+			`Line 5: '# ${'a'.repeat(61)}': keep the heading under 60 characters`
 		]);
 	});
 
-	it("reports a problem with the rows as a whole apart from the fields' problems", () => {
-		const hundred = Array.from({ length: 100 }, (_, i) => row('1', '', `Item ${i}`));
-		expect(failure({ name: '', rows: [...hundred, row('x', '', 'Flour')] })).toEqual({
+	it("reports a problem with the ingredients as a whole after the lines'", () => {
+		const hundred = Array.from({ length: 100 }, (_, i) => `1 Item ${i}`);
+		expect(failure({ name: '', ingredients: [...hundred, '0 Flour'].join('\n') })).toEqual({
 			action: 'recipe',
-			error: 'Use 100 ingredients or fewer',
 			fields: { name: 'Enter a recipe name' },
-			rows: [{ row: 100, field: 'amount', message: 'Ingredient 101: enter an amount like 1 1/2' }]
-		} satisfies RecipeFailure);
-
-		const unreadable = withIngredients('not json');
-		unreadable.set('name', '');
-		expect(failureIn(unreadable)).toEqual({
-			action: 'recipe',
-			error: "The ingredients couldn't be read. Reload the page and try again.",
-			fields: { name: 'Enter a recipe name' },
-			rows: []
+			ingredients: [
+				"Line 101: '0 Flour': enter an amount like 1 1/2",
+				'Use 100 ingredients or fewer'
+			]
 		} satisfies RecipeFailure);
 	});
 
-	it("says so when the rows can't be read", () => {
-		const rows = (json: string | null) => problemIn(withIngredients(json));
-		const message = "The ingredients couldn't be read. Reload the page and try again.";
-		expect(rows(null)).toBe(message);
-		expect(rows('')).toBe(message);
-		expect(rows('not json')).toBe(message);
-		expect(rows('{}')).toBe(message);
-		expect(rows('[{"kind":"step","text":"Bake"}]')).toBe(message);
-		expect(rows('[{"kind":"ingredient","amount":"1","item":"Flour"}]')).toBe(message);
-		expect(
-			rows('[{"kind":"ingredient","amount":1,"unit":"","item":"Flour","prepNote":""}]')
-		).toBe(message);
-		expect(rows('[{"kind":"section"}]')).toBe(message);
-		const blank = { kind: 'ingredient', amount: '', unit: '', item: '', prepNote: '' };
-		expect(rows(JSON.stringify(Array.from({ length: 1001 }, () => blank)))).toBe(message);
-		expect(rows(JSON.stringify(Array(2_000_000).fill(1)))).toBe(message);
-		expect(rows('['.repeat(2_000_000) + ']'.repeat(2_000_000))).toBe(message);
-		// Longer than the editor can send, so it isn't read at all.
-		expect(rows(JSON.stringify([{ ...blank, item: 'i'.repeat(300_000) }]))).toBe(message);
+	it("limits the text to the box's 30000 characters, counting a line break as one", () => {
+		const longest = `Salt${'\r\n'.repeat(29_996)}`;
+		expect(parse({ ingredients: longest }).data.ingredients).toEqual([ingredient('Salt')]);
+		expect(problem({ ingredients: `${longest}\r\n` })).toBe(
+			'Keep the ingredients under 30000 characters'
+		);
 	});
 });
 
@@ -640,14 +596,14 @@ describe('the values the editor starts with', () => {
 			prepMinutes: '',
 			cookMinutes: '',
 			tags: '',
+			ingredients: '',
 			steps: '',
 			notes: '',
 			source: '',
 			calories: '',
 			proteinG: '',
 			carbsG: '',
-			fatG: '',
-			rows: []
+			fatG: ''
 		} satisfies RecipeFormValues);
 	});
 
@@ -658,28 +614,29 @@ describe('the values the editor starts with', () => {
 			prepMinutes: '20',
 			cookMinutes: '',
 			tags: 'Dessert, Baking',
+			ingredients: [
+				'2 tsp Vanilla',
+				'# For the cake',
+				'1 cup Butter, softened',
+				// As the recipe page shows it.
+				'2 1/4 cups Flour',
+				'1/3 cup Sugar',
+				'Salt',
+				'# For the glaze',
+				'2 Lemons, juiced',
+				'0.3 fl oz Milk',
+				// Back to no section.
+				'#',
+				'1 pint Berries',
+				'4 sprigs Mint'
+			].join('\n'),
 			steps: 'Cream the butter and sugar.\nBake 70 minutes at 325°F.',
 			notes: 'Better the next day.',
 			source: 'https://example.com/pound-cake',
 			calories: '420',
 			proteinG: '5.5',
 			carbsG: '50',
-			fatG: '',
-			rows: [
-				row('2', 'tsp', 'Vanilla'),
-				heading('For the cake'),
-				row('1', 'cup', 'Butter', 'softened'),
-				row('2 1/4', 'cup', 'Flour'),
-				row('1/3', 'cup', 'Sugar'),
-				row('', '', 'Salt'),
-				heading('For the glaze'),
-				row('2', '', 'Lemons', 'juiced'),
-				row('0.3', 'fl oz', 'Milk'),
-				// Back to no section.
-				heading(''),
-				row('1', 'pint', 'Berries'),
-				row('4', 'sprigs', 'Mint')
-			]
+			fatG: ''
 		} satisfies RecipeFormValues);
 	});
 
@@ -692,11 +649,41 @@ describe('the values the editor starts with', () => {
 		const tea = recipe('Tea', {
 			ingredients: [ingredient('Sugar', 1 / 6, 'cup'), ingredient('Saffron', 0.0015, 'oz')]
 		});
-		expect(recipeValues(tea).rows).toEqual([
-			row(String(1 / 6), 'cup', 'Sugar'),
-			row('0.0015', 'oz', 'Saffron')
-		]);
+		expect(recipeValues(tea).ingredients).toBe(`${String(1 / 6)} cup Sugar\n0.0015 oz Saffron`);
 		expect(parse(recipeValues(tea)).data).toEqual(tea);
+	});
+
+	// Ingredients the ordinary way of writing them would read as something else (MEA-300).
+	const tricky = recipe('Tricky', {
+		ingredients: [
+			ingredient('Spinach', 2, 'bags'),
+			ingredient('Tomatoes', 1, 'big cans', { prepNote: 'drained' }),
+			ingredient('Pound cake mix', 1),
+			ingredient('Cheese, shredded', null, null, { prepNote: 'divided' }),
+			ingredient('7 grain bread'),
+			ingredient('#1 pick', 2, 'cup'),
+			ingredient('"00" flour', 2, 'cup', { section: 'Dough' }),
+			ingredient('Garlic', 2, 'cloves', { section: 'Dough', prepNote: '2 to 3, minced' }),
+			ingredient('Of course', 1, 'tsp', { section: 'Dough' })
+		]
+	});
+
+	it('show a unit in brackets or an item in quotes where it would read as something else', () => {
+		expect(recipeValues(tricky).ingredients).toBe(
+			[
+				'2 [bags] Spinach',
+				'1 [big cans] Tomatoes, drained',
+				'1 "Pound cake mix"',
+				'"Cheese, shredded", divided',
+				'"7 grain bread"',
+				'2 cups #1 pick',
+				'# Dough',
+				'2 cups "00" flour',
+				'2 cloves Garlic, 2 to 3, minced',
+				'1 tsp "Of course"'
+			].join('\n')
+		);
+		expect(parse(recipeValues(tricky)).data).toEqual(tricky);
 	});
 
 	describe('with a saved recipe', () => {
@@ -708,14 +695,17 @@ describe('the values the editor starts with', () => {
 		});
 
 		it('show it as it was entered, and save it unchanged', () => {
-			const created = createDish(householdId, parse(recipeValues(poundCake)).data, null, [], 0);
-			if (created.kind !== 'saved') throw new Error('Expected it to save');
-			const shown = recipeValues(getDish(householdId, created.id));
-			expect(shown).toEqual(recipeValues(poundCake));
+			for (const entered of [poundCake, tricky]) {
+				const created = createDish(householdId, parse(recipeValues(entered)).data, null, [], 0);
+				if (created.kind !== 'saved') throw new Error('Expected it to save');
+				const shown = recipeValues(getDish(householdId, created.id));
+				expect(shown).toEqual(recipeValues(entered));
 
-			const saved = updateDish(householdId, created.id, parse(shown).data, 'keep', [], 1);
-			expect(saved).toEqual(created);
-			expect(recipeValues(getDish(householdId, created.id))).toEqual(shown);
+				const saved = updateDish(householdId, created.id, parse(shown).data, 'keep', [], 1);
+				expect(saved).toEqual(created);
+				expect(recipeValues(getDish(householdId, created.id))).toEqual(shown);
+				expect(getDish(householdId, created.id).ingredients).toMatchObject(entered.ingredients);
+			}
 		});
 	});
 });
@@ -868,7 +858,7 @@ describe('saveRecipe', () => {
 		const id = await save(null, {
 			servings: '6',
 			tags: 'Dessert',
-			rows: [heading('Cake'), row('2', 'cups', 'Flour')]
+			ingredients: '# Cake\n2 cups Flour'
 		});
 		expect(getDish(householdId, id)).toMatchObject({
 			name: 'Pound cake',
@@ -880,7 +870,7 @@ describe('saveRecipe', () => {
 	});
 
 	it('gives new ingredient items with standard names their images (design 6.14)', async () => {
-		await save(null, { rows: [row('2', '', 'Eggs'), row('1', 'cup', 'Cake flour')] });
+		await save(null, { ingredients: '2 Eggs\n1 cup Cake flour' });
 
 		const eggs = findItemByName(householdId, 'Eggs')?.photoKey;
 		expect(eggs).toMatch(/^[0-9a-f]{32}$/);
@@ -930,8 +920,8 @@ describe('saveRecipe', () => {
 		// Checked for a standard image long ago (design 6.14), so saving stores only the photo.
 		setStandardImage(householdId, salt, null, 0);
 		setItemArchived(householdId, salt, true, 0);
-		const rows = [row('1', 'tsp', 'salt')];
-		expect(await refused(null, { rows }, newPhoto())).toEqual({
+		const ingredients = '1 tsp salt';
+		expect(await refused(null, { ingredients }, newPhoto())).toEqual({
 			action: 'recipe',
 			error: 'Salt is archived. Restore it and save the recipe?',
 			archivedItems: [{ id: salt, name: 'Salt' }]
@@ -941,7 +931,7 @@ describe('saveRecipe', () => {
 		expect(storedFiles()).toEqual([]);
 
 		// The restore button sends the form again with the ids it asked about in restoreItems.
-		const id = await save(null, { rows }, { ...newPhoto(), restoreItems: String(salt) });
+		const id = await save(null, { ingredients }, { ...newPhoto(), restoreItems: String(salt) });
 		const dish = getDish(householdId, id);
 		expect(dish.ingredients).toMatchObject([{ amount: 1, unit: 'tsp', itemId: salt }]);
 		expect(findItemByName(householdId, 'Salt')?.archivedAt).toBeNull();
@@ -954,7 +944,7 @@ describe('saveRecipe', () => {
 		const pepper = createItem(householdId, 'Pepper', 0).id;
 		setItemArchived(householdId, pepper, true, 0);
 		const toast = makeDish(householdId, recipe('Toast'));
-		const seasoned = { name: 'Toast', rows: [row('', '', 'Pepper'), row('', '', 'Salt')] };
+		const seasoned = { name: 'Toast', ingredients: 'Pepper\nSalt' };
 		expect(await refused(toast, seasoned)).toMatchObject({
 			error: 'Pepper and Salt are archived. Restore them and save the recipe?',
 			archivedItems: [
@@ -972,10 +962,10 @@ describe('saveRecipe', () => {
 	});
 
 	it('checks the form before storing anything', async () => {
-		expect(await refused(null, { name: '', rows: [row('', '', '', 'diced')] }, newPhoto())).toEqual({
+		expect(await refused(null, { name: '', ingredients: ', diced' }, newPhoto())).toEqual({
 			action: 'recipe',
 			fields: { name: 'Enter a recipe name' },
-			rows: [{ row: 0, field: 'item', message: 'Ingredient 1 needs an item' }]
+			ingredients: ["Line 1: ', diced' needs an item"]
 		});
 		expect(storedFiles()).toEqual([]);
 		expect(activeDishes(householdId)).toEqual([]);

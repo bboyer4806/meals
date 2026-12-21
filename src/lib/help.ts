@@ -17,8 +17,8 @@ export type HelpRouteId = Exclude<Extract<PageRouteId, `/(app)/${string}`>, '/(a
 const EDIT_RECIPE = [
 	'Only the name and servings are needed. Fill in the rest now or later.',
 	'Photo: take one or choose one from the phone.',
-	'Ingredients: each row has an amount, a unit, an item and a prep note. Amounts can be like 2, 1 1/2 or ½. Pick a unit or type your own, like cloves.',
-	'Move rows with the arrows. Add section adds a heading, like For the sauce.',
+	'Ingredients: one per line, like 1 1/2 cups flour, sifted. Type them, or paste a whole list. Amounts can be like 2, 1 1/2 or ½.',
+	'A line starting with # is a heading, like # For the sauce. Put other units in brackets, like 2 [bags] spinach, and an item in quotes to keep a comma in it, like "Cheese, shredded".',
 	'Steps: one step per line.',
 	'Save keeps the recipe. Cancel leaves without saving.'
 ];

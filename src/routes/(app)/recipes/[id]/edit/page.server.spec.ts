@@ -85,10 +85,7 @@ describe('the import action', () => {
 				proteinG: null,
 				carbsG: null,
 				fatG: null,
-				rows: [
-					{ kind: 'ingredient', amount: '2', unit: 'slices', item: 'bread', prepNote: '' },
-					{ kind: 'ingredient', amount: '1', unit: 'tbsp', item: 'butter', prepNote: 'softened' }
-				]
+				ingredients: '2 slices bread\n1 tbsp butter, softened'
 			},
 			leftOut: []
 		});

@@ -11,12 +11,7 @@ import { addRecipe, answerAction, expect, makeJpeg, open, test } from './fixture
 const link = (page: Page) => page.getByLabel('Link', { exact: true });
 const importButton = (page: Page) => page.getByRole('button', { name: 'Import', exact: true });
 const name = (page: Page) => page.getByLabel('Name', { exact: true });
-const ingredient = (page: Page, number: number) =>
-	page.getByRole('group', { name: `Ingredient ${number}`, exact: true });
-const amount = (page: Page, number: number) =>
-	ingredient(page, number).getByLabel('Amount', { exact: true });
-const item = (page: Page, number: number) =>
-	ingredient(page, number).getByRole('combobox', { name: 'Item', exact: true });
+const ingredients = (page: Page) => page.getByRole('textbox', { name: 'Ingredients', exact: true });
 
 const FILLED = 'Filled in from the page. Check it, then tap Save.';
 const REPLACE = "Replace what you typed with the page's recipe? The photo, tags and notes stay.";
@@ -36,10 +31,8 @@ const toast: RecipeFormValues = {
 	proteinG: '4',
 	carbsG: '30',
 	fatG: '9',
-	rows: [
-		{ kind: 'ingredient', amount: '2', unit: 'slices', item: 'Bread', prepNote: '' },
-		{ kind: 'ingredient', amount: '1', unit: 'tbsp', item: 'Butter', prepNote: 'softened' }
-	]
+	// The page's lines, as the Ingredients box takes them (MEA-300).
+	ingredients: '2 slices Bread\n1 tbsp Butter, softened'
 };
 
 /**
@@ -119,8 +112,7 @@ test('fills in an untouched recipe without asking, and asks before leaving it un
 	await expect(page.getByLabel('Servings')).toHaveValue('2');
 	await expect(page.getByLabel('Steps')).toHaveValue(toast.steps);
 	await expect(page.getByLabel('Source')).toHaveValue(toast.source);
-	await expect(item(page, 1)).toHaveValue('Bread');
-	await expect(item(page, 2)).toHaveValue('Butter');
+	await expect(ingredients(page)).toHaveValue(toast.ingredients);
 	expect(questions).toEqual([]);
 
 	// Checking something on Groceries before Save would lose it, so it asks, and staying keeps
@@ -185,18 +177,19 @@ test('keeps the photo, tags and notes, and asks before replacing anything else t
 	await importButton(page).click();
 	await expect(page.getByText(FILLED)).toBeVisible();
 	await expect(name(page)).toHaveValue('Cinnamon toast');
-	await expect(amount(page, 1)).toHaveValue('2');
+	await expect(ingredients(page)).toHaveValue(toast.ingredients);
 	await expectKept();
 	expect(questions).toEqual([]);
 
 	// Fixed after the import, so importing again asks first, and Cancel changes nothing.
+	const fixed = '3 slices Bread\n1 tbsp Butter, softened';
 	await name(page).fill('Cinnamon sugar toast');
-	await amount(page, 1).fill('3');
+	await ingredients(page).fill(fixed);
 	await importButton(page).click();
 	await expect.poll(() => questions).toEqual([REPLACE]);
 	await expect(importButton(page)).toBeEnabled();
 	await expect(name(page)).toHaveValue('Cinnamon sugar toast');
-	await expect(amount(page, 1)).toHaveValue('3');
+	await expect(ingredients(page)).toHaveValue(fixed);
 	await expectKept();
 
 	// OK replaces them with the page's recipe, and the photo, tags and notes still stay.
@@ -208,7 +201,7 @@ test('keeps the photo, tags and notes, and asks before replacing anything else t
 	await importButton(page).click();
 	await expect.poll(() => questions).toEqual([REPLACE, REPLACE]);
 	await expect(name(page)).toHaveValue('Cinnamon toast');
-	await expect(amount(page, 1)).toHaveValue('2');
+	await expect(ingredients(page)).toHaveValue(toast.ingredients);
 	await expectKept();
 });
 
@@ -242,12 +235,11 @@ test("drops a failed save's problems beside the fields once an import replaces t
 	await answerImport(page, toast);
 	await open(page, '/recipes/new');
 	await name(page).fill(' ');
-	await amount(page, 1).fill('lots');
-	await item(page, 1).fill('Apples');
+	await ingredients(page).fill('0 Apples');
 	await page.getByRole('button', { name: 'Save' }).click();
 	await expect(name(page)).toHaveAccessibleDescription('Enter a recipe name');
-	await expect(amount(page, 1)).toHaveAccessibleDescription(
-		'Ingredient 1: enter an amount like 1 1/2'
+	await expect(ingredients(page)).toHaveAccessibleDescription(
+		/Line 1: '0 Apples': enter an amount like 1 1\/2$/
 	);
 
 	page.once('dialog', (dialog) => {
@@ -257,7 +249,7 @@ test("drops a failed save's problems beside the fields once an import replaces t
 	await link(page).fill(toast.source);
 	await importButton(page).click();
 	await expect(name(page)).toHaveValue('Cinnamon toast');
-	await expect(amount(page, 1)).toHaveValue('2');
+	await expect(ingredients(page)).toHaveValue(toast.ingredients);
 	await expect(page.locator('[aria-invalid]')).toHaveCount(0);
 	await expect(page.locator('.field-problem')).toHaveCount(0);
 });

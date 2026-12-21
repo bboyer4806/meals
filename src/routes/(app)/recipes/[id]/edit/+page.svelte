@@ -7,7 +7,6 @@
 	import {
 		applyImport,
 		changesEditor,
-		ingredientText,
 		nothingToReview,
 		replacement,
 		reviewImport,
@@ -81,9 +80,9 @@
 		reviewing = false;
 	}
 
-	/** Whether another of the page's ingredients is chosen to replace the editor's at `at`. */
-	function taken(chosen: Review, at: number, entry: number): boolean {
-		return chosen.ingredients.some((other, index) => index !== entry && other.choice === at);
+	/** Whether another of the page's ingredients is chosen to replace the editor's on `line`. */
+	function taken(chosen: Review, line: number, entry: number): boolean {
+		return chosen.ingredients.some((other, index) => index !== entry && other.choice === line);
 	}
 </script>
 
@@ -106,7 +105,6 @@
 		values={data.values}
 		photoKey={data.dish.photoKey}
 		tags={data.tags}
-		items={data.items}
 		cancelHref={servings === null
 			? `/recipes/${data.dish.id}`
 			: `/recipes/${data.dish.id}?servings=${encodeURIComponent(servings)}`}
@@ -167,10 +165,9 @@
 								() => entry.choice === 'add', (add) => (entry.choice = add ? 'add' : 'skip')
 							}
 						/>
-						<span>Add {ingredientText(entry.imported)}</span>
+						<span>Add {entry.text}</span>
 					</label>
 				{:else if entry.kind === 'match'}
-					{@const replaced = replacement(entry.current.ingredient, entry.imported)}
 					<fieldset>
 						<legend>{entry.current.ingredient.item}</legend>
 						<label class="choice">
@@ -180,22 +177,22 @@
 								value="skip"
 								bind:group={entry.choice}
 							/>
-							<span>Keep: {ingredientText(entry.current.ingredient)}</span>
+							<span>Keep: {entry.current.text}</span>
 						</label>
 						<label class="choice">
 							<input
 								type="radio"
 								name="ingredient-{index}"
-								value={entry.current.at}
+								value={entry.current.line}
 								bind:group={entry.choice}
 							/>
-							<span>Replace with: {ingredientText(replaced)}</span>
+							<span>Replace with: {replacement(entry.current, entry.imported)}</span>
 						</label>
 					</fieldset>
 				{:else}
 					<!-- The editor or the page has its item more than once, so it's matched by hand. -->
 					<fieldset>
-						<legend>{ingredientText(entry.imported)}</legend>
+						<legend>{entry.text}</legend>
 						<label class="choice">
 							<input
 								type="radio"
@@ -205,18 +202,16 @@
 							/>
 							<span>Skip</span>
 						</label>
-						{#each entry.candidates as candidate (candidate.at)}
+						{#each entry.candidates as candidate (candidate.line)}
 							<label class="choice">
 								<input
 									type="radio"
 									name="ingredient-{index}"
-									value={candidate.at}
-									disabled={taken(review, candidate.at, index)}
+									value={candidate.line}
+									disabled={taken(review, candidate.line, index)}
 									bind:group={entry.choice}
 								/>
-								<span>
-									Replace {candidate.label.toLowerCase()}: {ingredientText(candidate.ingredient)}
-								</span>
+								<span>Replace line {candidate.line}: {candidate.text}</span>
 							</label>
 						{/each}
 						<label class="choice">
