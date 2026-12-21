@@ -1,5 +1,10 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { db } from '../db/index.ts';
+import { items } from '../db/schema.ts';
+import { STANDARD_ITEMS } from '../standard-items.ts';
 import { expectHttpError, freshDb, makeHousehold, makeStore } from '../testing.ts';
+import { addStandardItemsToAllHouseholds } from './households.ts';
 import {
 	addItem,
 	createItem,
@@ -9,11 +14,20 @@ import {
 	itemsByName,
 	listCatalog,
 	listPickerItems,
+	setDefaultStore,
 	setItemArchived,
 	setItemPhoto,
+	setStandardImage,
 	updateItem
 } from './items.ts';
-import { addNeed, listActiveLines, listHistory, markReceived } from './needs.ts';
+import {
+	addNeed,
+	deleteLine,
+	listActiveLines,
+	listHistory,
+	markOrdered,
+	markReceived
+} from './needs.ts';
 
 const TZ = 'America/Chicago';
 // Sat 2026-10-03 12:00 in Chicago.
@@ -172,6 +186,93 @@ describe('the Items page', () => {
 			'Milk',
 			'Zucchini'
 		]);
+	});
+});
+
+// Items lists the standard items a household hasn't used or changed under More items (design
+// 6.13, 7).
+describe('an unused standard item', () => {
+	const LATER = NOON + 60_000;
+
+	// The household gets the standard items but Milk, which it made itself before they came.
+	beforeEach(() => addStandardItemsToAllHouseholds(NOON));
+
+	const id = (name: string) => findItemByName(householdId, name)!.id;
+
+	/** The active items Items lists under More items, by name. */
+	const unused = () =>
+		listCatalog(householdId, false, '')
+			.filter((item) => item.unusedStandard)
+			.map((item) => item.name);
+
+	/** Adds a line for the item to the list, and gives its id. */
+	function addLine(name: string): number {
+		addNeed(
+			householdId,
+			{ itemName: name, quantity: 1, unit: null, store: 'none', resolution: 'none' },
+			LATER
+		);
+		return listActiveLines(householdId, TZ, LATER).find((line) => line.itemName === name)!.id;
+	}
+
+	it('is each standard item the household got, as it got it, and no item it made', () => {
+		createItem(householdId, 'Oat milk', LATER);
+		const others = STANDARD_ITEMS.filter((name) => name !== 'Milk');
+		expect(unused()).toEqual(others.toSorted((a, b) => a.localeCompare(b)));
+
+		// Another household's standard items are its own.
+		const other = makeHousehold(TZ).householdId;
+		addStandardItemsToAllHouseholds(LATER);
+		expect(listCatalog(other, false, '').filter((item) => item.unusedStandard)).toHaveLength(288);
+		expect(unused()).toHaveLength(287);
+	});
+
+	it("is used once it's on the grocery list, ordered or bought (6.3)", () => {
+		const walmart = makeStore(householdId, 'Walmart');
+		// Taken off the list before it was ordered, it's as the household got it again.
+		deleteLine(householdId, addLine('Apples'));
+		expect(unused()).toContain('Apples');
+		// Ordered, it keeps the store when its line is gone.
+		const bananas = addLine('Bananas');
+		expect(unused()).not.toContain('Bananas');
+		markOrdered(householdId, bananas, walmart, LATER);
+		deleteLine(householdId, bananas);
+		markReceived(householdId, addLine('Carrots'), walmart, LATER);
+		expect(unused().filter((name) => ['Bananas', 'Carrots'].includes(name))).toEqual([]);
+	});
+
+	it('is changed by a new name, even in case only, notes, an image, a store or Always have', () => {
+		const changed = ['Apples', 'Bananas', 'Carrots', 'Celery', 'Garlic', 'Kale', 'Spinach'];
+		// The standard image check's images (6.14) don't change them.
+		setStandardImage(householdId, id('Kale'), KEY, NOON);
+		setStandardImage(householdId, id('Spinach'), OTHER_KEY, NOON);
+		setStandardImage(householdId, id('Lemons'), 'a'.repeat(32), NOON);
+		expect(unused()).toEqual(expect.arrayContaining([...changed, 'Lemons']));
+
+		updateItem(householdId, id('Apples'), { name: 'apples', notes: null });
+		updateItem(householdId, id('Bananas'), { name: 'Bananas', notes: 'Organic' });
+		setDefaultStore(householdId, id('Carrots'), makeStore(householdId, 'Aldi'));
+		db().update(items).set({ alwaysHave: true }).where(eq(items.id, id('Celery'))).run();
+		// An image given before the check, one in place of the check's, and none in place of it.
+		setItemPhoto(householdId, id('Garlic'), 'b'.repeat(32));
+		setItemPhoto(householdId, id('Kale'), 'c'.repeat(32));
+		setItemPhoto(householdId, id('Spinach'), null);
+
+		const names = unused();
+		expect(names).toContain('Lemons');
+		expect(names.filter((name) => [...changed, 'apples'].includes(name))).toEqual([]);
+
+		// Back as the household got it, it's unused again.
+		updateItem(householdId, id('Bananas'), { name: 'Bananas', notes: null });
+		expect(unused()).toContain('Bananas');
+	});
+
+	it('stays unused through archiving and restoring, and is listed with the archived items', () => {
+		setItemArchived(householdId, id('Kale'), true, LATER);
+		expect(unused()).not.toContain('Kale');
+		expect(listCatalog(householdId, true, '')).toMatchObject([{ name: 'Kale' }]);
+		setItemArchived(householdId, id('Kale'), false, LATER);
+		expect(unused()).toContain('Kale');
 	});
 });
 

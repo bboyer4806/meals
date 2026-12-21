@@ -9,6 +9,7 @@ import { loadConfig } from './config.ts';
 import {
 	createItem,
 	findItemByName,
+	recordStandardImage,
 	setItemArchived,
 	setItemPhoto,
 	setStandardImage,
@@ -23,7 +24,8 @@ import {
 	assignStandardImages,
 	checkLibrary,
 	LIBRARY,
-	libraryName
+	libraryName,
+	recordAllStandardImages
 } from './standard-images.ts';
 import { STANDARD_ITEMS } from './standard-items.ts';
 import { TEST_ENV, expectHttpError, freshDb, jpegSize, makeHousehold } from './testing.ts';
@@ -41,6 +43,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 const NOW = Date.UTC(2026, 10, 5, 17, 0);
 const LATER = NOW + 24 * 60 * 60 * 1000;
 const KEY = '0123456789abcdef0123456789abcdef';
+const OTHER_KEY = 'fedcba9876543210fedcba9876543210';
 
 describe('the library', () => {
 	it("has each standard item's photo and thumbnail, and its credits", () => {
@@ -133,12 +136,12 @@ describe('assignStandardImages', () => {
 	function item(name: string, household = householdId) {
 		const found = findItemByName(household, name);
 		if (!found) throw new Error(`No ${name}`);
-		const { checkedAt } = db()
-			.select({ checkedAt: items.standardImageCheckedAt })
+		const { checkedAt, standardPhotoKey } = db()
+			.select({ checkedAt: items.standardImageCheckedAt, standardPhotoKey: items.standardPhotoKey })
 			.from(items)
 			.where(eq(items.id, found.id))
 			.get()!;
-		return { ...found, checkedAt };
+		return { ...found, checkedAt, standardPhotoKey };
 	}
 
 	/** The item's image, checking it's a copy of the library's photo for `standard`. */
@@ -198,8 +201,66 @@ describe('assignStandardImages', () => {
 
 		await assignStandardImages(householdId, NOW);
 
-		expect(item('Bananas')).toMatchObject({ photoKey: KEY, checkedAt: NOW });
+		expect(item('Bananas')).toMatchObject({ photoKey: KEY, checkedAt: NOW, standardPhotoKey: null });
 		expect(storedFiles()).toEqual([]);
+	});
+
+	it('records the image it gives as the standard one, so Items can tell it apart (6.13)', async () => {
+		createItem(householdId, 'Apples', 0);
+		createItem(householdId, 'Muesli', 0);
+
+		await assignStandardImages(householdId, NOW);
+
+		const apples = item('Apples');
+		expect(apples.standardPhotoKey).toBe(copyOf('Apples', 'Apples'));
+		expect(item('Muesli')).toMatchObject({ photoKey: null, standardPhotoKey: null });
+		// Another image takes its place, and the record stays, telling them apart.
+		setItemPhoto(householdId, apples.id, KEY);
+		expect(item('Apples')).toMatchObject({ photoKey: KEY, standardPhotoKey: apples.photoKey });
+	});
+
+	// Items checked before the key was recorded, or by the version a deploy replaces (4.4), get it
+	// recorded when the app starts, when their image is still a copy of their photo (MEA-297).
+	describe('recordAllStandardImages', () => {
+		/** Forgets the key each item's check recorded, as before it was recorded. */
+		function forgetKeys(): void {
+			db().update(items).set({ standardPhotoKey: null }).run();
+		}
+
+		it('records each image still a copy of its standard photo, in every household', async () => {
+			const other = makeHousehold().householdId;
+			for (const name of ['Apples', 'Bananas', 'Carrots', 'Kale', 'Muesli']) {
+				createItem(householdId, name, 0);
+			}
+			createItem(other, 'kale', 0);
+			await assignAllStandardImages(NOW);
+			forgetKeys();
+			// Another image in place of Bananas', with a thumbnail of its own; Carrots' files lost, as
+			// after a restore that skipped the photos; Kale's image removed; and Muesli's own.
+			setItemPhoto(householdId, item('Bananas').id, KEY);
+			writeFileSync(photoPath(KEY, 'thumb'), 'Another image');
+			rmSync(photoPath(item('Carrots').photoKey!, 'thumb'));
+			setItemPhoto(householdId, item('Kale').id, null);
+			setItemPhoto(householdId, item('Muesli').id, OTHER_KEY);
+
+			await recordAllStandardImages();
+
+			expect(item('Apples').standardPhotoKey).toBe(copyOf('Apples', 'Apples'));
+			expect(item('kale', other).standardPhotoKey).toBe(copyOf('kale', 'Kale', other));
+			for (const name of ['Bananas', 'Carrots', 'Kale', 'Muesli']) {
+				expect(item(name).standardPhotoKey, name).toBeNull();
+			}
+		});
+
+		it('records nothing for an image changed since it was found', () => {
+			const apples = createItem(householdId, 'Apples', 0).id;
+			setItemPhoto(householdId, apples, KEY);
+			setItemPhoto(householdId, apples, OTHER_KEY);
+
+			recordStandardImage(householdId, apples, KEY);
+
+			expect(item('Apples')).toMatchObject({ photoKey: OTHER_KEY, standardPhotoKey: null });
+		});
 	});
 
 	it('checks each item once, so an image removed, replaced or renamed stays as it is', async () => {

@@ -273,6 +273,28 @@ export function addItem(
 }
 
 /**
+ * Gives the household these standard items, which it doesn't have yet, as the app gives a
+ * household them (design 6.13): with nothing filled in, made when it got them, and not yet checked
+ * for their standard images (6.14), so its next save that checks its items gives them their
+ * photos. They came a minute ago, so items a test adds later are the household's own.
+ */
+export function addStandardItems(
+	db: Database.Database,
+	householdId: number,
+	names: string[]
+): void {
+	const at = Date.now() - 60_000;
+	db.transaction(() => {
+		db.prepare('update households set standard_items_added_at = ? where id = ?').run(
+			at,
+			householdId
+		);
+		const add = db.prepare('insert into items (household_id, name, created_at) values (?, ?, ?)');
+		for (const name of names) add.run(householdId, name, at);
+	})();
+}
+
+/**
  * Writes a party list straight into the database, adding its items, and returns its id. Nothing
  * on it is on the grocery list or bought yet.
  */

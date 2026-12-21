@@ -33,7 +33,9 @@
 	// A link to one item, such as from Reports, opens its sheet (design 7, Items). Only when the
 	// page is opened: a save or a reload of its data leaves the sheet as it is.
 	afterNavigate(() => {
-		const item = data.items.find((candidate) => candidate.id === data.openedId);
+		const item = [...data.items, ...data.moreItems].find(
+			(candidate) => candidate.id === data.openedId
+		);
 		if (item) edit(item);
 	});
 
@@ -64,12 +66,27 @@
 
 	const noMatches = $derived(`No items${data.search ? ` matching “${data.search}”` : ''}.`);
 
-	// What the search box says each search found (MEA-171).
-	const results = $derived(
-		data.items.length === 0
-			? noMatches
-			: `${data.items.length} ${data.items.length === 1 ? 'item' : 'items'}`
-	);
+	// What the search box says each search found (MEA-171), More items included.
+	const count = $derived(data.items.length + data.moreItems.length);
+	const results = $derived(count === 0 ? noMatches : `${count} ${count === 1 ? 'item' : 'items'}`);
+
+	/**
+	 * The item's store, and when and where it was last bought, for the line under its name, or ''
+	 * for neither, which leaves the line out (design 7, Items).
+	 */
+	function storeLine(item: Item): string {
+		const parts: string[] = [];
+		if (item.defaultStoreName !== null) {
+			const archived = item.defaultStoreArchivedAt !== null ? ' (archived)' : '';
+			parts.push(`${item.defaultStoreName}${archived}`);
+		}
+		if (item.lastBoughtDate !== null) {
+			const date = formatDateLabel(item.lastBoughtDate, { today: data.today });
+			const at = item.lastBoughtStoreName ? ` at ${item.lastBoughtStoreName}` : '';
+			parts.push(`${parts.length === 0 ? 'Last' : 'last'} bought ${date}${at}`);
+		}
+		return parts.join(' · ');
+	}
 </script>
 
 <svelte:head>
@@ -80,8 +97,8 @@
 
 <h1>{data.archived ? 'Archived items' : 'Items'}</h1>
 <p class="muted">
-	Everything you've added to the list. An item's store is the one it was last ordered or bought
-	from.
+	Every item you can add, including common groceries. An item's store is the one it was last
+	ordered or bought from.
 </p>
 
 <form method="GET" class="row search" data-sveltekit-replacestate data-sveltekit-reset="false">
@@ -97,33 +114,40 @@
 	{/if}
 </p>
 
-{#if data.items.length === 0}
+{#if count === 0}
 	<p class="muted">{noMatches}</p>
-{:else}
+{/if}
+{#if data.items.length > 0}
 	<ul class="list card">
-		{#each data.items as item (item.id)}
-			<li>
-				<button class="item" onclick={() => edit(item)}>
-					<ItemThumb photoKey={item.photoKey} size={48} />
-					<span class="text">
-						<span class="name">{item.name}</span>
-						{#if item.notes}<span class="muted small">{item.notes}</span>{/if}
-						<span class="muted small">
-							{item.defaultStoreName ?? 'No store yet'}{item.defaultStoreArchivedAt !== null ? ' (archived)' : ''}
-							{#if item.lastBoughtDate}
-								· last bought {formatDateLabel(item.lastBoughtDate, {
-									today: data.today
-								})}{item.lastBoughtStoreName
-									? ` at ${item.lastBoughtStoreName}`
-									: ''}
-							{/if}
-						</span>
-					</span>
-				</button>
-			</li>
-		{/each}
+		{@render rows(data.items)}
 	</ul>
 {/if}
+<!-- The standard items the household hasn't used or changed, folded whenever the page opens
+     (design 7, Items). -->
+{#if data.moreItems.length > 0}
+	<details class="card more">
+		<summary><h2>More items</h2></summary>
+		<ul class="list">
+			{@render rows(data.moreItems)}
+		</ul>
+	</details>
+{/if}
+
+{#snippet rows(items: Item[])}
+	{#each items as item (item.id)}
+		{@const store = storeLine(item)}
+		<li>
+			<button class="item" onclick={() => edit(item)}>
+				<ItemThumb photoKey={item.photoKey} size={48} />
+				<span class="text">
+					<span class="name">{item.name}</span>
+					{#if item.notes}<span class="muted small">{item.notes}</span>{/if}
+					{#if store}<span class="muted small">{store}</span>{/if}
+				</span>
+			</button>
+		</li>
+	{/each}
+{/snippet}
 
 <Sheet bind:open title={editing?.name ?? ''}>
 	{#if editing}
@@ -180,6 +204,47 @@
 
 	.list {
 		padding: 0 1rem;
+	}
+
+	/* Apart from the list above it, which .list leaves without a margin, and its rows line up with
+	   the list's. */
+	.more {
+		margin-top: 1rem;
+		padding: 0;
+	}
+
+	/* The arrow, then the heading. It covers the card's top, so a tap or click anywhere on it
+	   opens or closes the section, as an older release's header on What's new does (MEA-304). */
+	summary {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: var(--tap);
+		padding: 0.5rem 1rem;
+		/* The card's corners, inside its border, for the focus ring. */
+		border-radius: calc(var(--radius) - 1px);
+		cursor: pointer;
+		list-style: none;
+	}
+
+	summary::-webkit-details-marker {
+		display: none;
+	}
+
+	/* Turns down while the section is open. Screen readers hear whether it's open from its
+	   header instead. */
+	summary::before {
+		content: '▸' / '';
+		color: var(--muted);
+		transition: transform 0.15s;
+	}
+
+	details[open] > summary::before {
+		transform: rotate(90deg);
+	}
+
+	summary h2 {
+		margin: 0;
 	}
 
 	.item {

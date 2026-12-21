@@ -135,6 +135,9 @@ test('sets up a household on first sign-in', async ({ page, db, context, baseURL
 	await add.getByRole('button', { name: 'Add' }).click();
 	await expect(page.getByRole('button', { name: /^Bananas/ })).toBeVisible();
 	await page.goto('/groceries/items');
+	// Bananas is on the list, so the rest wait under More items (design 7, Items).
+	await expect(page.locator('main > ul .name')).toHaveText(['Bananas']);
+	await page.locator('main > details > summary').click();
 	const zucchini = page.getByRole('button', { name: /^Zucchini/ });
 	await expect(zucchini).toBeVisible();
 	await expect(zucchini.locator('img')).toHaveAttribute('src', /^\/photos\/[0-9a-f]{32}-thumb\.jpg$/);

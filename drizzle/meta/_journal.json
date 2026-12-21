@@ -239,6 +239,13 @@
       "when": 1797106214512,
       "tag": "0033_never-reuse-member-ids",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1797810551544,
+      "tag": "0034_standard-photo-keys",
+      "breakpoints": true
     }
   ]
 }

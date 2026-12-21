@@ -17,15 +17,20 @@ export function load({ locals, url }) {
 	const archived = opened ? opened.archivedAt !== null : url.searchParams.get('archived') === '1';
 	const search = (url.searchParams.get('q') ?? '').trim();
 	// The household's time zone decides the date (design 11), not the server's or the phone's.
-	const catalog = listCatalog(user.householdId, archived, search);
-	const items = catalog.map(({ lastBoughtAt, ...item }) => ({
-		...item,
-		lastBoughtDate: lastBoughtAt === null ? null : dateIn(lastBoughtAt, timeZone)
-	}));
+	const catalog = listCatalog(user.householdId, archived, search).map(
+		({ lastBoughtAt, ...item }) => ({
+			...item,
+			lastBoughtDate: lastBoughtAt === null ? null : dateIn(lastBoughtAt, timeZone)
+		})
+	);
+	// The standard items the household hasn't used or changed wait under More items. A search
+	// lists all it finds together, and so do Archived items (design 7, Items).
+	const grouped = !archived && search === '';
 	return {
 		archived,
 		search,
-		items,
+		items: grouped ? catalog.filter((item) => !item.unusedStandard) : catalog,
+		moreItems: grouped ? catalog.filter((item) => item.unusedStandard) : [],
 		openedId: opened?.id ?? null,
 		today: dateIn(Date.now(), timeZone)
 	};

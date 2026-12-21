@@ -6,6 +6,7 @@ import {
 	addItem,
 	addPartyList,
 	addPhotoFiles,
+	addStandardItems,
 	addStore,
 	dropActions,
 	expect,
@@ -581,6 +582,191 @@ test('gives a new item with a standard name a copy of its standard image', async
 	expect(imageKey(db, bananas)).toBeNull();
 	expect(existsSync(photoFile(key, 'full'))).toBe(false);
 });
+
+// The household's items first, then More items, the standard items it hasn't used or changed
+// (design 7, Items; 6.13).
+
+/** The names in the household's list, above More items, or in the list a search shows. */
+const ownNames = (page: Page) => page.locator('main > ul .name');
+/** More items, folded or open. */
+const moreItems = (page: Page) => page.locator('main > details');
+const moreHeader = (page: Page) => moreItems(page).locator('summary');
+const moreNames = (page: Page) => moreItems(page).locator('.name');
+
+/** Checks More items is open or folded: its fold, which browsers give screen readers as its header's, and its rows. */
+async function expectMoreOpen(page: Page, open: boolean) {
+	if (open) await expect(moreItems(page)).toHaveAttribute('open');
+	else await expect(moreItems(page)).not.toHaveAttribute('open');
+	await expect(moreNames(page).first()).toBeVisible({ visible: open });
+}
+
+test('folds the standard items the household has never used under More items', async ({
+	page,
+	db,
+	person
+}) => {
+	const aldi = addStore(db, person.householdId, 'Aldi');
+	addStandardItems(db, person.householdId, ['Zucchini', 'Chocolate Milk', 'Apples', 'Bananas']);
+	addItem(db, person.householdId, 'Milk', { defaultStoreId: aldi });
+	addItem(db, person.householdId, 'Dish soap');
+	// The household's own, though a standard item has its name (6.13).
+	addItem(db, person.householdId, 'Eggs');
+	const search = page.getByLabel('Search items');
+
+	await open(page, '/groceries/items');
+	await expect(page.locator('main > p.muted').first()).toHaveText(
+		"Every item you can add, including common groceries. An item's store is the one it was last ordered or bought from."
+	);
+	await expect(ownNames(page)).toHaveText(['Dish soap', 'Eggs', 'Milk']);
+	await expect(moreItems(page).getByRole('heading', { name: 'More items', level: 2 })).toBeVisible();
+	await expectMoreOpen(page, false);
+
+	// A tap on its header opens and closes it, and so do Enter and Space.
+	await moreHeader(page).click();
+	await expectMoreOpen(page, true);
+	await expect(moreNames(page)).toHaveText(['Apples', 'Bananas', 'Chocolate Milk', 'Zucchini']);
+	await moreHeader(page).click();
+	await expectMoreOpen(page, false);
+	await moreHeader(page).press('Enter');
+	await expectMoreOpen(page, true);
+	await moreHeader(page).press('Space');
+	await expectMoreOpen(page, false);
+
+	// Tab goes from the list to its header, and once it's open, on to its items.
+	await itemRow(page, 'Milk').focus();
+	await page.keyboard.press('Tab');
+	await expect(moreHeader(page)).toBeFocused();
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Tab');
+	await expect(itemRow(page, 'Apples')).toBeFocused();
+
+	// A search lists all it finds together, without opening More items.
+	await moreHeader(page).click();
+	await expectMoreOpen(page, false);
+	await search.fill('milk');
+	await expect(page).toHaveURL('/groceries/items?q=milk');
+	await expect(ownNames(page)).toHaveText(['Chocolate Milk', 'Milk']);
+	await expect(moreItems(page)).toHaveCount(0);
+	await expect(page.locator('form.search').getByRole('status')).toHaveText('2 items');
+
+	// Clearing it brings back the household's list, and More items folded.
+	await search.fill('');
+	await expect(ownNames(page)).toHaveText(['Dish soap', 'Eggs', 'Milk']);
+	await expectMoreOpen(page, false);
+	await expect(moreNames(page)).toHaveText(['Apples', 'Bananas', 'Chocolate Milk', 'Zucchini']);
+	await expect(page.locator('form.search').getByRole('status')).toHaveText('7 items');
+});
+
+test("moves a standard item to the household's list once it's used or changed", async ({
+	page,
+	db,
+	person
+}) => {
+	addStandardItems(db, person.householdId, ['Apples', 'Bananas', 'Carrots']);
+	// None used yet, so only More items shows.
+	await open(page, '/groceries/items');
+	await expect(page.locator('main > ul')).toHaveCount(0);
+	await expect(moreNames(page)).toHaveText(['Apples', 'Bananas', 'Carrots']);
+
+	// Bananas goes on the list. The save gives all three their standard images (6.14), which leave
+	// Apples and Carrots under More items.
+	await open(page, '/groceries');
+	const add = page.getByRole('form', { name: 'Add to the list' });
+	await add.getByRole('combobox', { name: 'Item' }).fill('Bananas');
+	await add.getByRole('button', { name: 'Add' }).click();
+	await expect(itemRow(page, 'Bananas')).toBeVisible();
+	await open(page, '/groceries/items');
+	await expect(ownNames(page)).toHaveText(['Bananas']);
+	await moreHeader(page).click();
+	await expect(moreNames(page)).toHaveText(['Apples', 'Carrots']);
+	for (const name of ['Apples', 'Carrots']) {
+		expect(await loadedWidth(itemRow(page, name).locator('img'))).toBe(400);
+	}
+
+	// Given notes, Apples is the household's own.
+	await itemRow(page, 'Apples').click();
+	await sheet(page).getByLabel('Notes').fill('Honeycrisp');
+	await sheet(page).getByRole('button', { name: 'Save' }).click();
+	await expect(sheet(page)).toHaveCount(0);
+	await expect(ownNames(page)).toHaveText(['Apples', 'Bananas']);
+	await expect(moreNames(page)).toHaveText(['Carrots']);
+
+	// Archived, Carrots is with the archived items and More items goes, and restored, it's back.
+	await itemRow(page, 'Carrots').click();
+	await sheet(page).getByRole('button', { name: 'Archive' }).click();
+	await sheet(page).last().getByRole('button', { name: 'Archive' }).click();
+	await expect(moreItems(page)).toHaveCount(0);
+	await expect(ownNames(page)).toHaveText(['Apples', 'Bananas']);
+	await page.getByRole('link', { name: 'Show archived items' }).click();
+	await expect(ownNames(page)).toHaveText(['Carrots']);
+	await itemRow(page, 'Carrots').click();
+	await sheet(page).getByRole('button', { name: 'Restore' }).click();
+	await expect(paragraph(page, 'No items.')).toBeVisible();
+	await page.getByRole('link', { name: 'Show active items' }).click();
+	await expect(moreNames(page)).toHaveText(['Carrots']);
+
+	// A link to it opens its sheet.
+	const carrots = db
+		.prepare('select id from items where household_id = ? and name = ?')
+		.pluck()
+		.get(person.householdId, 'Carrots') as number;
+	await open(page, `/groceries/items?item=${carrots}`);
+	await expect(sheet(page).getByLabel('Name')).toHaveValue('Carrots');
+});
+
+test('shows the line under an item only for its store or when it was last bought', async ({
+	page,
+	db,
+	person
+}) => {
+	const aldi = addStore(db, person.householdId, 'Aldi');
+	addItem(db, person.householdId, 'Dish soap');
+	addItem(db, person.householdId, 'Milk', { defaultStoreId: aldi });
+	// Bought at Aldi with no store since, as when buying it again is undone (6.3).
+	const eggs = addItem(db, person.householdId, 'Eggs');
+	const received = Date.UTC(2025, 2, 15, 2, 0);
+	db.prepare(
+		"insert into grocery_needs (household_id, item_id, quantity, store_id, status, created_at, ordered_at, received_at) values (?, ?, 1, ?, 'received', ?, ?, ?)"
+	).run(person.householdId, eggs, aldi, received, received, received);
+
+	await open(page, '/groceries/items');
+	await expect(ownNames(page)).toHaveText(['Dish soap', 'Eggs', 'Milk']);
+	await expect(itemRow(page, 'Dish soap').locator('.small')).toHaveCount(0);
+	await expect(itemRow(page, 'Milk').locator('.small')).toHaveText(['Aldi']);
+	await expect(itemRow(page, 'Eggs').locator('.small')).toHaveText([
+		'Last bought Fri, Mar 14, 2025 at Aldi'
+	]);
+	await expect(page.getByText('No store yet')).toHaveCount(0);
+});
+
+for (const width of [320, 412]) {
+	test(`fits More items on a ${width} px phone`, async ({ page, db, person }) => {
+		await page.setViewportSize({ width, height: 800 });
+		addStandardItems(db, person.householdId, ['All-Purpose Cleaner', 'Frozen Mixed Vegetables']);
+		addItem(db, person.householdId, 'Dish soap');
+		await open(page, '/groceries/items');
+		await moreHeader(page).click();
+		await expectMoreOpen(page, true);
+
+		// Nothing goes past the screen's edge, its card stands apart from the list's, its header is
+		// a full tap target across the card, and the items under it line up with the list's.
+		expect(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+			)
+		).toBe(0);
+		const list = (await page.locator('main > ul').boundingBox())!;
+		const header = (await moreHeader(page).boundingBox())!;
+		const card = (await moreItems(page).boundingBox())!;
+		expect(card.y - (list.y + list.height)).toBeCloseTo(16, 0);
+		expect(header.height).toBeGreaterThanOrEqual(44);
+		expect(header.width).toBeCloseTo(card.width - 2, 0);
+		const left = await textLeft(itemRow(page, 'Dish soap'));
+		for (const name of ['All-Purpose Cleaner', 'Frozen Mixed Vegetables']) {
+			expect(await textLeft(itemRow(page, name))).toBeCloseTo(left, 0);
+		}
+	});
+}
 
 test.describe('on a computer', () => {
 	test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 800 } });

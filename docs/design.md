@@ -542,7 +542,9 @@ on its own, and at most one per email for a new household (MEA-112).
 `default_store_id` (the store it was last ordered or bought from; Q17), `always_have`
 (addition 2.2.1), `photo_key` (its image, optional, stored as a recipe's photo is and unique to
 the item; MEA-50, section 7, "Item images"), `standard_image_checked_at` (when it was checked
-for a standard image, which happens once; empty until then; 6.14), `archived_at`, `created_at`
+for a standard image, which happens once; empty until then; 6.14), `standard_photo_key` (the key
+of the image that check gave it, so Items can tell that image from one the household picked
+since; empty when it gave none, or until it's recorded; 6.13, 6.14), `archived_at`, `created_at`
 (Q1).
 
 **grocery_needs** (lines on the list): `item_id`, `quantity` (more than 0), `unit`
@@ -1195,6 +1197,16 @@ no categories (Q23).
 - They start with a photo (6.14), and they're ordinary items: listed on Items, suggested in the
   add bar and for recipe ingredients, and renamed, given notes or another image, and archived like
   any other.
+- Items lists the ones the household hasn't used or changed under More items, after its own
+  (7, Items; MEA-297). A standard item is one made when the household got them, its `created_at`
+  the same as `standard_items_added_at`, that still has its name as the list spells it, so an
+  item the household made itself is never one, even with a standard item's name, and nor is one
+  renamed, even only in case. It's unused while it's as the household got it: no line for it on
+  the grocery list or in Grocery History, no store, which ordering or buying it gives it (6.3),
+  no notes or Always have, and the photo the check gave it (6.14), or no image before the check.
+  So the photo doesn't count as a change, and nor do archiving and restoring, but another image
+  or none does. Items looks at the item as it is, so one taken off the list before it was
+  ordered, or with its notes cleared, is unused again.
 
 ### 6.14 Standard images
 
@@ -1228,6 +1240,13 @@ Each standard item (6.13) has a photo, so people can tell common groceries apart
   removed, a replaced one stays, and renaming an item keeps its image, or its lack of one, even
   when the new name is a standard item's. A new item with a standard name gets the photo, such as
   after the standard item was renamed. A change to the photos reaches only items checked after it.
+- The check records the key of the image it gives in `standard_photo_key`, so Items can tell it
+  from an image the household picked since (6.13). When the app starts, an item with an image
+  checked without that record, as every one was until MEA-297, or by the version a deploy
+  replaces (4.4), gets it if its image is still a copy of the photo for its name: its thumbnail
+  the same, byte for byte, which an image the phone resized never is. An image whose files are
+  gone, as after a restore that skipped the photos, is a copy of nothing. An image the household
+  picked is compared again at each start, which reads only its thumbnail and the library's.
 
 ### 6.15 Party lists
 
@@ -1542,7 +1561,7 @@ header does.
 | Household setup  | `/setup`                             | After signing in without a household: the households that invited them, each with Join, and for a new household, name, usual servings, starting at 4, and time zone, starting at the browser's and listed by city and zone name, such as "New York (Eastern Time)" (6.1, MEA-308). |
 | Grocery list     | `/groceries`                         | See below.                                                                                                                           |
 | Grocery History  | `/groceries/history`                 | "‹ Groceries", then received lines by date, newest first, with each line’s store and note, and Add again (see below), searchable by item. Show older, under the newest 100, adds the next 100 below them, keeping the reader's place and the search, and adds no Back step (MEA-137). |
-| Items            | `/groceries/items`                   | "‹ Groceries", then the catalog: rename, notes, image, archive and restore. Shows each item's image, default store and when and where it was last bought. Saving, archiving or restoring an item keeps the page's address, and with it the list's search and whether it shows archived items (MEA-131). A link to one item, such as from Reports, opens its sheet (see Reports below). |
+| Items            | `/groceries/items`                   | "‹ Groceries", then the catalog: rename, notes, image, archive and restore. Shows each item's image, default store and when and where it was last bought, the household's own items first and the standard items it hasn't used under More items (see below). Saving, archiving or restoring an item keeps the page's address, and with it the list's search and whether it shows archived items (MEA-131). A link to one item, such as from Reports, opens its sheet (see Reports below), under More items too. |
 | Party lists      | `/groceries/parties`                 | "‹ Groceries", then New list and the household's party lists, each with how many of its things are bought (6.15). |
 | Party list       | `/groceries/parties/[id]`            | "‹ Party lists", the name with Edit, an add form, Add all to Groceries, and the things with their circles, amounts, and what's bought and on Groceries (6.15). A thing with more to put on Groceries has Add to Groceries at the end of its row, beside its name and amount rather than on a line of its own. It shows as "Add", and screen readers hear it as "Add to Groceries: Napkins". A long name or amount wraps beside it, also on a 320 px phone (MEA-296). Tapping a thing opens a sheet with its quantity, Save and Remove. When a thing's circle or Add to Groceries finds that someone else removed it, the list doesn't reload, so the row stays where it was, with its buttons dimmed, and says "This item has been removed by a user" until the list next reloads, as the Grocery list does (MEA-136, MEA-280). Its sheets say the same, and the list reloads behind them. |
 | Recipes          | `/recipes`                           | Search by name, filter by tags, sort by name or rating, or group by when each was last on the Menu (see below), photo thumbnails, total time, the "No recipe" label, the household's rating ("★ 4.5 (2)", which screen readers hear as "Rated 4.5 by 2 people", MEA-175) in the upper right of rated recipes, a "Tried" badge in the bottom right of tried recipes, Import and New recipe. |
@@ -1748,6 +1767,20 @@ can be tapped again. A line no longer received, as when its check-off was undone
 "This line is no longer in Grocery History." Focus lost as the button goes moves to Added, and
 closing a question gives it back to the button, so someone with a keyboard or a screen reader goes
 on from that line (MEA-167).
+
+**Items.** Under the title, "Every item you can add, including common groceries. An item's store
+is the one it was last ordered or bought from." The household's items come first, then More
+items, a card with the standard items it hasn't used or changed (6.13), so the list starts with
+what it buys rather than with all 288 of them (MEA-297). More items is folded whenever the page
+opens. Its header, an arrow and the heading "More items" across the card, opens and closes it with
+a tap, a click, Enter or Space, and screen readers hear whether it's open from it. Each list is in
+order by name, and a list with no items doesn't show, so a new household's page shows only More
+items. A search lists every item it finds together, with no More items, and so does Archived
+items. Clearing the search brings back the household's items and More items, folded. A standard
+item moves to the household's items once it's used or changed, and back under More items once
+it's as the household got it again (6.13). Each item shows its image, its name, its notes, then
+its store and when and where it was last bought ("Kroger · last bought Fri, Dec 4 at Kroger"), on
+a line it leaves out when there's neither, or that starts "Last bought" when it has no store.
 
 **Item images.** An item can have one image, so the household can tell items apart at a glance
 (MEA-50). A standard item starts with a photo (6.14). An item's sheet on Items has Image above Name and Notes. Add image picks a photo or file

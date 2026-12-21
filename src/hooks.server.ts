@@ -17,7 +17,11 @@ import {
 	checkDefaultDishPhotos
 } from '#lib/server/default-dish-photos.ts';
 import { checkOrigin } from '#lib/server/origin.ts';
-import { assignAllStandardImages, checkLibrary } from '#lib/server/standard-images.ts';
+import {
+	assignAllStandardImages,
+	checkLibrary,
+	recordAllStandardImages
+} from '#lib/server/standard-images.ts';
 import {
 	deleteSessionCookie,
 	sessionCookieName,
@@ -44,6 +48,10 @@ export const init: ServerInit = async () => {
 	// Items not yet checked for a standard image get theirs: every item when the images came, and
 	// any a save couldn't finish or the version a deploy replaces made (design 6.14).
 	await assignAllStandardImages(now);
+	// Items that still have the standard image a check gave them without recording so get it
+	// recorded: every one when Items began telling them apart, and any the version a deploy
+	// replaces checked (design 6.13, 6.14).
+	await recordAllStandardImages();
 	// Households whose dishes haven't had the default dishes' photos get them, once each: every
 	// household when the photos came, and one the version a deploy replaces set up (design 6.19).
 	await assignAllDefaultDishPhotos(now);
