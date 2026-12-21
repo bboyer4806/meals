@@ -1031,7 +1031,8 @@ Coming back reloads only once the server answers, because a reload that can't re
 put an error page in place of the page and lose what was typed (MEA-80). The page doesn't ask
 while the device says it's offline, and otherwise waits up to 3 seconds for `/healthz` to answer
 OK. Without that answer, the page stays as it is, with what was typed, and "Couldn't refresh"
-shows at the bottom left, level with the feedback button. It tries again the next time you come
+shows at the bottom left, level with the feedback button, or just above the bar of Save and
+Cancel on New recipe and Edit recipe (7, MEA-299). It tries again the next time you come
 back, and when the device's connection comes back. The line goes once the page gets new data from
 the server, from a later return, a save or another page, and an earlier check that gives up
 afterward doesn't bring it back. A page that did reload doesn't reload again when the connection
@@ -1583,7 +1584,8 @@ header does.
 | Proposed changes | `/ai/proposals/[id]`                 | An AI assistant's proposal: each change with its household, Now and Proposed, and Approve and Reject while it waits, with the images an image change would replace and give. Admin only (6.17). |
 
 **Feedback.** Every screen after household setup, from Grocery list to Admin, has a round "Send
-feedback" button with a speech-bubble icon at the bottom right, just above the tab bar. Pages
+feedback" button with a speech-bubble icon at the bottom right, just above the tab bar, and on
+New recipe and Edit recipe at the right end of the bar of Save and Cancel (MEA-299). Pages
 leave room at the end so it never covers their last row, and printing hides it. It opens a "Send
 feedback" sheet with a Feedback box of up to 2,000 characters, a count such as "120 / 2,000"
 ("You've reached the 2,000-character limit." at 2,000), an optional Screenshot, and Send. The
@@ -2017,6 +2019,17 @@ up and down buttons, and "Add section" inserts a heading. Remove takes a row out
 to the next row's Remove, or the previous row's for the last row: a button rather than a field,
 so a phone's keyboard stays closed. Screen readers also hear which row went, such as "Removed
 ingredient 2, Ground beef", since the next row's Remove takes its number (MEA-155).
+Save and Cancel stay on screen, in a bar just above the tab bar, from the top of the editor to its
+end, so a long recipe can be saved or left without scrolling down to them (MEA-299). New recipe
+and Edit recipe have the same bar, and it's the editor's only Save and Cancel: Save, filled in as
+the main action, then Cancel. They come after the nutrition for Tab and screen readers, as before.
+The feedback button sits at the bar's right end, where Save and Cancel leave room for it, so
+neither covers the other. On a wider screen, such as a computer's, Save and Cancel line up with the
+cards above. The end of the editor scrolls up above the bar, and what takes focus stops clear of it
+(8). While a phone's keyboard is open, the bar sits just above the keyboard instead, and when the
+keyboard opens, or grows, over the field being typed in, the page scrolls just far enough to show
+that field above the bar. Sheets, such as Help and Import from the page, and item suggestions open
+over the bar, and "Couldn't refresh" shows above it (6.11).
 Save opens the saved recipe. Cancel returns to the recipe at the servings it was shown at,
 which Edit passes on, or to Recipes from a new recipe. Neither adds a Back step (MEA-156):
 when the page before the editor is the one they go to, they go back to it as it was left, such
@@ -2027,8 +2040,9 @@ once (MEA-207). Each shows under its field, or under its row of fields where the
 side and are too narrow for it: servings, prep and cook, and an ingredient's amount, unit and
 prep note. So "Ingredient 4 needs an item" shows in that row, under its item. Each of those
 fields is outlined in red, marked invalid for screen readers and described by its problem, and
-focus goes to the first one on the page, scrolled clear of the header and tabs. A row's problems
-move with it and go when it's removed. A problem that isn't about one field shows above the form
+focus goes to the first one on the page, scrolled clear of the header and the bar of Save and
+Cancel, and then just far enough to show its problem whole above the bar too, however many lines
+it takes (MEA-299). A row's problems move with it and go when it's removed. A problem that isn't about one field shows above the form
 instead, and takes the focus: a name another recipe has, with Restore it when that recipe is
 archived (6.10); archived items the recipe would start using, with Restore and save; more than
 100 ingredients; a photo the server turns down; or a lost connection. What a failed save shows
@@ -2490,6 +2504,8 @@ Warmer and food-themed (Q39), following the phone's light or dark setting:
   fit scrolling. When getting shorter would hide the field being typed in, the sheet scrolls
   just far enough to show it. A sheet centered on a wider screen is centered in that part.
   Buttons in a sheet can be tapped with the keyboard open, and what's typed stays (MEA-277).
+  The recipe editor's bar of Save and Cancel keeps to that part too, just above the keyboard
+  while it's open, so Save and Cancel can be tapped with it open (7, Edit recipe; MEA-299).
 - Focus: a control that takes focus, such as with Tab or Shift+Tab, and anything a page
   scrolls to, stops clear of the header, the tab bar and the feedback button, with its focus
   ring showing, so none of them covers it (WCAG 2.4.11; MEA-168). Something a page scrolls to
@@ -2498,7 +2514,11 @@ Warmer and food-themed (Q39), following the phone's light or dark setting:
   something in it leaves the page where it is. On a short screen, where the header scrolls away
   with the page (7, MEA-220), what takes focus or is scrolled to stops clear of the top of the
   screen instead, with its focus ring showing, and tabbing to something in the header scrolls
-  the page back to its top.
+  the page back to its top. On New recipe and Edit recipe, it stops clear of the bar of Save and
+  Cancel above the tab bar instead, which the feedback button sits in, and tabbing to Save or
+  Cancel in the bar leaves the page where it is. A box taller than a line, such as Steps, shows
+  at least its top, where typing starts, and the line being typed in stays above the bar
+  (MEA-299).
 - Contrast themes: a Windows contrast theme puts its own colors in place of the page's, and
   what's selected still shows. A dinner's type, Dish or Restaurant in the Menu's + Request
   (MEA-302), the tags Recipes is filtered by, Recipes' current view and Reports' current period

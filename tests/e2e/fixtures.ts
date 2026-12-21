@@ -146,6 +146,38 @@ export async function dropActions(page: Page): Promise<() => Promise<void>> {
 }
 
 /**
+ * Opens a phone's keyboard `height` pixels tall, or closes it with 0, as Chrome on Android does:
+ * it covers the bottom of the screen, shortening the visual viewport, the part of the page on
+ * screen, and leaves the page and its tab bar where they were, under it (MEA-265).
+ */
+export async function keyboard(page: Page, height: number) {
+	await page.evaluate((height) => {
+		const viewport = window.visualViewport!;
+		Reflect.deleteProperty(viewport, 'height');
+		const shortened = viewport.height - height;
+		if (height > 0) {
+			Object.defineProperty(viewport, 'height', { configurable: true, value: shortened });
+		}
+		viewport.dispatchEvent(new Event('resize'));
+	}, height);
+}
+
+/**
+ * Moves the visual viewport `down` pixels down the window, or back to its top with 0, as a phone's
+ * browser can while the keyboard is open, to show a focused field it would cover (MEA-277).
+ */
+export async function pan(page: Page, down: number) {
+	await page.evaluate((down) => {
+		const viewport = window.visualViewport!;
+		Reflect.deleteProperty(viewport, 'offsetTop');
+		if (down > 0) {
+			Object.defineProperty(viewport, 'offsetTop', { configurable: true, value: down });
+		}
+		viewport.dispatchEvent(new Event('scroll'));
+	}, down);
+}
+
+/**
  * A household with one member, not signed in. Usual servings 4. The member has finished the
  * first-time tour unless `tourSeen` is false.
  */

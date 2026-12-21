@@ -12,10 +12,12 @@ import {
 	dayLabel,
 	dropActions,
 	expect,
+	keyboard,
 	makeJpeg,
 	monthDay,
 	moreActions,
 	open,
+	pan,
 	paragraph,
 	pickAction,
 	sundayOf,
@@ -146,38 +148,6 @@ function atBottom(page: Page) {
 	return page.evaluate(
 		() => Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight
 	);
-}
-
-/**
- * Opens a phone's keyboard `height` pixels tall, or closes it with 0, as Chrome on Android does:
- * it covers the bottom of the screen, shortening the visual viewport, the part of the page on
- * screen, and leaves the page and its tab bar where they were, under it (MEA-265).
- */
-async function keyboard(page: Page, height: number) {
-	await page.evaluate((height) => {
-		const viewport = window.visualViewport!;
-		Reflect.deleteProperty(viewport, 'height');
-		const shortened = viewport.height - height;
-		if (height > 0) {
-			Object.defineProperty(viewport, 'height', { configurable: true, value: shortened });
-		}
-		viewport.dispatchEvent(new Event('resize'));
-	}, height);
-}
-
-/**
- * Moves the visual viewport `down` pixels down the window, or back to its top with 0, as a phone's
- * browser can while the keyboard is open, to show a focused field it would cover (MEA-277).
- */
-async function pan(page: Page, down: number) {
-	await page.evaluate((down) => {
-		const viewport = window.visualViewport!;
-		Reflect.deleteProperty(viewport, 'offsetTop');
-		if (down > 0) {
-			Object.defineProperty(viewport, 'offsetTop', { configurable: true, value: down });
-		}
-		viewport.dispatchEvent(new Event('scroll'));
-	}, down);
 }
 
 /**

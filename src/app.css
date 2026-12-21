@@ -25,6 +25,10 @@
 	--header-height: 56px;
 	--tabs-height: 3.5rem;
 	--feedback-size: 3rem;
+	/* The recipe editor's bar of Save and Cancel, also just above the tab bar: the 1px border along
+	   its top, then a line of buttons as tall as a tap target, or as their text when that's taller,
+	   with 0.75rem above and below them (MEA-299). */
+	--editor-bar-height: calc(1px + 1.5rem + max(var(--tap), 2.75rem));
 	/* Where html's scroll-padding stops what's focused or scrolled to: under the header, with
 	   room for a focus ring (MEA-168). */
 	--below-header: calc(var(--header-height) + 0.75rem + env(safe-area-inset-top));
@@ -71,6 +75,16 @@ html {
 	   MEA-168). */
 	scroll-padding: var(--below-header) 0
 		calc(var(--tabs-height) + var(--feedback-size) + 1.5rem + env(safe-area-inset-bottom));
+}
+
+/* The recipe editor keeps Save and Cancel on screen, in a bar just above the tab bar that the
+   feedback button sits in (design 7, Edit recipe; MEA-299). There, what's focused or scrolled to
+   stops clear of the bar instead, with 0.75rem for its focus ring. The room every page keeps at its
+   end, for the tab bar and the feedback button, is enough to scroll the editor's end above it. */
+:root:has(#recipe-form) {
+	scroll-padding-bottom: calc(
+		var(--tabs-height) + 1px + var(--editor-bar-height) + 0.75rem + env(safe-area-inset-bottom)
+	);
 }
 
 /* While a sheet or the tour is open, the page behind doesn't scroll, so it's still where it was
@@ -170,7 +184,8 @@ textarea {
 
 /* A field with a problem, shown under it (MEA-207). Focused and scrolled to, it has room for its
    label above it, besides the room html keeps clear of the sticky header. The room html keeps
-   above the tab bar and the feedback button is enough for its problem (MEA-168). */
+   above the tab bar and the feedback button is enough for its problem (MEA-168). The recipe
+   editor scrolls its problems above its bar of Save and Cancel itself (MEA-299). */
 [aria-invalid='true'] {
 	border-color: var(--danger);
 	scroll-margin-top: 1.75rem;
