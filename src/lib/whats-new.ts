@@ -14,6 +14,24 @@ export type Release = {
 /** Newest first. */
 export const RELEASES: [Release, ...Release[]] = [
 	{
+		version: '1.30',
+		released: '2026-12-21',
+		lines: [
+			'In the recipe editor, ingredients are now one box with a line for each, such as 1 1/2 cups flour, sifted, so you can type or paste a whole list at once. Start a line with # for a heading, such as # For the sauce. Put other units in brackets, such as 2 [bags] spinach, and an item in quotes to keep a comma in it, such as "Cheese, shredded".',
+			'In the recipe editor, Save and Cancel now stay at the bottom of the screen, above the tabs, as you scroll, so you can save a long recipe without scrolling to its end.',
+			"Items now lists the items your household has added, used or changed first. The common groceries you haven't used yet are folded under More items, at the end, and a search still finds them. Items no longer says No store yet.",
+			"In Grocery History, Add again puts something you got before back on the grocery list, with the same amount and, unless it's archived, the same store. It then says Added, and you keep your place in the history.",
+			'On Recipes, dishes with ingredients or steps now have a Recipe badge, instead of No recipe on the ones without.',
+			"On Recipes, the tags are now behind a Tags button under the search box, so the list comes first on a phone. Tap it to show them. It says how many you've picked, such as Tags (2).",
+			"In the recipe editor, the tags you could add now show only while you're in Tags, so the ingredients aren't a screen away on a phone.",
+			"On a party list, Add to Groceries is now a short Add button at the end of each thing's row, so the list takes less room.",
+			"When you change a recipe's servings, units such as clove, can and slice now match the amount, such as 2 cloves or 1 can instead of 2 clove or 1 cans, also in the cooking view and when you print it.",
+			'In Import recipes, Replace all and Skip all, above the recipes already in Recipes, now set them all at once. You can still change any one, including to Rename, before you tap Import.',
+			"On a day's page, if you swipe to another day or leave while a change is still on its way, such as Copy a dinner, a dish or a request, where you went now keeps the cursor and what you've typed, and shows no error page if the change fails. An Add a dinner that finishes after you've left no longer puts the cursor on that day's last dinner.",
+			"With a Windows contrast theme on, the Recipes view and Reports period you picked now show as picked, and the dot for something new beside More and What's new shows too."
+		]
+	},
+	{
 		version: '1.29',
 		released: '2026-12-20',
 		lines: [
