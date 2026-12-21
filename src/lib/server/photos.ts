@@ -90,6 +90,22 @@ async function libraryFile(path: string): Promise<File> {
 	return new File([await readFile(path)], path, { type: 'image/jpeg' });
 }
 
+/**
+ * Whether the photo is a copy saveLibraryPhoto stored of the one packaged with the app that has
+ * this thumbnail: its thumbnail the same, byte for byte, as an image the phone resized never is.
+ * A photo whose file is gone, as after a restore that skipped the photos, is a copy of nothing.
+ */
+export async function isLibraryCopy(key: string, thumb: string): Promise<boolean> {
+	let stored: Buffer;
+	try {
+		stored = await readFile(photoPath(key, 'thumb'));
+	} catch (e) {
+		if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false;
+		throw e;
+	}
+	return stored.equals(await readFile(thumb));
+}
+
 /** Removes both files. Files that are already gone are fine. */
 export function deletePhoto(key: string): void {
 	rmSync(photoPath(key, 'full'), { force: true });

@@ -1,8 +1,14 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { foldCase } from '../text.ts';
-import { listHouseholdsToCheck, listUncheckedItems, setStandardImage } from './data/items.ts';
-import { discardPhoto, saveLibraryPhoto } from './photos.ts';
+import {
+	listHouseholdsToCheck,
+	listUncheckedItems,
+	listUnrecordedImages,
+	recordStandardImage,
+	setStandardImage
+} from './data/items.ts';
+import { discardPhoto, isLibraryCopy, saveLibraryPhoto } from './photos.ts';
 import { STANDARD_ITEMS } from './standard-items.ts';
 
 // Each standard item's image (design 6.14, MEA-62): a photo from the library in standard-images/,
@@ -66,4 +72,21 @@ export async function assignStandardImages(householdId: number, now: number): Pr
 /** Does the same for every household, when the app starts (design 6.14). */
 export async function assignAllStandardImages(now: number): Promise<void> {
 	for (const householdId of listHouseholdsToCheck()) await assignStandardImages(householdId, now);
+}
+
+/**
+ * Records, for each item whose image the check gave it without recording so, that it's still that
+ * image, found to be a copy of the photo for its name, so Items can tell it from one the household
+ * picked (design 6.13, 6.14): every such item when this came (MEA-297), and any the version a
+ * deploy replaces checked (4.4). An image the household gave an item is a copy of none, and is
+ * checked again at each start. The app does this when it starts.
+ */
+export async function recordAllStandardImages(): Promise<void> {
+	for (const item of listUnrecordedImages()) {
+		const name = NAMES.get(foldCase(item.name));
+		if (name === undefined) continue;
+		if (await isLibraryCopy(item.photoKey, libraryFiles(name).thumb)) {
+			recordStandardImage(item.householdId, item.id, item.photoKey);
+		}
+	}
 }

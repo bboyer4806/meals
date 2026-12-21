@@ -124,6 +124,9 @@ export const items = sqliteTable(
 		// When it was checked for a standard image, which happens once; empty until then
 		// (design 6.14).
 		standardImageCheckedAt: integer('standard_image_checked_at'),
+		// The key of the image the check gave it, so Items can tell that image from one the
+		// household picked since; empty when it gave none, or before it was recorded (6.13, 6.14).
+		standardPhotoKey: text('standard_photo_key'),
 		archivedAt: integer('archived_at'),
 		createdAt: integer('created_at').notNull()
 	},

@@ -1,0 +1,1 @@
+ALTER TABLE `items` ADD `standard_photo_key` text;

@@ -277,6 +277,7 @@ describe('standard items', () => {
 			alwaysHave: false,
 			photoKey: null,
 			standardImageCheckedAt: null,
+			standardPhotoKey: null,
 			archivedAt: null,
 			createdAt: at
 		}));

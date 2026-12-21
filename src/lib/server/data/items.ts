@@ -2,7 +2,8 @@ import { error } from '@sveltejs/kit';
 import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { foldCase } from '../../text.ts';
 import { db, insertBatches, transaction } from '../db/index.ts';
-import { groceryNeeds, items, stores } from '../db/schema.ts';
+import { groceryNeeds, households, items, stores } from '../db/schema.ts';
+import { STANDARD_ITEMS } from '../standard-items.ts';
 
 export type Item = {
 	id: number;
@@ -122,7 +123,12 @@ export type CatalogItem = {
 	defaultStoreArchivedAt: number | null;
 	lastBoughtAt: number | null;
 	lastBoughtStoreName: string | null;
+	/** A standard item the household hasn't used or changed, listed under More items (6.13). */
+	unusedStandard: boolean;
 };
+
+/** The standard items' names, spelled as the household got them (design 6.13). */
+const STANDARD_NAMES: ReadonlySet<string> = new Set(STANDARD_ITEMS);
 
 /**
  * The Items page: active items, or archived ones, optionally filtered by name. Sorted by name in
@@ -152,9 +158,21 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 			lastBoughtAt: lastBought.receivedAt,
 			lastBoughtStoreName: sql<string | null>`(select s.name from ${groceryNeeds} n join ${stores} s on s.id = n.store_id
 				where n.item_id = ${items.id} and n.status = 'received'
-				order by n.received_at desc, n.id desc limit 1)`
+				order by n.received_at desc, n.id desc limit 1)`,
+			// Made with the household's standard items, and as it got it (design 6.13): never on
+			// the grocery list, ordered or bought, no store, notes or Always have, and the image the
+			// standard image check gave it, or none before the check (6.14). Never NULL, which
+			// Drizzle wouldn't map. Its name is checked below.
+			asGot: sql<boolean>`${items.createdAt} is ${households.standardItemsAddedAt}
+				and ${items.notes} is null and ${items.defaultStoreId} is null and not ${items.alwaysHave}
+				and ((${items.standardImageCheckedAt} is null and ${items.photoKey} is null)
+					or (${items.photoKey} is not null and ${items.photoKey} is ${items.standardPhotoKey}))
+				and not exists (select 1 from ${groceryNeeds} where ${groceryNeeds.itemId} = ${items.id})`.mapWith(
+				Boolean
+			)
 		})
 		.from(items)
+		.innerJoin(households, eq(households.id, items.householdId))
 		.leftJoin(stores, eq(stores.id, items.defaultStoreId))
 		.leftJoin(lastBought, eq(lastBought.itemId, items.id))
 		.where(
@@ -165,6 +183,11 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 			)
 		)
 		.all()
+		.map(({ asGot, ...item }) => ({
+			...item,
+			// A standard item renamed, even only in case, is the household's own (6.13).
+			unusedStandard: asGot && STANDARD_NAMES.has(item.name)
+		}))
 		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -259,8 +282,9 @@ export function listUncheckedItems(
 
 /**
  * Records that the item has been checked for a standard image, which happens once (design 6.14).
- * The first time, it takes `photoKey` if it still has no image. Returns whether it took it, so the
- * caller can delete the files of a key it didn't.
+ * The first time, it takes `photoKey` if it still has no image, and records that it's the
+ * standard one (6.13). Returns whether it took it, so the caller can delete the files of a key it
+ * didn't.
  */
 export function setStandardImage(
 	householdId: number,
@@ -279,11 +303,63 @@ export function setStandardImage(
 		const takes = photoKey !== null && item.photoKey === null;
 		db()
 			.update(items)
-			.set(takes ? { photoKey, standardImageCheckedAt: now } : { standardImageCheckedAt: now })
+			.set(
+				takes
+					? { photoKey, standardPhotoKey: photoKey, standardImageCheckedAt: now }
+					: { standardImageCheckedAt: now }
+			)
 			.where(and(eq(items.id, itemId), eq(items.householdId, householdId)))
 			.run();
 		return takes;
 	});
+}
+
+/**
+ * Items, archived ones included, checked for a standard image and with an image not recorded as
+ * the one the check gave them (design 6.14): any checked before that was recorded (MEA-297), or by
+ * the version a deploy replaces (4.4), and any the household gave an image of its own.
+ */
+export function listUnrecordedImages(): {
+	householdId: number;
+	id: number;
+	name: string;
+	photoKey: string;
+}[] {
+	return db()
+		.select({
+			householdId: items.householdId,
+			id: items.id,
+			name: items.name,
+			photoKey: sql<string>`${items.photoKey}`
+		})
+		.from(items)
+		.where(
+			and(
+				isNotNull(items.standardImageCheckedAt),
+				isNotNull(items.photoKey),
+				isNull(items.standardPhotoKey)
+			)
+		)
+		.orderBy(asc(items.id))
+		.all();
+}
+
+/**
+ * Records that the item's image is the one the standard image check gave it, found to be a copy
+ * of its standard photo (6.14), unless its image changed meanwhile.
+ */
+export function recordStandardImage(householdId: number, itemId: number, photoKey: string): void {
+	db()
+		.update(items)
+		.set({ standardPhotoKey: photoKey })
+		.where(
+			and(
+				eq(items.id, itemId),
+				eq(items.householdId, householdId),
+				eq(items.photoKey, photoKey)
+			)
+		)
+		.run();
 }
 
 /** Archiving only hides an item from suggestions and lists; everything using it keeps working. */

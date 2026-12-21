@@ -4,7 +4,15 @@ import { join } from 'node:path';
 import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '#lib/server/config.ts';
-import { createItem, getItem, setItemArchived } from '#lib/server/data/items.ts';
+import { addStandardItemsToAllHouseholds } from '#lib/server/data/households.ts';
+import {
+	createItem,
+	findItemByName,
+	getItem,
+	setItemArchived,
+	updateItem
+} from '#lib/server/data/items.ts';
+import { STANDARD_ITEMS } from '#lib/server/standard-items.ts';
 import {
 	TEST_ENV,
 	expectHttpError,
@@ -14,6 +22,7 @@ import {
 } from '#lib/server/testing.ts';
 import { actions, load } from './+page.server.ts';
 
+const NOW = Date.UTC(2026, 11, 20, 18, 0);
 const LINK = 'https://shop.example/milk.png';
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3];
 const NO_IMAGE =
@@ -118,18 +127,68 @@ describe('the update action', () => {
 	});
 });
 
+/** Loads Items with the query as a member of the household. */
+function open(query: string, member = { householdId, userId }) {
+	const url = new URL(`http://localhost/groceries/items${query}`);
+	const user = { id: member.userId, email: 'pat@example.com', name: 'Pat', isAdmin: false };
+	const locals = { user: { ...user, householdId: member.householdId } };
+	return load({ locals, url } as unknown as Parameters<typeof load>[0]);
+}
+
+const ids = (items: { id: number }[]) => items.map((item) => item.id);
+const names = (items: { name: string }[]) => items.map((item) => item.name);
+
+// The standard items the household hasn't used or changed wait under More items (design 7,
+// Items).
+describe('the lists', () => {
+	beforeEach(() => {
+		for (const name of ['Dish soap', 'Eggs']) createItem(householdId, name, 0);
+		addStandardItemsToAllHouseholds(NOW);
+		updateItem(householdId, findItemByName(householdId, 'Apples')!.id, {
+			name: 'Apples',
+			notes: 'Honeycrisp'
+		});
+	});
+
+	it("lists the household's items first, and the rest under More items, each once by name", () => {
+		const { items, moreItems } = open('');
+		// Dish soap and Eggs, its own from before, keep the standard items' names (6.13).
+		expect(names(items)).toEqual(['Apples', 'Dish soap', 'Eggs']);
+		const rest = STANDARD_ITEMS.filter((name) => !['Apples', 'Dish Soap', 'Eggs'].includes(name));
+		expect(names(moreItems)).toEqual(rest.toSorted((a, b) => a.localeCompare(b)));
+	});
+
+	it('lists every item a search finds together, by name', () => {
+		expect(open('?q=APPLE')).toMatchObject({ search: 'APPLE', moreItems: [] });
+		expect(names(open('?q=APPLE').items)).toEqual([
+			'Apple Cider Vinegar',
+			'Apple Juice',
+			'Apples',
+			'Applesauce',
+			'Applesauce Pouches',
+			'Canned Pineapple',
+			'Pineapple'
+		]);
+	});
+
+	it('lists the archived items together, standard ones the household never used included', () => {
+		for (const name of ['Eggs', 'Kale']) {
+			setItemArchived(householdId, findItemByName(householdId, name)!.id, true, NOW);
+		}
+		expect(open('?archived=1')).toMatchObject({ archived: true, moreItems: [] });
+		expect(names(open('?archived=1').items)).toEqual(['Eggs', 'Kale']);
+	});
+
+	it('opens the sheet of an item under More items from a link to it', () => {
+		const kale = findItemByName(householdId, 'Kale')!.id;
+		const opened = open(`?item=${kale}`);
+		expect(opened.openedId).toBe(kale);
+		expect(ids(opened.moreItems)).toContain(kale);
+	});
+});
+
 // A link to one item, such as from Reports (design 7, Items).
 describe('a link to an item', () => {
-	/** Loads Items with the query as a member of the household. */
-	function open(query: string, member = { householdId, userId }) {
-		const url = new URL(`http://localhost/groceries/items${query}`);
-		const user = { id: member.userId, email: 'pat@example.com', name: 'Pat', isAdmin: false };
-		const locals = { user: { ...user, householdId: member.householdId } };
-		return load({ locals, url } as unknown as Parameters<typeof load>[0]);
-	}
-
-	const ids = (items: { id: number }[]) => items.map((item) => item.id);
-
 	it('opens its sheet in the list it is in now, archived or not', () => {
 		const milk = createItem(householdId, 'Milk', 0).id;
 		const saffron = createItem(householdId, 'Saffron', 0).id;
