@@ -98,7 +98,10 @@ the schema can't express goes in a custom migration: run `npm run db:generate --
 <what-changed>` and write its SQL in the empty file it makes, matching names with `fold()`. A new
 column needs its own migration before one that rebuilds its table (such as making a column
 optional or adding a check), since drizzle-kit's rebuild copies the new column from the old
-table and fails. The app applies migrations when it starts. Use the existing `transaction()` helper in
+table and fails. A rebuild also fails for a table with an index on an expression, such as
+`lower(name)`, which drizzle-kit then quotes as a column. Generate the rebuild with that index
+left out of the schema, then put it back in a migration of its own, as 0036 and 0037 do. The app
+applies migrations when it starts. Use the existing `transaction()` helper in
 `src/lib/server/db/index.ts` for grouped writes; its immediate lock handles overlapping deploys.
 
 Every new migration must keep the previous release working: the version live when your change

@@ -57,7 +57,7 @@ const imageForm = z.object({
 });
 
 export const actions = {
-	// The name, notes and image, saved together.
+	// The name, notes, what's on hand and image, saved together.
 	update: async ({ locals, request }) => {
 		const user = requireHousehold(locals);
 		return saveItem(user.householdId, await request.formData());

@@ -286,7 +286,11 @@ export function addItem(
 	db: Database.Database,
 	householdId: number,
 	name: string,
-	fields: { defaultStoreId?: number | null; alwaysHave?: boolean } = {}
+	fields: {
+		defaultStoreId?: number | null;
+		alwaysHave?: boolean;
+		stock?: { quantity: number; unit: string | null };
+	} = {}
 ): number {
 	const existing = db
 		.prepare('select id from items where household_id = ? and lower(name) = lower(?)')
@@ -297,9 +301,18 @@ export function addItem(
 	return Number(
 		db
 			.prepare(
-				'insert into items (household_id, name, default_store_id, always_have, created_at, standard_image_checked_at) values (?, ?, ?, ?, ?, ?)'
+				'insert into items (household_id, name, default_store_id, always_have, stock_quantity, stock_unit, created_at, standard_image_checked_at) values (?, ?, ?, ?, ?, ?, ?, ?)'
 			)
-			.run(householdId, name, fields.defaultStoreId ?? null, fields.alwaysHave ? 1 : 0, now, now)
+			.run(
+				householdId,
+				name,
+				fields.defaultStoreId ?? null,
+				fields.alwaysHave ? 1 : 0,
+				fields.stock?.quantity ?? null,
+				fields.stock?.unit ?? null,
+				now,
+				now
+			)
 			.lastInsertRowid
 	);
 }

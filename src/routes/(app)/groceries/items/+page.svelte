@@ -8,6 +8,7 @@
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import { formatDateLabel } from '#lib/dates.ts';
 	import { problemIn } from '#lib/submit.ts';
+	import { formatQuantity } from '#lib/text.ts';
 
 	let { data } = $props();
 
@@ -18,6 +19,7 @@
 	// Rebuilt every time the sheet opens, so edits abandoned last time don't come back.
 	let editKey = $state(0);
 	let sheetError = $state('');
+	let alwaysHave = $state(false);
 	let image = $state<ImageChoice>({ kind: 'keep' });
 	let preparingImage = $state(false);
 
@@ -25,6 +27,7 @@
 		editing = item;
 		editKey += 1;
 		sheetError = '';
+		alwaysHave = item.alwaysHave;
 		image = { kind: 'keep' };
 		preparingImage = false;
 		open = true;
@@ -40,7 +43,7 @@
 	});
 
 	const submitSheet: SubmitFunction = ({ action, formData, cancel }) => {
-		// Save sends the image with the name and notes. Archive and Restore leave it as it is.
+		// Save sends the image with the rest of the sheet. Archive and Restore leave it as it is.
 		if (action.search === '?/update') {
 			if (preparingImage) return cancel();
 			if (image.kind === 'new') {
@@ -69,6 +72,14 @@
 	// What the search box says each search found (MEA-171), More items included.
 	const count = $derived(data.items.length + data.moreItems.length);
 	const results = $derived(count === 0 ? noMatches : `${count} ${count === 1 ? 'item' : 'items'}`);
+
+	/** What's on hand of the item, for beside its name (design 6.20). */
+	function onHand(item: Item): string {
+		if (item.alwaysHave) return 'Always have';
+		if (item.stock === null) return 'Not counted';
+		const { quantity, unit } = item.stock;
+		return `${formatQuantity(quantity)}${unit === null ? '' : ` ${unit}`} on hand`;
+	}
 
 	/**
 	 * The item's store, and when and where it was last bought, for the line under its name, or ''
@@ -141,6 +152,7 @@
 				<ItemThumb photoKey={item.photoKey} size={48} />
 				<span class="text">
 					<span class="name">{item.name}</span>
+					{#if !item.unusedStandard}<span class="amount">{onHand(item)}</span>{/if}
 					{#if item.notes}<span class="muted small">{item.notes}</span>{/if}
 					{#if store}<span class="muted small">{store}</span>{/if}
 				</span>
@@ -175,6 +187,49 @@
 						value={editing.notes ?? ''}
 					/>
 				</div>
+				<div class="field">
+					<label class="checkbox">
+						<input
+							type="checkbox"
+							name="alwaysHave"
+							bind:checked={alwaysHave}
+							aria-describedby="always-have-help"
+						/>
+						Always have
+					</label>
+					<p class="muted small help" id="always-have-help">
+						Never counted or asked about, like water or salt.
+					</p>
+				</div>
+				<!-- While Always have is checked, the amount isn't shown or sent, and what's typed in it
+				     is kept for when it's unchecked (design 6.20). -->
+				<fieldset disabled={alwaysHave} hidden={alwaysHave}>
+					<div class="row field">
+						<div class="grow">
+							<label for="item-stock">On hand</label>
+							<input
+								id="item-stock"
+								name="stockQuantity"
+								type="number"
+								inputmode="decimal"
+								step="any"
+								min="0"
+								max="10000"
+								placeholder="Not counted"
+								value={editing.stock?.quantity ?? ''}
+							/>
+						</div>
+						<div class="grow">
+							<label for="item-unit">Unit</label>
+							<input
+								id="item-unit"
+								name="stockUnit"
+								maxlength="20"
+								value={editing.stock?.unit ?? ''}
+							/>
+						</div>
+					</div>
+				</fieldset>
 				<div class="row">
 					<button class="primary" disabled={preparingImage}>Save</button>
 					{#if editing.archivedAt === null}
@@ -260,18 +315,58 @@
 		font-weight: 400;
 	}
 
+	/* The name and what's on hand, then the notes and the store each on a line of their own, as on
+	   the Grocery list. */
 	.text {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
+		flex: 1;
 		min-width: 0;
+		overflow-wrap: anywhere;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		column-gap: 0.5rem;
 	}
 
 	.name {
 		font-weight: 700;
 	}
 
+	.amount {
+		color: var(--muted);
+	}
+
 	.small {
+		flex-basis: 100%;
 		font-size: 0.9rem;
+	}
+
+	/* A whole line to tap, with its help under it. */
+	.checkbox {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		min-height: var(--tap);
+		margin: 0;
+	}
+
+	.checkbox input {
+		flex: none;
+		width: 1.4rem;
+		height: 1.4rem;
+		min-height: 0;
+		margin: 0;
+		padding: 0;
+		accent-color: var(--accent);
+	}
+
+	.help {
+		margin: 0;
+	}
+
+	fieldset {
+		border: none;
+		margin: 0;
+		padding: 0;
+		min-width: 0;
 	}
 </style>

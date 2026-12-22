@@ -893,3 +893,90 @@ describe('never-reuse-member-ids', () => {
 		expect(join('Pat')).toBe(kim + 1);
 	});
 });
+
+// The change that adds how much of each item is on hand, in item-stock and item-stock-checks
+// (design 6.20, MEA-329).
+describe('item-stock', () => {
+	it('keeps every item and what points at it, not counted, and takes what the last version writes', () => {
+		const sqlite = new Database(':memory:');
+		migrate(sqlite, foldersBefore('0035_item-stock'));
+		const run = (statement: string, ...values: unknown[]) =>
+			Number(sqlite.prepare(statement).run(...values).lastInsertRowid);
+		const household = run(
+			"insert into households (name, default_servings, time_zone, created_at) values ('H', 4, 'UTC', 0)"
+		);
+		const walmart = run("insert into stores (household_id, name) values (?, 'Walmart')", household);
+		// Every column the version before the change has.
+		const item = (name: string, fields: { alwaysHave?: number; key?: string } = {}) =>
+			run(
+				'insert into items (household_id, name, notes, default_store_id, always_have, photo_key, standard_image_checked_at, standard_photo_key, archived_at, created_at) values (?, ?, ?, ?, ?, ?, 1, ?, 2, 3)',
+				household,
+				name,
+				'Notes',
+				walmart,
+				fields.alwaysHave ?? 0,
+				fields.key ?? null,
+				fields.key ?? null
+			);
+		const milk = item('Milk', { key: 'milk-image' });
+		item('Salt', { alwaysHave: 1 });
+		// A grocery line, an ingredient, a party's item and a pantry mark point at an item.
+		const line = run(
+			"insert into grocery_needs (household_id, item_id, quantity, status, created_at) values (?, ?, 1, 'to_order', 0)",
+			household,
+			milk
+		);
+		const pancakes = run(
+			"insert into dishes (household_id, name, servings, created_at, updated_at) values (?, 'Pancakes', 4, 0, 0)",
+			household
+		);
+		run(
+			'insert into dish_ingredients (household_id, dish_id, position, item_id) values (?, ?, 0, ?)',
+			household,
+			pancakes,
+			milk
+		);
+		const party = run(
+			"insert into party_lists (household_id, name, created_at) values (?, 'Brunch', 0)",
+			household
+		);
+		run(
+			'insert into party_items (household_id, party_list_id, item_id, quantity, created_at) values (?, ?, ?, 1, 0)',
+			household,
+			party,
+			milk
+		);
+		const checklist = run(
+			"insert into pantry_checklists (household_id, start_date, end_date, created_at) values (?, '2026-11-01', '2026-11-07', 0)",
+			household
+		);
+		run(
+			"insert into pantry_marks (household_id, checklist_id, item_id, state, need_id) values (?, ?, ?, 'need', ?)",
+			household,
+			checklist,
+			milk,
+			line
+		);
+		const rows = () =>
+			['items', 'grocery_needs', 'dish_ingredients', 'party_items', 'pantry_marks'].map((table) =>
+				sqlite.prepare(`select * from ${table} order by id`).all()
+			);
+		const before = rows();
+
+		migrate(sqlite, 'drizzle');
+
+		// Later migrations may add columns, which these rows didn't have.
+		expect(rows()).toMatchObject(before);
+		// The last version still adds items, whose names and images stay unique.
+		item('Eggs', { key: 'eggs-image' });
+		expect(() => item('MILK')).toThrow(/UNIQUE/);
+		expect(() => item('Oat milk', { key: 'milk-image' })).toThrow(/UNIQUE/);
+		expect(
+			sqlite.prepare('select name, stock_quantity, stock_unit from items order by id').all()
+		).toEqual([
+			{ name: 'Milk', stock_quantity: null, stock_unit: null },
+			{ name: 'Salt', stock_quantity: null, stock_unit: null },
+			{ name: 'Eggs', stock_quantity: null, stock_unit: null }
+		]);
+	});
+});

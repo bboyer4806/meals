@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { isHttpError } from '@sveltejs/kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from './config.ts';
-import { createItem, getItem, setItemArchived, setItemPhoto } from './data/items.ts';
+import { createItem, getItem, listCatalog, setItemArchived, setItemPhoto } from './data/items.ts';
 import { saveItem } from './item-form.ts';
 import { PHOTO_MAX_BYTES, photoPath, THUMB_MAX_BYTES } from './photos.ts';
 import { TEST_ENV, freshDb, makeHousehold } from './testing.ts';
@@ -44,16 +44,20 @@ function newImage(fill = 7) {
 	return { photo: jpeg(500, fill), thumb: jpeg(50, fill) };
 }
 
-/** The sheet's form for an item: its name and notes, and anything else it sends. */
+/**
+ * The sheet's form for an item: its name, its notes, what's on hand, not counted unless given, and
+ * anything else it sends.
+ */
 function formData(
-	fields: { id?: number; name?: string; notes?: string } = {},
+	fields: { id?: number; name?: string; notes?: string; onHand?: Record<string, string> } = {},
 	extra: Record<string, string | File> = {}
 ): FormData {
 	const form = new FormData();
 	form.set('id', String(fields.id ?? milk));
 	form.set('name', fields.name ?? 'Milk');
 	form.set('notes', fields.notes ?? '');
-	for (const [name, value] of Object.entries(extra)) form.set(name, value);
+	const onHand = fields.onHand ?? { stockQuantity: '', stockUnit: '' };
+	for (const [name, value] of Object.entries({ ...onHand, ...extra })) form.set(name, value);
 	return form;
 }
 
@@ -82,6 +86,14 @@ function imageOf(itemId = milk): string | null {
 	return getItem(householdId, itemId).photoKey;
 }
 
+/** What Items lists as on hand of Milk, whatever it's called now. */
+function onHandOf() {
+	const { alwaysHave, stock } = listCatalog(householdId, false, '').find(
+		(item) => item.id === milk
+	)!;
+	return { alwaysHave, stock };
+}
+
 describe('saveItem', () => {
 	it('saves the name and notes, leaving the item without an image', async () => {
 		await save({ name: '  Whole   milk ', notes: ' 1 gal ' });
@@ -104,6 +116,43 @@ describe('saveItem', () => {
 			error: 'Keep it under 200 characters'
 		});
 		expect(storedFiles()).toEqual([]);
+	});
+
+	// What's on hand (design 6.20, MEA-329).
+	it("saves how much is on hand, that it isn't counted, or Always have", async () => {
+		await save({ onHand: { stockQuantity: ' 1.5 ', stockUnit: ' gal ' } });
+		expect(onHandOf()).toEqual({ alwaysHave: false, stock: { quantity: 1.5, unit: 'gal' } });
+		// None left, which isn't the same as not counted.
+		await save({ onHand: { stockQuantity: '0', stockUnit: '' } });
+		expect(onHandOf()).toEqual({ alwaysHave: false, stock: { quantity: 0, unit: null } });
+		await save({ onHand: { alwaysHave: 'on' } });
+		expect(onHandOf()).toEqual({ alwaysHave: true, stock: null });
+		// Not counted without an amount, whatever unit is left beside it.
+		await save({ onHand: { stockQuantity: ' ', stockUnit: 'gal' } });
+		expect(onHandOf()).toEqual({ alwaysHave: false, stock: null });
+	});
+
+	it("refuses an amount or a unit that can't be on hand, changing nothing", async () => {
+		await save({ onHand: { stockQuantity: '10000', stockUnit: 'x'.repeat(20) } });
+		const saved = onHandOf();
+		for (const [stockQuantity, stockUnit, error] of [
+			['-1', '', 'Enter an amount of 0 or more'],
+			['some', '', 'Enter an amount of 0 or more'],
+			['10001', '', 'Enter a smaller amount'],
+			['1', 'x'.repeat(21), 'Keep it under 20 characters']
+		] as const) {
+			const sent = { name: 'Whole milk', onHand: { stockQuantity, stockUnit } };
+			expect(await refused(sent), error).toEqual({ action: 'item', error });
+		}
+		expect(onHandOf()).toEqual(saved);
+		expect(getItem(householdId, milk).name).toBe('Milk');
+	});
+
+	it("refuses a form that doesn't say what's on hand, rather than clear Always have", async () => {
+		await save({ onHand: { alwaysHave: 'on' } });
+		await refused({ name: 'Whole milk', onHand: {} });
+		expect(onHandOf()).toEqual({ alwaysHave: true, stock: null });
+		expect(getItem(householdId, milk).name).toBe('Milk');
 	});
 
 	it('stores a new image with the name and notes', async () => {
@@ -158,7 +207,7 @@ describe('saveItem', () => {
 	});
 
 	it('refuses a name another item has, changing nothing and keeping no new image', async () => {
-		await save({}, newImage(1));
+		await save({ onHand: { stockQuantity: '2', stockUnit: 'gal' } }, newImage(1));
 		const key = imageOf();
 		if (key === null) throw new Error('Expected an image');
 		createItem(householdId, 'Eggs', 0);
@@ -174,6 +223,7 @@ describe('saveItem', () => {
 			error: 'An archived item is already called flour.'
 		});
 		expect(getItem(householdId, milk)).toMatchObject({ name: 'Milk', notes: null, photoKey: key });
+		expect(onHandOf()).toEqual({ alwaysHave: false, stock: { quantity: 2, unit: 'gal' } });
 		expect(storedFiles()).toEqual(filesFor(key));
 	});
 
@@ -219,8 +269,8 @@ describe('saveItem', () => {
 		expect(storedFiles()).toEqual([]);
 	});
 
-	it("deletes the new image when it can't be set, keeping the old name, notes and image", async () => {
-		await save({}, newImage(1));
+	it("deletes the new image when it can't be set, keeping the old name, notes, amount and image", async () => {
+		await save({ onHand: { stockQuantity: '2', stockUnit: 'gal' } }, newImage(1));
 		const oldKey = imageOf();
 		if (oldKey === null) throw new Error('Expected an image');
 
@@ -235,6 +285,7 @@ describe('saveItem', () => {
 			notes: null,
 			photoKey: oldKey
 		});
+		expect(onHandOf()).toEqual({ alwaysHave: false, stock: { quantity: 2, unit: 'gal' } });
 		expect(storedFiles()).toEqual(filesFor(oldKey));
 	});
 

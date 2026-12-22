@@ -62,6 +62,14 @@ test('screens', async ({ page, db, person }) => {
 		setImage.run(key, person.householdId, name);
 	}
 
+	// Some are counted, and the household always has one (design 6.20).
+	const setStock = db.prepare(
+		'update items set stock_quantity = ?, stock_unit = ?, always_have = ? where household_id = ? and name = ?'
+	);
+	setStock.run(1.5, 'gal', 0, person.householdId, 'Milk');
+	setStock.run(6, null, 0, person.householdId, 'Eggs');
+	setStock.run(null, null, 1, person.householdId, 'Paper towels');
+
 	const shot = (name: string) =>
 		page.screenshot({ path: `test-results/screens/${name}.png`, fullPage: true });
 

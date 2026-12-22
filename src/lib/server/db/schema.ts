@@ -117,8 +117,12 @@ export const items = sqliteTable(
 		notes: text('notes'),
 		// The store the item was last ordered or bought from.
 		defaultStoreId: integer('default_store_id'),
-		// Left off pantry checklists, like water or salt (addition 2.2.1).
+		// Never counted or asked about, like water or salt (addition 2.2.1, 6.20).
 		alwaysHave: integer('always_have', { mode: 'boolean' }).notNull().default(false),
+		// How much is on hand, 0 for none left; empty while it's not counted (6.20).
+		stockQuantity: real('stock_quantity'),
+		// As typed, like a grocery line's, and only with an amount.
+		stockUnit: text('stock_unit'),
 		// Random; the image files are named after it, as a recipe's photo is (photos.ts, MEA-50).
 		photoKey: text('photo_key'),
 		// When it was checked for a standard image, which happens once; empty until then
@@ -137,7 +141,10 @@ export const items = sqliteTable(
 		foreignKey({
 			columns: [t.householdId, t.defaultStoreId],
 			foreignColumns: [stores.householdId, stores.id]
-		})
+		}),
+		check('items_stock_quantity', sql`${t.stockQuantity} >= 0`),
+		check('items_stock_unit', sql`${t.stockUnit} is null or ${t.stockQuantity} is not null`),
+		check('items_always_have', sql`not ${t.alwaysHave} or ${t.stockQuantity} is null`)
 	]
 );
 
