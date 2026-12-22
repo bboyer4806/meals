@@ -275,6 +275,8 @@ describe('standard items', () => {
 			notes: null,
 			defaultStoreId: null,
 			alwaysHave: false,
+			stockQuantity: null,
+			stockUnit: null,
 			photoKey: null,
 			standardImageCheckedAt: null,
 			standardPhotoKey: null,

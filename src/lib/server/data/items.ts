@@ -112,12 +112,23 @@ export function listPickerItems(householdId: number): PickerItem[] {
 		.all();
 }
 
+/** How much of an item is on hand, 0 for none left, in a unit as typed, as a grocery line's is. */
+export type Stock = { quantity: number; unit: string | null };
+
+/**
+ * What's kept about an item on hand (design 6.20): that the household always has it, so it's never
+ * counted, or how much there is, null while it's not counted.
+ */
+export type OnHand = { alwaysHave: true } | { alwaysHave: false; stock: Stock | null };
+
 export type CatalogItem = {
 	id: number;
 	name: string;
 	notes: string | null;
 	photoKey: string | null;
 	alwaysHave: boolean;
+	/** Null while it's not counted, and for an item they always have (6.20). */
+	stock: Stock | null;
 	archivedAt: number | null;
 	defaultStoreName: string | null;
 	defaultStoreArchivedAt: number | null;
@@ -152,6 +163,8 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 			notes: items.notes,
 			photoKey: items.photoKey,
 			alwaysHave: items.alwaysHave,
+			stockQuantity: items.stockQuantity,
+			stockUnit: items.stockUnit,
 			archivedAt: items.archivedAt,
 			defaultStoreName: stores.name,
 			defaultStoreArchivedAt: stores.archivedAt,
@@ -160,11 +173,12 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 				where n.item_id = ${items.id} and n.status = 'received'
 				order by n.received_at desc, n.id desc limit 1)`,
 			// Made with the household's standard items, and as it got it (design 6.13): never on
-			// the grocery list, ordered or bought, no store, notes or Always have, and the image the
-			// standard image check gave it, or none before the check (6.14). Never NULL, which
-			// Drizzle wouldn't map. Its name is checked below.
+			// the grocery list, ordered or bought, no store, notes or Always have, not counted (6.20),
+			// and the image the standard image check gave it, or none before the check (6.14). Never
+			// NULL, which Drizzle wouldn't map. Its name is checked below.
 			asGot: sql<boolean>`${items.createdAt} is ${households.standardItemsAddedAt}
 				and ${items.notes} is null and ${items.defaultStoreId} is null and not ${items.alwaysHave}
+				and ${items.stockQuantity} is null
 				and ((${items.standardImageCheckedAt} is null and ${items.photoKey} is null)
 					or (${items.photoKey} is not null and ${items.photoKey} is ${items.standardPhotoKey}))
 				and not exists (select 1 from ${groceryNeeds} where ${groceryNeeds.itemId} = ${items.id})`.mapWith(
@@ -183,8 +197,9 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 			)
 		)
 		.all()
-		.map(({ asGot, ...item }) => ({
+		.map(({ asGot, stockQuantity, stockUnit, ...item }) => ({
 			...item,
+			stock: stockQuantity === null ? null : { quantity: stockQuantity, unit: stockUnit },
 			// A standard item renamed, even only in case, is the household's own (6.13).
 			unusedStandard: asGot && STANDARD_NAMES.has(item.name)
 		}))
@@ -235,6 +250,21 @@ export function updateItem(
 		.where(and(eq(items.id, itemId), eq(items.householdId, householdId)))
 		.run();
 	return { kind: 'saved' };
+}
+
+/** Sets what's on hand of the item. One they always have loses any amount it had (design 6.20). */
+export function setItemStock(householdId: number, itemId: number, onHand: OnHand): void {
+	getItem(householdId, itemId);
+	const stock = onHand.alwaysHave ? null : onHand.stock;
+	db()
+		.update(items)
+		.set({
+			alwaysHave: onHand.alwaysHave,
+			stockQuantity: stock?.quantity ?? null,
+			stockUnit: stock?.unit ?? null
+		})
+		.where(and(eq(items.id, itemId), eq(items.householdId, householdId)))
+		.run();
 }
 
 /**

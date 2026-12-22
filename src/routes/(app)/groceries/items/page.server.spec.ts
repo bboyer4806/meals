@@ -8,7 +8,6 @@ import { addStandardItemsToAllHouseholds } from '#lib/server/data/households.ts'
 import {
 	createItem,
 	findItemByName,
-	getItem,
 	setItemArchived,
 	updateItem
 } from '#lib/server/data/items.ts';
@@ -111,14 +110,18 @@ describe('the image action', () => {
 });
 
 describe('the update action', () => {
-	it("saves the item's name and notes for the signed-in household only", async () => {
+	it("saves the item's name, notes and amount on hand for the signed-in household only", async () => {
 		const milk = createItem(householdId, 'Milk', 0).id;
 		const form = new FormData();
 		form.set('id', String(milk));
 		form.set('name', 'Whole milk');
-		form.set('notes', '1 gal');
+		form.set('notes', 'Organic');
+		form.set('stockQuantity', '2');
+		form.set('stockUnit', 'gal');
 		expect(await run('update', form)).toEqual({ action: 'item' });
-		expect(getItem(householdId, milk)).toMatchObject({ name: 'Whole milk', notes: '1 gal' });
+		expect(open('').items).toMatchObject([
+			{ name: 'Whole milk', notes: 'Organic', stock: { quantity: 2, unit: 'gal' } }
+		]);
 
 		const other = makeHousehold().householdId;
 		form.set('id', String(createItem(other, 'Eggs', 0).id));

@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `items_household_name` ON `items` (`household_id`,lower("name"));

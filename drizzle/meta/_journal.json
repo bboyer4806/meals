@@ -246,6 +246,27 @@
       "when": 1797810551544,
       "tag": "0034_standard-photo-keys",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1797964053093,
+      "tag": "0035_item-stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1797964053692,
+      "tag": "0036_item-stock-checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1797964054340,
+      "tag": "0037_item-name-index",
+      "breakpoints": true
     }
   ]
 }

@@ -98,6 +98,8 @@ test("saves an item's image over 64 KB", async ({ page, db, person, baseURL }) =
 			id: String(milk),
 			name: 'Milk',
 			notes: '',
+			stockQuantity: '',
+			stockUnit: '',
 			photo: { name: 'photo.jpg', mimeType: 'image/jpeg', buffer: photo },
 			thumb: { name: 'thumb.jpg', mimeType: 'image/jpeg', buffer: thumb }
 		},

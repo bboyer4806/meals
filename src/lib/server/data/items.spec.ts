@@ -17,6 +17,7 @@ import {
 	setDefaultStore,
 	setItemArchived,
 	setItemPhoto,
+	setItemStock,
 	setStandardImage,
 	updateItem
 } from './items.ts';
@@ -125,6 +126,75 @@ describe("an item's image", () => {
 		for (const line of lines) markReceived(householdId, line.id, walmart, NOON);
 		const history = listHistory(householdId, '', 10);
 		expect(Object.fromEntries(history.map((l) => [l.itemName, l.itemPhotoKey]))).toEqual(images);
+	});
+});
+
+// How much of an item is on hand (design 6.20, MEA-329).
+describe("an item's stock", () => {
+	/** What Items lists for the item, active or archived. */
+	function stockOf(household: number, itemId: number) {
+		const listed = [...listCatalog(household, false, ''), ...listCatalog(household, true, '')];
+		const { alwaysHave, stock } = listed.find((item) => item.id === itemId)!;
+		return { alwaysHave, stock };
+	}
+
+	it("isn't counted until an amount is set, which can change to any other, none left included", () => {
+		const notCounted = { alwaysHave: false, stock: null };
+		expect(stockOf(householdId, milk)).toEqual(notCounted);
+
+		for (const stock of [
+			{ quantity: 2, unit: 'gal' },
+			{ quantity: 0.5, unit: null },
+			{ quantity: 0, unit: 'jugs' }
+		]) {
+			setItemStock(householdId, milk, { alwaysHave: false, stock });
+			expect(stockOf(householdId, milk)).toEqual({ alwaysHave: false, stock });
+		}
+
+		setItemStock(householdId, milk, notCounted);
+		expect(stockOf(householdId, milk)).toEqual(notCounted);
+	});
+
+	it("goes when the item becomes one they always have, and doesn't come back after", () => {
+		setItemStock(householdId, milk, { alwaysHave: false, stock: { quantity: 2, unit: 'gal' } });
+		setItemStock(householdId, milk, { alwaysHave: true });
+		expect(stockOf(householdId, milk)).toEqual({ alwaysHave: true, stock: null });
+		setItemStock(householdId, milk, { alwaysHave: false, stock: null });
+		expect(stockOf(householdId, milk)).toEqual({ alwaysHave: false, stock: null });
+	});
+
+	it('stays through renaming, archiving and restoring', () => {
+		const counted = { alwaysHave: false as const, stock: { quantity: 2, unit: 'gal' } };
+		setItemStock(householdId, milk, counted);
+		updateItem(householdId, milk, { name: 'Whole milk', notes: 'Organic' });
+		setItemArchived(householdId, milk, true, NOON);
+		expect(stockOf(householdId, milk)).toEqual(counted);
+		setItemArchived(householdId, milk, false, NOON);
+		expect(stockOf(householdId, milk)).toEqual(counted);
+	});
+
+	it("is not found for another household's item, which keeps its own", () => {
+		const other = makeHousehold(TZ).householdId;
+		const theirs = createItem(other, 'Milk', 0).id;
+		const counted = { alwaysHave: false as const, stock: { quantity: 2, unit: 'gal' } };
+		setItemStock(other, theirs, counted);
+
+		expectHttpError(() => setItemStock(householdId, theirs, { alwaysHave: true }), 404);
+		expectHttpError(
+			() => setItemStock(householdId, theirs, { alwaysHave: false, stock: null }),
+			404
+		);
+		expect(stockOf(other, theirs)).toEqual(counted);
+	});
+
+	it('is never less than none, a unit without an amount, or on an item they always have', () => {
+		const set = (fields: Partial<typeof items.$inferInsert>) => () =>
+			db().update(items).set(fields).where(eq(items.id, milk)).run();
+		expect(set({ stockQuantity: -0.5 })).toThrow(/CHECK constraint failed: items_stock_quantity/);
+		expect(set({ stockUnit: 'gal' })).toThrow(/CHECK constraint failed: items_stock_unit/);
+		expect(set({ alwaysHave: true, stockQuantity: 0 })).toThrow(
+			/CHECK constraint failed: items_always_have/
+		);
 	});
 });
 
@@ -241,8 +311,17 @@ describe('an unused standard item', () => {
 		expect(unused().filter((name) => ['Bananas', 'Carrots'].includes(name))).toEqual([]);
 	});
 
-	it('is changed by a new name, even in case only, notes, an image, a store or Always have', () => {
-		const changed = ['Apples', 'Bananas', 'Carrots', 'Celery', 'Garlic', 'Kale', 'Spinach'];
+	it('is changed by a new name, even in case only, notes, an image, a store, an amount on hand or Always have', () => {
+		const changed = [
+			'Apples',
+			'Bananas',
+			'Carrots',
+			'Celery',
+			'Garlic',
+			'Kale',
+			'Limes',
+			'Spinach'
+		];
 		// The standard image check's images (6.14) don't change them.
 		setStandardImage(householdId, id('Kale'), KEY, NOON);
 		setStandardImage(householdId, id('Spinach'), OTHER_KEY, NOON);
@@ -252,7 +331,12 @@ describe('an unused standard item', () => {
 		updateItem(householdId, id('Apples'), { name: 'apples', notes: null });
 		updateItem(householdId, id('Bananas'), { name: 'Bananas', notes: 'Organic' });
 		setDefaultStore(householdId, id('Carrots'), makeStore(householdId, 'Aldi'));
-		db().update(items).set({ alwaysHave: true }).where(eq(items.id, id('Celery'))).run();
+		setItemStock(householdId, id('Celery'), { alwaysHave: true });
+		// None left is an amount too.
+		setItemStock(householdId, id('Limes'), {
+			alwaysHave: false,
+			stock: { quantity: 0, unit: null }
+		});
 		// An image given before the check, one in place of the check's, and none in place of it.
 		setItemPhoto(householdId, id('Garlic'), 'b'.repeat(32));
 		setItemPhoto(householdId, id('Kale'), 'c'.repeat(32));
@@ -264,7 +348,10 @@ describe('an unused standard item', () => {
 
 		// Back as the household got it, it's unused again.
 		updateItem(householdId, id('Bananas'), { name: 'Bananas', notes: null });
-		expect(unused()).toContain('Bananas');
+		for (const name of ['Celery', 'Limes']) {
+			setItemStock(householdId, id(name), { alwaysHave: false, stock: null });
+		}
+		expect(unused()).toEqual(expect.arrayContaining(['Bananas', 'Celery', 'Limes']));
 	});
 
 	it('stays unused through archiving and restoring, and is listed with the archived items', () => {

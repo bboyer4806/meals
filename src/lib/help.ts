@@ -51,11 +51,11 @@ export const HELP: Record<HelpRouteId, Help> = {
 		points: [
 			'Common groceries to start with, each with a photo, and everything your household has added to the list or to a recipe.',
 			"Common groceries you haven't put on the list or changed wait under More items. Tap it to see them, or search to find any item.",
-			'Each item shows its usual store and when and where it was last bought.',
+			'Each item shows how much is on hand, its usual store, and when and where it was last bought.',
 			'Tap an item to rename it or add notes, like a brand or size. Notes show under its name on the list.',
+			"On hand is how much you have. Leave it empty if you don't count the item, or check Always have for things like water or salt.",
 			'To give an item an image, tap Add image to pick one, or paste its link and tap Get image. Then tap Save.',
-			"Archive an item you don't buy anymore. It stops being suggested, and recipes and history keep it.",
-			'Show archived items to find one and restore it.',
+			"Archive an item you don't buy anymore. It stops being suggested, and recipes and history keep it. Show archived items to restore one.",
 			'‹ Groceries goes back to the list.'
 		]
 	},

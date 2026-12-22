@@ -37,7 +37,7 @@ test('renames and archives an item, and asks before adding it again', async ({ p
 	await dialog.getByLabel('Name').fill('Dawn dish soap');
 	await dialog.getByLabel('Notes').fill('Blue, 20 oz');
 	await dialog.getByRole('button', { name: 'Save' }).click();
-	await expect(page.getByRole('button', { name: /^Dawn dish soap\s*Blue, 20 oz/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Dawn dish soap\s*Not counted\s*Blue, 20 oz/ })).toBeVisible();
 
 	await page.getByRole('button', { name: /^Dawn dish soap/ }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
@@ -79,31 +79,7 @@ test("keeps an item's sheet and what was typed when Save can't reach Meals (MEA-
 	await reconnect();
 	await dialog.getByRole('button', { name: 'Save' }).click();
 	await expect(dialog).toHaveCount(0);
-	await expect(page.getByRole('button', { name: /^Dawn dish soap\s*Blue, 20 oz/ })).toBeVisible();
-});
-
-test("keeps an item's Always have when it's saved, without showing it", async ({
-	page,
-	db,
-	person
-}) => {
-	// The pantry check is hidden (design 6.8), so the Items page leaves Always have as stored.
-	const salt = addItem(db, person.householdId, 'Salt', { alwaysHave: true });
-	await open(page, '/groceries/items');
-	const row = page.getByRole('button', { name: /^Salt/ });
-	await expect(row).not.toContainText('Always have');
-
-	await row.click();
-	const dialog = page.getByRole('dialog');
-	await expect(dialog.getByLabel('Always have')).toHaveCount(0);
-	await dialog.getByLabel('Notes').fill('Kosher');
-	await dialog.getByRole('button', { name: 'Save' }).click();
-	await expect(dialog).toHaveCount(0);
-	await expect(row).toContainText('Kosher');
-	expect(db.prepare('select notes, always_have from items where id = ?').get(salt)).toEqual({
-		notes: 'Kosher',
-		always_have: 1
-	});
+	await expect(page.getByRole('button', { name: /^Dawn dish soap\s*Not counted\s*Blue, 20 oz/ })).toBeVisible();
 });
 
 test('keeps the search and the archived list after saving, archiving and restoring (MEA-131)', async ({
@@ -129,7 +105,7 @@ test('keeps the search and the archived list after saving, archiving and restori
 	await dialog.getByLabel('Notes').fill('Whole bean');
 	await dialog.getByRole('button', { name: 'Save' }).click();
 	await expect(dialog).toHaveCount(0);
-	await expect(page.getByRole('button', { name: /^Coffee\s*Whole bean/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Coffee\s*Not counted\s*Whole bean/ })).toBeVisible();
 	await expect(names).toHaveText(['Coffee', 'Decaf coffee']);
 	await expect(search).toHaveValue('coff');
 	await expect(page).toHaveURL('/groceries/items?q=coff');
@@ -657,19 +633,125 @@ test('folds the standard items the household has never used under More items', a
 	await expect(page.locator('form.search').getByRole('status')).toHaveText('7 items');
 });
 
+// What's on hand of an item (design 6.20, MEA-329).
+
+const onHand = (page: Page) => sheet(page).getByLabel('On hand');
+const onHandUnit = (page: Page) => sheet(page).getByLabel('Unit');
+const alwaysHave = (page: Page) => sheet(page).getByLabel('Always have');
+
+/** Saves the open sheet, which closes it. */
+async function saveSheet(page: Page) {
+	await sheet(page).getByRole('button', { name: 'Save' }).click();
+	await expect(sheet(page)).toHaveCount(0);
+}
+
+test("shows what's on hand of the household's own items, and of no unused standard item", async ({
+	page,
+	db,
+	person
+}) => {
+	addStandardItems(db, person.householdId, ['Apples', 'Chocolate Milk']);
+	addItem(db, person.householdId, 'Coffee');
+	addItem(db, person.householdId, 'Eggs', { stock: { quantity: 12, unit: null } });
+	addItem(db, person.householdId, 'Flour', { stock: { quantity: 0, unit: 'lb' } });
+	addItem(db, person.householdId, 'Milk', { stock: { quantity: 1.5, unit: 'gal' } });
+	addItem(db, person.householdId, 'Salt', { alwaysHave: true });
+	const rows = page.locator('main > ul > li');
+
+	await open(page, '/groceries/items');
+	await expect(rows).toHaveText([
+		'Coffee Not counted',
+		'Eggs 12 on hand',
+		'Flour 0 lb on hand',
+		'Milk 1.5 gal on hand',
+		'Salt Always have'
+	]);
+	await expect(moreItems(page).locator('li')).toHaveText(['Apples', 'Chocolate Milk']);
+
+	// A search lists both kinds together.
+	await page.getByLabel('Search items').fill('milk');
+	await expect(rows).toHaveText(['Chocolate Milk', 'Milk 1.5 gal on hand']);
+});
+
+test("sets how much of an item is on hand, changes it, and goes back to Not counted", async ({
+	page,
+	db,
+	person
+}) => {
+	addItem(db, person.householdId, 'Milk');
+	const milk = itemRow(page, 'Milk');
+	await open(page, '/groceries/items');
+	await milk.click();
+	await expect(onHand(page)).toHaveValue('');
+	await onHand(page).fill('2');
+	await onHandUnit(page).fill('gal');
+	await saveSheet(page);
+	await expect(milk).toHaveText('Milk 2 gal on hand');
+
+	await milk.click();
+	await expect(onHand(page)).toHaveValue('2');
+	await expect(onHandUnit(page)).toHaveValue('gal');
+	await onHand(page).fill('0.5');
+	await saveSheet(page);
+	await expect(milk).toHaveText('Milk 0.5 gal on hand');
+
+	// Clearing the amount is enough. The unit goes with it.
+	await milk.click();
+	await onHand(page).fill('');
+	await saveSheet(page);
+	await expect(milk).toHaveText('Milk Not counted');
+	await milk.click();
+	await expect(onHandUnit(page)).toHaveValue('');
+});
+
+test("marks an item Always have in place of an amount on hand", async ({ page, db, person }) => {
+	addItem(db, person.householdId, 'Salt', { stock: { quantity: 1, unit: 'box' } });
+	const salt = itemRow(page, 'Salt');
+	await open(page, '/groceries/items');
+	await salt.click();
+	await expect(alwaysHave(page)).not.toBeChecked();
+
+	// While it's checked there's no amount to fill in. What was typed is there again after, and
+	// doesn't stop Save, though it couldn't be saved itself.
+	await onHand(page).fill('-3');
+	await alwaysHave(page).check();
+	await expect(onHand(page)).toBeHidden();
+	await expect(onHandUnit(page)).toBeHidden();
+	await alwaysHave(page).uncheck();
+	await expect(onHand(page)).toHaveValue('-3');
+	await alwaysHave(page).check();
+	await saveSheet(page);
+	await expect(salt).toHaveText('Salt Always have');
+
+	// It stays through other changes.
+	await salt.click();
+	await expect(alwaysHave(page)).toBeChecked();
+	await expect(onHand(page)).toBeHidden();
+	await sheet(page).getByLabel('Notes').fill('Kosher');
+	await saveSheet(page);
+	await expect(salt).toHaveText('Salt Always have Kosher');
+
+	// Unchecked, the item isn't counted. The amount from before could be long out of date.
+	await salt.click();
+	await alwaysHave(page).uncheck();
+	await expect(onHand(page)).toHaveValue('');
+	await saveSheet(page);
+	await expect(salt).toHaveText('Salt Not counted Kosher');
+});
+
 test("moves a standard item to the household's list once it's used or changed", async ({
 	page,
 	db,
 	person
 }) => {
-	addStandardItems(db, person.householdId, ['Apples', 'Bananas', 'Carrots']);
+	addStandardItems(db, person.householdId, ['Apples', 'Bananas', 'Carrots', 'Limes']);
 	// None used yet, so only More items shows.
 	await open(page, '/groceries/items');
 	await expect(page.locator('main > ul')).toHaveCount(0);
-	await expect(moreNames(page)).toHaveText(['Apples', 'Bananas', 'Carrots']);
+	await expect(moreNames(page)).toHaveText(['Apples', 'Bananas', 'Carrots', 'Limes']);
 
-	// Bananas goes on the list. The save gives all three their standard images (6.14), which leave
-	// Apples and Carrots under More items.
+	// Bananas goes on the list. The save gives all four their standard images (6.14), which leave
+	// the others under More items.
 	await open(page, '/groceries');
 	const add = page.getByRole('form', { name: 'Add to the list' });
 	await add.getByRole('combobox', { name: 'Item' }).fill('Bananas');
@@ -678,8 +760,8 @@ test("moves a standard item to the household's list once it's used or changed", 
 	await open(page, '/groceries/items');
 	await expect(ownNames(page)).toHaveText(['Bananas']);
 	await moreHeader(page).click();
-	await expect(moreNames(page)).toHaveText(['Apples', 'Carrots']);
-	for (const name of ['Apples', 'Carrots']) {
+	await expect(moreNames(page)).toHaveText(['Apples', 'Carrots', 'Limes']);
+	for (const name of ['Apples', 'Carrots', 'Limes']) {
 		expect(await loadedWidth(itemRow(page, name).locator('img'))).toBe(400);
 	}
 
@@ -689,6 +771,13 @@ test("moves a standard item to the household's list once it's used or changed", 
 	await sheet(page).getByRole('button', { name: 'Save' }).click();
 	await expect(sheet(page)).toHaveCount(0);
 	await expect(ownNames(page)).toHaveText(['Apples', 'Bananas']);
+	await expect(moreNames(page)).toHaveText(['Carrots', 'Limes']);
+
+	// Counted, even as none left, Limes is too.
+	await itemRow(page, 'Limes').click();
+	await onHand(page).fill('0');
+	await saveSheet(page);
+	await expect(ownNames(page)).toHaveText(['Apples', 'Bananas', 'Limes']);
 	await expect(moreNames(page)).toHaveText(['Carrots']);
 
 	// Archived, Carrots is with the archived items and More items goes, and restored, it's back.
@@ -696,7 +785,7 @@ test("moves a standard item to the household's list once it's used or changed", 
 	await sheet(page).getByRole('button', { name: 'Archive' }).click();
 	await sheet(page).last().getByRole('button', { name: 'Archive' }).click();
 	await expect(moreItems(page)).toHaveCount(0);
-	await expect(ownNames(page)).toHaveText(['Apples', 'Bananas']);
+	await expect(ownNames(page)).toHaveText(['Apples', 'Bananas', 'Limes']);
 	await page.getByRole('link', { name: 'Show archived items' }).click();
 	await expect(ownNames(page)).toHaveText(['Carrots']);
 	await itemRow(page, 'Carrots').click();
@@ -743,7 +832,10 @@ for (const width of [320, 412]) {
 	test(`fits More items on a ${width} px phone`, async ({ page, db, person }) => {
 		await page.setViewportSize({ width, height: 800 });
 		addStandardItems(db, person.householdId, ['All-Purpose Cleaner', 'Frozen Mixed Vegetables']);
-		addItem(db, person.householdId, 'Dish soap');
+		// As wide as an amount on hand gets, in a unit as long as one can be.
+		addItem(db, person.householdId, 'Dish soap', {
+			stock: { quantity: 1234.56, unit: 'W'.repeat(20) }
+		});
 		await open(page, '/groceries/items');
 		await moreHeader(page).click();
 		await expectMoreOpen(page, true);

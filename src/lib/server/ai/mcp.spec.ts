@@ -8,6 +8,7 @@ import { createSession } from '../auth/session.ts';
 import { loadConfig } from '../config.ts';
 import { getDish } from '../data/dishes.ts';
 import { createInvite, getHousehold } from '../data/households.ts';
+import { createItem, setItemStock } from '../data/items.ts';
 import { addNeed } from '../data/needs.ts';
 import { db } from '../db/index.ts';
 import { aiConnections, users } from '../db/schema.ts';
@@ -165,6 +166,20 @@ describe('reading', () => {
 		expect(await call('get_menu', { householdId: two.householdId, startDate: '2026-11-01', endDate: '2026-11-30' })).toEqual({
 			dinners: []
 		});
+	});
+
+	it("reads what's on hand of a household's items (MEA-329)", async () => {
+		const milk = createItem(two.householdId, 'Milk', 0).id;
+		setItemStock(two.householdId, milk, { alwaysHave: false, stock: { quantity: 1.5, unit: 'gal' } });
+		createItem(two.householdId, 'Rice', 0);
+		const salt = createItem(two.householdId, 'Salt', 0).id;
+		setItemStock(two.householdId, salt, { alwaysHave: true });
+
+		expect((await call('list_items', { householdId: two.householdId })).items).toMatchObject([
+			{ name: 'Milk', stock: { quantity: 1.5, unit: 'gal' }, alwaysHave: false },
+			{ name: 'Rice', stock: null, alwaysHave: false },
+			{ name: 'Salt', stock: null, alwaysHave: true }
+		]);
 	});
 
 	it('says what was wrong with what it was sent', async () => {
