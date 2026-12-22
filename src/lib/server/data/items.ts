@@ -1,8 +1,22 @@
 import { error } from '@sveltejs/kit';
-import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import {
+	questionFor,
+	type Conversion,
+	type OnHand,
+	type Question,
+	type Stock
+} from '../../stock.ts';
 import { foldCase } from '../../text.ts';
 import { db, insertBatches, transaction } from '../db/index.ts';
-import { groceryNeeds, households, items, stores } from '../db/schema.ts';
+import {
+	groceryNeeds,
+	households,
+	itemConversions,
+	items,
+	stores,
+	waitingAmounts
+} from '../db/schema.ts';
 import { STANDARD_ITEMS } from '../standard-items.ts';
 
 export type Item = {
@@ -112,20 +126,63 @@ export function listPickerItems(householdId: number): PickerItem[] {
 		.all();
 }
 
-/** How much of an item is on hand, 0 for none left, in a unit as typed, as a grocery line's is. */
-export type Stock = { quantity: number; unit: string | null };
-
-/** What's kept about an item on hand (design 6.20). */
-export type OnHand = {
-	/** Whether the household always has it, so it's never counted. */
-	alwaysHave: boolean;
-	/** Null while it's not counted, and for an item they always have. */
-	stock: Stock | null;
-};
-
 /** An amount and its unit as stock. Without an amount the item isn't counted, whatever the unit. */
 export function toStock(quantity: number | null, unit: string | null): Stock | null {
 	return quantity === null ? null : { quantity, unit };
+}
+
+/** One of an item's conversions as it's kept (6.20). */
+export type ItemConversion = Conversion & { id: number; itemId: number };
+
+/** The conversions of the household's items, or of one of them, in the order they were added. */
+export function listConversions(householdId: number, itemId?: number): ItemConversion[] {
+	return db()
+		.select({
+			id: itemConversions.id,
+			itemId: itemConversions.itemId,
+			quantity: itemConversions.quantity,
+			unit: itemConversions.unit,
+			equalsQuantity: itemConversions.equalsQuantity,
+			equalsUnit: itemConversions.equalsUnit
+		})
+		.from(itemConversions)
+		.where(
+			and(
+				eq(itemConversions.householdId, householdId),
+				itemId === undefined ? undefined : eq(itemConversions.itemId, itemId)
+			)
+		)
+		.orderBy(asc(itemConversions.id))
+		.all();
+}
+
+/**
+ * What's waiting for a conversion on the household's items, or on one of them, oldest first, each
+ * with the received line it adds, if any (6.20). The release before MEA-331 leaves one behind when
+ * it undoes its line, so a line's only counts while the line is received.
+ */
+export function listWaiting(householdId: number, itemId?: number) {
+	return db()
+		.select({
+			id: waitingAmounts.id,
+			itemId: waitingAmounts.itemId,
+			itemArchivedAt: items.archivedAt,
+			quantity: waitingAmounts.quantity,
+			unit: waitingAmounts.unit,
+			needId: waitingAmounts.needId
+		})
+		.from(waitingAmounts)
+		.innerJoin(items, eq(items.id, waitingAmounts.itemId))
+		.leftJoin(groceryNeeds, eq(groceryNeeds.id, waitingAmounts.needId))
+		.where(
+			and(
+				eq(waitingAmounts.householdId, householdId),
+				itemId === undefined ? undefined : eq(waitingAmounts.itemId, itemId),
+				or(isNull(waitingAmounts.needId), eq(groceryNeeds.status, 'received'))
+			)
+		)
+		.orderBy(asc(waitingAmounts.id))
+		.all();
 }
 
 export type CatalogItem = OnHand & {
@@ -140,6 +197,9 @@ export type CatalogItem = OnHand & {
 	lastBoughtStoreName: string | null;
 	/** A standard item the household hasn't used or changed, listed under More items (6.13). */
 	unusedStandard: boolean;
+	conversions: ItemConversion[];
+	/** What Meals asks about it, while an amount waits for a conversion (6.20). */
+	question: Question | null;
 };
 
 /** The standard items' names, spelled as the household got them (design 6.13). */
@@ -159,6 +219,8 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 		.where(and(eq(groceryNeeds.householdId, householdId), eq(groceryNeeds.status, 'received')))
 		.groupBy(groceryNeeds.itemId)
 		.as('last_bought');
+	const conversions = Map.groupBy(listConversions(householdId), (conversion) => conversion.itemId);
+	const waiting = Map.groupBy(listWaiting(householdId), (amount) => amount.itemId);
 
 	return db()
 		.select({
@@ -177,9 +239,10 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 				where n.item_id = ${items.id} and n.status = 'received'
 				order by n.received_at desc, n.id desc limit 1)`,
 			// Made with the household's standard items, and as it got it (design 6.13): never on
-			// the grocery list, ordered or bought, no store, notes or Always have, not counted (6.20),
-			// and the image the standard image check gave it, or none before the check (6.14). Never
-			// NULL, which Drizzle wouldn't map. Its name is checked below.
+			// the grocery list, ordered or bought, no store, notes or Always have, not counted and
+			// without conversions (6.20), and the image the standard image check gave it, or none
+			// before the check (6.14). Never NULL, which Drizzle wouldn't map. Its name and
+			// conversions are checked below.
 			asGot: sql<boolean>`${items.createdAt} is ${households.standardItemsAddedAt}
 				and ${items.notes} is null and ${items.defaultStoreId} is null and not ${items.alwaysHave}
 				and ${items.stockQuantity} is null
@@ -201,12 +264,18 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 			)
 		)
 		.all()
-		.map(({ asGot, stockQuantity, stockUnit, ...item }) => ({
-			...item,
-			stock: toStock(stockQuantity, stockUnit),
-			// A standard item renamed, even only in case, is the household's own (6.13).
-			unusedStandard: asGot && STANDARD_NAMES.has(item.name)
-		}))
+		.map(({ asGot, stockQuantity, stockUnit, ...item }) => {
+			const stock = toStock(stockQuantity, stockUnit);
+			const own = conversions.get(item.id) ?? [];
+			return {
+				...item,
+				stock,
+				// A standard item renamed, even only in case, is the household's own (6.13).
+				unusedStandard: asGot && STANDARD_NAMES.has(item.name) && own.length === 0,
+				conversions: own,
+				question: questionFor({ ...item, stock }, waiting.get(item.id) ?? [], own)
+			};
+		})
 		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -271,34 +340,48 @@ export function getOnHand(householdId: number, itemId: number): OnHand {
 	return { alwaysHave: item.alwaysHave, stock: toStock(item.stockQuantity, item.stockUnit) };
 }
 
+/** Forgets what's waiting for a conversion, which what's on hand as someone sets it covers. */
+function dropWaiting(householdId: number, itemId: number): void {
+	db()
+		.delete(waitingAmounts)
+		.where(and(eq(waitingAmounts.itemId, itemId), eq(waitingAmounts.householdId, householdId)))
+		.run();
+}
+
 /**
  * Sets whether the household always has the item (design 6.20). One they always have isn't counted,
  * so it loses any amount it had.
  */
 export function setAlwaysHave(householdId: number, itemId: number, alwaysHave: boolean): void {
-	getItem(householdId, itemId);
-	db()
-		.update(items)
-		.set(alwaysHave ? { alwaysHave, stockQuantity: null, stockUnit: null } : { alwaysHave })
-		.where(and(eq(items.id, itemId), eq(items.householdId, householdId)))
-		.run();
+	transaction(() => {
+		getItem(householdId, itemId);
+		dropWaiting(householdId, itemId);
+		db()
+			.update(items)
+			.set(alwaysHave ? { alwaysHave, stockQuantity: null, stockUnit: null } : { alwaysHave })
+			.where(and(eq(items.id, itemId), eq(items.householdId, householdId)))
+			.run();
+	});
 }
 
 /**
- * Sets how much of the item is on hand, or for null, that it isn't counted. Either way it's no
- * longer one they always have (design 6.20).
+ * Sets how much of the item someone counted on hand, or for null, that it isn't counted. Either way
+ * it's no longer one they always have (design 6.20).
  */
 export function setItemStock(householdId: number, itemId: number, stock: Stock | null): void {
-	getItem(householdId, itemId);
-	db()
-		.update(items)
-		.set({
-			alwaysHave: false,
-			stockQuantity: stock?.quantity ?? null,
-			stockUnit: stock?.unit ?? null
-		})
-		.where(and(eq(items.id, itemId), eq(items.householdId, householdId)))
-		.run();
+	transaction(() => {
+		getItem(householdId, itemId);
+		dropWaiting(householdId, itemId);
+		db()
+			.update(items)
+			.set({
+				alwaysHave: false,
+				stockQuantity: stock?.quantity ?? null,
+				stockUnit: stock?.unit ?? null
+			})
+			.where(and(eq(items.id, itemId), eq(items.householdId, householdId)))
+			.run();
+	});
 }
 
 /**

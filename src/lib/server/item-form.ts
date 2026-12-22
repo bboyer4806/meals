@@ -1,5 +1,6 @@
 import { fail, isHttpError, type ActionFailure } from '@sveltejs/kit';
 import { z } from 'zod';
+import type { OnHand, Stock } from '../stock.ts';
 import {
 	itemNameProblem,
 	setAlwaysHave,
@@ -7,9 +8,7 @@ import {
 	setItemStock,
 	toStock,
 	updateItem,
-	type ItemNameResult,
-	type OnHand,
-	type Stock
+	type ItemNameResult
 } from './data/items.ts';
 import { transaction } from './db/index.ts';
 import { id, nameField, optionalText, parseForm, sentPhoto, type FormFailure } from './forms.ts';

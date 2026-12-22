@@ -1,8 +1,9 @@
 import { fail, isHttpError } from '@sveltejs/kit';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { setItemStock } from '#lib/server/data/items.ts';
 import { addNeed, getLine, listActiveLines, markOrdered } from '#lib/server/data/needs.ts';
 import { freshDb, makeHousehold, makeStore } from '#lib/server/testing.ts';
-import { actions } from './+page.server.ts';
+import { actions, load } from './+page.server.ts';
 
 const TZ = 'America/Chicago';
 
@@ -172,4 +173,25 @@ describe("a store's Mark all", () => {
 			});
 		});
 	}
+});
+
+// What was received in a unit that doesn't convert to what's on hand waits for an answer on Items,
+// which the list links to (design 6.20, MEA-331).
+describe("questions about what's on hand", () => {
+	/** Loads the Grocery list as the household's member. */
+	function open() {
+		const user = { id: userId, householdId, email: 'pat@example.com', name: 'Pat', isAdmin: false };
+		const event = { locals: { user }, cookies: { get: () => undefined } };
+		return load(event as unknown as Parameters<typeof load>[0]);
+	}
+
+	it('counts them once groceries are received, until undone', async () => {
+		const milk = addLine(householdId, 'Milk');
+		setItemStock(householdId, getLine(householdId, milk).itemId, { quantity: 1, unit: 'jug' });
+		expect(open().questions).toBe(0);
+		await run('receive', { id: String(milk) });
+		expect(open().questions).toBe(1);
+		await run('undoReceive', { id: String(milk) });
+		expect(open().questions).toBe(0);
+	});
 });

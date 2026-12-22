@@ -54,6 +54,7 @@ export const HELP: Record<HelpRouteId, Help> = {
 			'Each item shows how much is on hand, its usual store, and when and where it was last bought.',
 			'Tap an item to rename it or add notes, like a brand or size. Notes show under its name on the list.',
 			"On hand is how much you have. What you check off as received on the list is added to it. If you don't want an item counted, like water or salt, check Always have.",
+			"If something comes in a unit Meals can't convert, like pounds of flour you count in cups, Items asks how they convert. Say it once, like 1 cup = 4.25 oz, and the amount is added. Tap the item to see its conversions or remove one.",
 			'To give an item an image, tap Add image to pick one, or paste its link and tap Get image. Then tap Save.',
 			"Archive an item you don't buy anymore. It stops being suggested, and recipes and history keep it. Show archived items to restore one.",
 			'‹ Groceries goes back to the list.'

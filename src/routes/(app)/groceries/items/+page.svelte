@@ -2,15 +2,16 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { afterNavigate } from '$app/navigation';
 	import ConfirmButton from '#lib/components/ConfirmButton.svelte';
+	import ConversionForm from '#lib/components/ConversionForm.svelte';
 	import ItemImage, { type ImageChoice } from '#lib/components/ItemImage.svelte';
 	import ItemThumb from '#lib/components/ItemThumb.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import { formatDateLabel } from '#lib/dates.ts';
-	import { problemIn } from '#lib/submit.ts';
-	import { formatQuantity } from '#lib/text.ts';
+	import { answerUnits, showConversion, showOnHand, showWaiting } from '#lib/stock.ts';
+	import { keepFocus, keepPage, problemIn } from '#lib/submit.ts';
 
-	let { data } = $props();
+	let { data, form } = $props();
 
 	type Item = (typeof data.items)[number];
 
@@ -22,6 +23,7 @@
 	let alwaysHave = $state(false);
 	let image = $state<ImageChoice>({ kind: 'keep' });
 	let preparingImage = $state(false);
+	let conversionError = $state('');
 
 	function edit(item: Item) {
 		editing = item;
@@ -30,15 +32,17 @@
 		alwaysHave = item.alwaysHave;
 		image = { kind: 'keep' };
 		preparingImage = false;
+		conversionError = '';
 		open = true;
 	}
+
+	const find = (id: number | null) =>
+		[...data.items, ...data.moreItems].find((item) => item.id === id);
 
 	// A link to one item, such as from Reports, opens its sheet (design 7, Items). Only when the
 	// page is opened: a save or a reload of its data leaves the sheet as it is.
 	afterNavigate(() => {
-		const item = [...data.items, ...data.moreItems].find(
-			(candidate) => candidate.id === data.openedId
-		);
+		const item = find(data.openedId);
 		if (item) edit(item);
 	});
 
@@ -67,19 +71,46 @@
 		};
 	};
 
+	/**
+	 * Shows the open sheet's item as it is after a change to its conversions, which can change what's
+	 * on hand (design 6.20). What was typed in the sheet stays. It closes if someone archived the item.
+	 */
+	function refreshSheet() {
+		const item = find(editing!.id);
+		if (item) editing = item;
+		else open = false;
+	}
+
+	const removeConversion: SubmitFunction = () => {
+		return async ({ update }) => {
+			conversionError = '';
+			await update({ navigate: false });
+			refreshSheet();
+		};
+	};
+
+	// What Meals asks about the items listed, while an amount waits for a conversion (design 6.20).
+	const questions = $derived(
+		data.items.flatMap((item) => (item.question ? [{ item, question: item.question }] : []))
+	);
+
+	const answerId = (itemId: number) => `answer-${itemId}`;
+	const rowId = (itemId: number) => `item-${itemId}`;
+
+	/**
+	 * What gets focus once an item's question is answered: the next question, or after the last, the
+	 * item in the list (MEA-167).
+	 */
+	function afterAnswer(itemId: number): string {
+		const [next] = questions;
+		return next ? `${answerId(next.item.id)}-equalsQuantity` : rowId(itemId);
+	}
+
 	const noMatches = $derived(`No items${data.search ? ` matching “${data.search}”` : ''}.`);
 
 	// What the search box says each search found (MEA-171), More items included.
 	const count = $derived(data.items.length + data.moreItems.length);
 	const results = $derived(count === 0 ? noMatches : `${count} ${count === 1 ? 'item' : 'items'}`);
-
-	/** What's on hand of the item, for beside its name (design 6.20). */
-	function onHand(item: Item): string {
-		if (item.alwaysHave) return 'Always have';
-		if (item.stock === null) return 'Not counted';
-		const { quantity, unit } = item.stock;
-		return `${formatQuantity(quantity)}${unit === null ? '' : ` ${unit}`} on hand`;
-	}
 
 	/**
 	 * The item's store, and when and where it was last bought, for the line under its name, or ''
@@ -125,6 +156,35 @@
 	{/if}
 </p>
 
+<!-- What answering made of the item, always there as the Household page's statuses are (MEA-172). -->
+<p role="status">{#key form}{form?.action === 'answer' ? form.message : ''}{/key}</p>
+{#if questions.length > 0}
+	<section class="card">
+		<h2>How do these convert?</h2>
+		<p class="muted">
+			Say how the units convert, and Meals makes the change that's waiting. Change any part, such as
+			to 1 cup = 4.25 oz.
+		</p>
+		<ul class="list questions">
+			{#each questions as { item, question } (`${item.id} ${question.unit}`)}
+				<li>
+					<p><strong>{item.name}</strong> {showOnHand(item)}, {showWaiting(question)}</p>
+					<ConversionForm
+						id={answerId(item.id)}
+						label="Conversion for {item.name}"
+						action="?/answer"
+						button="Save"
+						itemId={item.id}
+						itemName={item.name}
+						units={answerUnits(question, item.stock?.unit ?? null)}
+						focusNext={() => afterAnswer(item.id)}
+					/>
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
+
 {#if count === 0}
 	<p class="muted">{noMatches}</p>
 {/if}
@@ -148,11 +208,11 @@
 	{#each items as item (item.id)}
 		{@const store = storeLine(item)}
 		<li>
-			<button class="item" onclick={() => edit(item)}>
+			<button class="item" id={rowId(item.id)} onclick={() => edit(item)}>
 				<ItemThumb photoKey={item.photoKey} size={48} />
 				<span class="text">
 					<span class="name">{item.name}</span>
-					{#if !item.unusedStandard}<span class="amount">{onHand(item)}</span>{/if}
+					{#if !item.unusedStandard}<span class="amount">{showOnHand(item)}</span>{/if}
 					{#if item.notes}<span class="muted small">{item.notes}</span>{/if}
 					{#if store}<span class="muted small">{store}</span>{/if}
 				</span>
@@ -208,7 +268,8 @@
 				</div>
 				<!-- While Always have is checked, the amount isn't shown or sent, and what's typed in it
 				     is kept for when it's unchecked (design 6.20). Receiving groceries can take the amount
-				     past the most that can be typed, and it can stay there (MEA-330). -->
+				     past the most that can be typed, and it can stay there (MEA-330). As default values, both
+				     follow a change a conversion added below makes, unless something was typed (MEA-331). -->
 				<fieldset disabled={alwaysHave} hidden={alwaysHave}>
 					<div class="row field">
 						<div class="grow">
@@ -222,7 +283,7 @@
 								min="0"
 								max={Math.max(10_000, editing.stock?.quantity ?? 0)}
 								placeholder="Not counted"
-								value={editing.stock?.quantity ?? ''}
+								defaultValue={editing.stock?.quantity ?? ''}
 							/>
 						</div>
 						<div class="grow">
@@ -231,10 +292,16 @@
 								id="item-unit"
 								name="stockUnit"
 								maxlength="20"
-								value={editing.stock?.unit ?? ''}
+								defaultValue={editing.stock?.unit ?? ''}
 							/>
 						</div>
 					</div>
+					{#if editing.question}
+						<p class="muted small field">
+							{showWaiting(editing.question)} once you say how it converts. Changing what's on hand
+							here drops that.
+						</p>
+					{/if}
 				</fieldset>
 				<div class="row">
 					<button class="primary" disabled={preparingImage}>Save</button>
@@ -250,6 +317,43 @@
 					{/if}
 				</div>
 			</form>
+			<!-- Each is added and removed by itself, apart from Save (design 6.20). -->
+			<section class="conversions" hidden={alwaysHave}>
+				<h3>Conversions</h3>
+				<p class="muted small help">
+					How its units convert, such as 1 cup = 4.25 oz. Leave out a unit to count the item, as in
+					1 onion = 1 cup.
+				</p>
+				{#if conversionError}<p class="error" role="alert">{conversionError}</p>{/if}
+				<ul class="list">
+					{#each editing.conversions as conversion (conversion.id)}
+						{@const shown = showConversion(conversion, editing.name)}
+						<li class="row">
+							<span class="grow">{shown}</span>
+							<form
+								method="POST"
+								action="?/removeConversion"
+								use:enhance={keepFocus(
+									keepPage((problem) => (conversionError = problem), removeConversion),
+									() => 'conversion-save'
+								)}
+							>
+								<input type="hidden" name="id" value={conversion.id} />
+								<button class="quiet" aria-label="Remove {shown}">Remove</button>
+							</form>
+						</li>
+					{/each}
+				</ul>
+				<ConversionForm
+					id="conversion"
+					label="Add a conversion"
+					action="?/addConversion"
+					button="Add"
+					itemId={editing.id}
+					itemName={editing.name}
+					onsaved={refreshSheet}
+				/>
+			</section>
 		{/key}
 	{/if}
 </Sheet>
@@ -263,7 +367,8 @@
 		margin-bottom: 0.5rem;
 	}
 
-	.list {
+	.list.card,
+	.more .list {
 		padding: 0 1rem;
 	}
 
@@ -306,6 +411,18 @@
 
 	summary h2 {
 		margin: 0;
+	}
+
+	.questions > li {
+		padding: 1rem 0;
+	}
+
+	.questions > li:last-child {
+		padding-bottom: 0;
+	}
+
+	.questions p {
+		margin-bottom: 0.5rem;
 	}
 
 	.item {
@@ -374,5 +491,15 @@
 		margin: 0;
 		padding: 0;
 		min-width: 0;
+	}
+
+	.conversions {
+		margin-top: 1rem;
+		padding-top: 1rem;
+		border-top: 1px solid var(--border);
+	}
+
+	.conversions .list {
+		margin: 0.5rem 0;
 	}
 </style>

@@ -628,8 +628,15 @@
 {/each}
 
 <!-- Used now and then, so after the list rather than beside the title (MEA-313). Items and
-     Grocery History are in More too. -->
+     Grocery History are in More too. What was received in a unit that doesn't convert to what's on
+     hand waits for an answer on Items (design 6.20), and its link is here too, so nothing on the
+     list moves as it comes and goes (MEA-331). -->
 <div class="links row no-print">
+	{#if data.questions > 0}
+		<a class="link-tap question" href="/groceries/items">
+			Answer {data.questions} {data.questions === 1 ? 'question' : 'questions'} about what's on hand
+		</a>
+	{/if}
 	<a class="link-tap" href="/groceries/items">Items</a>
 	<a class="link-tap" href="/groceries/history">Grocery History</a>
 	<a class="link-tap" href="/groceries/parties">Party lists</a>
@@ -1028,7 +1035,8 @@
 		stroke-linejoin: round;
 	}
 
-	/* Items, Grocery History and Party lists, after the list (MEA-313). */
+	/* Items, Grocery History and Party lists, after the list (MEA-313), with what Items asks on a
+	   line of its own above them. */
 	.links {
 		flex-wrap: wrap;
 		column-gap: 1.25rem;
@@ -1036,6 +1044,10 @@
 
 	.links a {
 		font-weight: 700;
+	}
+
+	.question {
+		flex-basis: 100%;
 	}
 
 	.status {

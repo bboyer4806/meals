@@ -3,10 +3,12 @@ import { z } from 'zod';
 import { dateIn } from '#lib/dates.ts';
 import { requireHousehold } from '#lib/server/auth/guards.ts';
 import { getHousehold } from '#lib/server/data/households.ts';
-import { getItem, listCatalog, setItemArchived } from '#lib/server/data/items.ts';
-import { id, parseForm } from '#lib/server/forms.ts';
+import { getItem, getOnHand, listCatalog, setItemArchived } from '#lib/server/data/items.ts';
+import { addConversion, answerQuestion, removeConversion } from '#lib/server/data/stock.ts';
+import { attempt, id, optionalText, parseForm, quantity } from '#lib/server/forms.ts';
 import { saveItem } from '#lib/server/item-form.ts';
 import { fetchImage, NO_IMAGE } from '#lib/server/photos.ts';
+import { showOnHand } from '#lib/stock.ts';
 
 export function load({ locals, url }) {
 	const user = requireHousehold(locals);
@@ -56,6 +58,15 @@ const imageForm = z.object({
 		)
 });
 
+// How two of an item's units convert (design 6.20). A unit left out is a count of the item.
+const conversionForm = z.object({
+	id,
+	quantity,
+	unit: optionalText(20),
+	equalsQuantity: quantity,
+	equalsUnit: optionalText(20)
+});
+
 export const actions = {
 	// The name, notes, what's on hand and image, saved together.
 	update: async ({ locals, request }) => {
@@ -76,6 +87,39 @@ export const actions = {
 			console.error(`Couldn't get an image from ${link}:`, e);
 			return fail(400, { action: 'image', error: NO_IMAGE });
 		}
+	},
+
+	// Answers what the page asks about an item, which makes the change that was waiting.
+	answer: async ({ locals, request }) => {
+		const user = requireHousehold(locals);
+		const parsed = parseForm(conversionForm, await request.formData(), 'answer');
+		if ('failure' in parsed) return parsed.failure;
+		const { id: itemId, ...conversion } = parsed.data;
+		return attempt('answer', () => {
+			answerQuestion(user.householdId, itemId, conversion);
+			const { name } = getItem(user.householdId, itemId);
+			const onHand = showOnHand(getOnHand(user.householdId, itemId));
+			return { action: 'answer', message: `${name}: ${onHand}.` };
+		});
+	},
+
+	addConversion: async ({ locals, request }) => {
+		const user = requireHousehold(locals);
+		const parsed = parseForm(conversionForm, await request.formData(), 'conversion');
+		if ('failure' in parsed) return parsed.failure;
+		const { id: itemId, ...conversion } = parsed.data;
+		return attempt('conversion', () => {
+			addConversion(user.householdId, itemId, conversion);
+			return { action: 'conversion' };
+		});
+	},
+
+	removeConversion: async ({ locals, request }) => {
+		const user = requireHousehold(locals);
+		const parsed = parseForm(z.object({ id }), await request.formData(), 'conversion');
+		if ('failure' in parsed) return parsed.failure;
+		removeConversion(user.householdId, parsed.data.id);
+		return { action: 'conversion' };
 	},
 
 	archive: async ({ locals, request }) => {

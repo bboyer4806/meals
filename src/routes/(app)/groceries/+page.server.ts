@@ -22,6 +22,7 @@ import {
 	type LineChanges,
 	type GroceryLine
 } from '#lib/server/data/needs.ts';
+import { countQuestions } from '#lib/server/data/stock.ts';
 import { listStores, withNewStore } from '#lib/server/data/stores.ts';
 import { needsTour, recordTourSeen } from '#lib/server/data/tour.ts';
 import { attempt, id, idList, nameField, optionalText, parseForm, quantity } from '#lib/server/forms.ts';
@@ -74,6 +75,8 @@ export function load({ locals, cookies }) {
 		collapsed: cookies.get(COLLAPSED_COOKIE)?.split('.') ?? [],
 		stores,
 		items: listPickerItems(user.householdId),
+		// How many items Items asks about, which the list links to (design 6.20).
+		questions: countQuestions(user.householdId),
 		// The first-time tour lives here, since the layout can't have the action that ends it
 		// (design 7, "Tour").
 		tour: needsTour(user.id)
