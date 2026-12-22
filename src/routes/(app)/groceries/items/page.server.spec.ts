@@ -9,8 +9,10 @@ import {
 	createItem,
 	findItemByName,
 	setItemArchived,
+	setItemStock,
 	updateItem
 } from '#lib/server/data/items.ts';
+import { changeStock } from '#lib/server/data/stock.ts';
 import { STANDARD_ITEMS } from '#lib/server/standard-items.ts';
 import {
 	TEST_ENV,
@@ -130,6 +132,104 @@ describe('the update action', () => {
 		form.set('id', String(createItem(other, 'Eggs', 0).id));
 		const thrown = await Promise.resolve(run('update', form)).catch((e: unknown) => e);
 		expect(isHttpError(thrown, 404), String(thrown)).toBe(true);
+	});
+});
+
+// How an item's units convert (design 6.20, MEA-331).
+describe('conversions', () => {
+	let flour: number;
+
+	beforeEach(() => {
+		flour = createItem(householdId, 'Flour', 0).id;
+		setItemStock(householdId, flour, { quantity: 3, unit: 'cups' });
+		changeStock(householdId, flour, { quantity: 5, unit: 'lb' });
+	});
+
+	/** 1 cup = 4.25 oz for the item, with `changes`. */
+	function conversionForm(changes: Record<string, string> = {}): FormData {
+		const fields = {
+			id: String(flour),
+			quantity: '1',
+			unit: 'cup',
+			equalsQuantity: '4.25',
+			equalsUnit: 'oz',
+			...changes
+		};
+		const form = new FormData();
+		for (const [name, value] of Object.entries(fields)) form.set(name, value);
+		return form;
+	}
+
+	it("answers the item's question, which adds what was waiting", async () => {
+		expect(open('').items).toMatchObject([{ question: { unit: 'lb', adds: 5, takes: 0 } }]);
+		expect(await run('answer', conversionForm())).toEqual({
+			action: 'answer',
+			message: 'Flour: 21.82 cups on hand.'
+		});
+		expect(open('').items).toMatchObject([
+			{
+				stock: { quantity: 21.823529412, unit: 'cups' },
+				conversions: [{ quantity: 1, unit: 'cup', equalsQuantity: 4.25, equalsUnit: 'oz' }],
+				question: null
+			}
+		]);
+	});
+
+	it('adds and removes a conversion from the sheet, where a unit left out is a count', async () => {
+		const bag = conversionForm({ unit: ' ', equalsQuantity: '5', equalsUnit: ' lb ' });
+		expect(await run('addConversion', bag)).toEqual({ action: 'conversion' });
+		const [item] = open('').items;
+		expect(item).toMatchObject({
+			conversions: [{ quantity: 1, unit: null, equalsQuantity: 5, equalsUnit: 'lb' }],
+			question: { unit: 'lb' }
+		});
+		const removed = new FormData();
+		removed.set('id', String(item!.conversions[0]!.id));
+		expect(await run('removeConversion', removed)).toEqual({ action: 'conversion' });
+		expect(open('').items).toMatchObject([{ conversions: [], question: { unit: 'lb' } }]);
+	});
+
+	it("says what's wrong with a conversion, and saves nothing", async () => {
+		const wrong: [changes: Record<string, string>, error: string][] = [
+			[{ quantity: '' }, 'Enter a quantity above 0'],
+			[{ equalsQuantity: '0' }, 'Enter a quantity above 0'],
+			[{ quantity: '10001' }, 'Enter a smaller quantity'],
+			[{ equalsUnit: 'x'.repeat(21) }, 'Keep it under 20 characters'],
+			[{ equalsUnit: 'quarts' }, 'Meals already converts between those units']
+		];
+		for (const [changes, error] of wrong) {
+			expect(await run('answer', conversionForm(changes)), error).toMatchObject({
+				status: 400,
+				data: { action: 'answer', error }
+			});
+			expect(await run('addConversion', conversionForm(changes)), error).toMatchObject({
+				status: 400,
+				data: { action: 'conversion', error }
+			});
+		}
+		expect(await run('answer', conversionForm({ equalsUnit: 'g' }))).toMatchObject({
+			status: 400,
+			data: { action: 'answer', error: "That doesn't say how to convert lb to cups" }
+		});
+		expect(open('').items).toMatchObject([
+			{ stock: { quantity: 3 }, conversions: [], question: { adds: 5 } }
+		]);
+	});
+
+	it("is only for the signed-in household's items", async () => {
+		const other = makeHousehold();
+		const theirs = createItem(other.householdId, 'Flour', 0).id;
+		for (const action of ['answer', 'addConversion'] as const) {
+			const form = conversionForm({ id: String(theirs) });
+			const thrown = await Promise.resolve(run(action, form)).catch((e: unknown) => e);
+			expect(isHttpError(thrown, 404), String(thrown)).toBe(true);
+			const nobody = await Promise.resolve()
+				.then(() => run(action, conversionForm(), 'nobody'))
+				.catch((e: unknown) => e);
+			expect(isRedirect(nobody) && nobody.location).toBe('/login');
+		}
+		expect(open('', other).items).toMatchObject([{ conversions: [] }]);
+		expect(open('').items).toMatchObject([{ conversions: [] }]);
 	});
 });
 

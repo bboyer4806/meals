@@ -28,29 +28,68 @@ export function showAmount(
 	const known = knownUnit(unit);
 	if (known) return showInBestUnit(known.kind, toBase(amount * factor, known));
 	const shown = kitchenAmount(amount * factor);
-	return `${shown.text} ${customUnitLabel(unit, shown.value)}`;
+	// Any other custom unit stays as typed.
+	const label = RECIPE_WORDS.has(foldCase(unit)) ? typedUnitLabel(unit, shown.value) : unit;
+	return `${shown.text} ${label}`;
 }
 
-// Each form of the common word units (ingredient-text.ts), singular or plural, with the ending
-// the plural adds to the singular: "s" or "es".
-const wordUnitForms = new Map<string, { isPlural: boolean; ending: string }>(
-	WORD_UNITS.flatMap(([singular, plural]) => {
+// The words for units that a recipe matches to the amount (6.6), singular and plural.
+const RECIPE_WORDS = new Set(WORD_UNITS.flat());
+
+// The words that only what's on hand matches too (6.20).
+const STOCK_WORDS = [
+	// Known units, which it keeps as typed.
+	'teaspoon',
+	'tablespoon',
+	'fluid ounce',
+	'cup',
+	'pint',
+	'quart',
+	'gallon',
+	'ounce',
+	'pound',
+	// What groceries come in.
+	'bag',
+	'bar',
+	'block',
+	'box',
+	'carton',
+	'case',
+	'container',
+	'jug',
+	'pack',
+	'packet',
+	'pouch',
+	'roll',
+	'tub',
+	'tube'
+].map((unit) => [unit, /(?:ch|x)$/.test(unit) ? `${unit}es` : `${unit}s`] as const);
+
+// Abbreviations as typed with an s, which 1 or less drops. Without it, they fit any amount.
+const PLURAL_ABBREVIATIONS = ['tsps', 'tbsps', 'pts', 'qts', 'gals', 'lbs'];
+
+// Each form of those, singular or plural, with the ending the plural adds to the singular: "s" or
+// "es".
+const unitForms = new Map<string, { isPlural: boolean; ending: string }>([
+	...[...WORD_UNITS, ...STOCK_WORDS].flatMap(([singular, plural]) => {
 		const ending = plural.slice(singular.length);
 		return [
 			[singular, { isPlural: false, ending }],
 			[plural, { isPlural: true, ending }]
 		] as const;
-	})
-);
+	}),
+	...PLURAL_ABBREVIATIONS.map((unit) => [unit, { isPlural: true, ending: 's' }] as const)
+]);
 
 /**
- * A custom unit as shown after a scaled amount (6.6): a common word unit in the singular for 1 or
- * less and in the plural above 1. It's matched ignoring case and keeps its letters, so "Cloves"
- * says "Clove". Any other unit shows as stored, including g, kg and ml.
+ * A unit as typed, as shown after an amount: a word for a unit in the singular for 1 or less, and
+ * in the plural above 1 (6.6) and for none left on hand (6.20). It's matched ignoring case and keeps
+ * its letters, so "Cloves" says "Clove". Any other unit shows as typed, including g, kg and ml.
  */
-function customUnitLabel(unit: string, amount: number): string {
-	const form = wordUnitForms.get(foldCase(unit));
-	if (form === undefined || form.isPlural === (amount > 1)) return unit;
+export function typedUnitLabel(unit: string, amount: number): string {
+	const form = unitForms.get(foldCase(unit));
+	const isPlural = amount > 1 || amount === 0;
+	if (form === undefined || form.isPlural === isPlural) return unit;
 	return form.isPlural ? unit.slice(0, -form.ending.length) : unit + form.ending;
 }
 

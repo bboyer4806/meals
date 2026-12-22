@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { and, asc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import { scaleFactor } from '../../scaling.ts';
 import { normalizeName } from '../../text.ts';
-import { bestUnit, conversionFactor, knownUnit, toBase } from '../../units.ts';
+import { bestUnit, conversionFactor, knownUnit, roundQuantity, toBase } from '../../units.ts';
 import { db, transaction } from '../db/index.ts';
 import { groceryNeeds, items, partyAllocations, partyItems, partyLists } from '../db/schema.ts';
 import { getDay } from './dinners.ts';
@@ -12,7 +12,6 @@ import {
 	getLine,
 	replacedByReceiving,
 	replacedWhenReceived,
-	roundQuantity,
 	shareFactor,
 	storeForNewLine,
 	storeForStatusChange,
@@ -20,6 +19,7 @@ import {
 	unreceiveLine,
 	type GroceryLine
 } from './needs.ts';
+import { forgetAdded } from './stock.ts';
 
 // The rules in this file are design section 6.15. What a party item has bought on Groceries is
 // worked out from its allocations each time, as an allocation is received when its line is, so
@@ -652,13 +652,11 @@ function receivePart(
 				status: 'received',
 				storeId: store,
 				receivedAt: now,
-				...replaced,
-				// Only a line the release before MEA-330 undid still has these (needs.ts, addToStock).
-				stockAdded: null,
-				countedBeforeReceived: null
+				...replaced
 			})
 			.where(and(eq(groceryNeeds.id, line.id), eq(groceryNeeds.householdId, householdId)))
 			.run();
+		forgetAdded(householdId, line.id);
 	} else {
 		const received = db()
 			.insert(groceryNeeds)

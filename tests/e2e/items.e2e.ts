@@ -636,7 +636,7 @@ test('folds the standard items the household has never used under More items', a
 // What's on hand of an item (design 6.20, MEA-329).
 
 const onHand = (page: Page) => sheet(page).getByLabel('On hand');
-const onHandUnit = (page: Page) => sheet(page).getByLabel('Unit');
+const onHandUnit = (page: Page) => sheet(page).getByLabel('Unit', { exact: true });
 const alwaysHave = (page: Page) => sheet(page).getByLabel('Always have');
 
 /** Saves the open sheet, which closes it. */
@@ -651,6 +651,8 @@ test("shows what's on hand of the household's own items, and of no unused standa
 	person
 }) => {
 	addStandardItems(db, person.householdId, ['Apples', 'Chocolate Milk']);
+	// The unit matches the amount, however it was typed (MEA-331).
+	addItem(db, person.householdId, 'Beans', { stock: { quantity: 2, unit: 'can' } });
 	addItem(db, person.householdId, 'Coffee');
 	addItem(db, person.householdId, 'Eggs', { stock: { quantity: 12, unit: null } });
 	addItem(db, person.householdId, 'Flour', { stock: { quantity: 0, unit: 'lb' } });
@@ -660,6 +662,7 @@ test("shows what's on hand of the household's own items, and of no unused standa
 
 	await open(page, '/groceries/items');
 	await expect(rows).toHaveText([
+		'Beans 2 cans on hand',
 		'Coffee Not counted',
 		'Eggs 12 on hand',
 		'Flour 0 lb on hand',
@@ -790,6 +793,230 @@ test("saves an item with more on hand than can be typed, as receiving can leave 
 	await sheet(page).getByLabel('Notes').fill('Sparkling');
 	await saveSheet(page);
 	await expect(water).toHaveText('Water 12000 ml on hand Sparkling');
+});
+
+// How an item's units convert, and what Items asks about them (design 6.20, MEA-331).
+
+/** Leaves an amount waiting for a conversion, or below 0 one to take off. */
+function addWaiting(
+	db: Database.Database,
+	householdId: number,
+	itemId: number,
+	amount: { quantity: number; unit: string | null }
+) {
+	db.prepare(
+		'insert into waiting_amounts (household_id, item_id, quantity, unit) values (?, ?, ?, ?)'
+	).run(householdId, itemId, amount.quantity, amount.unit);
+}
+
+/** What Items asks: each item, what's on hand of it and what's waiting. */
+const questions = (page: Page) => page.locator('main > section li > p');
+const answerForm = (page: Page, item: string) =>
+	page.getByRole('form', { name: `Conversion for ${item}` });
+const addConversionForm = (page: Page) =>
+	sheet(page).getByRole('form', { name: 'Add a conversion' });
+/** What the open sheet says converts. */
+const conversions = (page: Page) => sheet(page).locator('section li span');
+
+type ConversionFields = [quantity: string, unit: string, equalsQuantity: string, equalsUnit: string];
+
+const conversionFields = (form: Locator) =>
+	['First amount', 'First unit', 'Second amount', 'Second unit'].map((name) =>
+		form.getByLabel(name)
+	);
+
+async function fillConversion(form: Locator, values: ConversionFields) {
+	for (const [index, field] of conversionFields(form).entries()) await field.fill(values[index]!);
+}
+
+async function expectConversion(form: Locator, values: ConversionFields) {
+	for (const [index, field] of conversionFields(form).entries()) {
+		await expect(field).toHaveValue(values[index]!);
+	}
+}
+
+test("asks how an amount's unit converts, and makes the change once someone says", async ({
+	page,
+	db,
+	person
+}) => {
+	const { householdId } = person;
+	const flour = addItem(db, householdId, 'Flour', { stock: { quantity: 3, unit: 'cup' } });
+	addWaiting(db, householdId, flour, { quantity: 5, unit: 'lb' });
+	const onion = addItem(db, householdId, 'Onion', { stock: { quantity: 4, unit: 'cups' } });
+	addWaiting(db, householdId, onion, { quantity: -2, unit: null });
+	const said = page.locator('main > p[role="status"]');
+
+	await open(page, '/groceries/items');
+	await expect(questions(page)).toHaveText([
+		'Flour 3 cups on hand, 5 lb to add',
+		'Onion 4 cups on hand, 2 to take off'
+	]);
+	await expect(said).toHaveText('');
+	const flourForm = answerForm(page, 'Flour');
+	await expectConversion(flourForm, ['1', 'lb', '', 'cup']);
+	// It starts from the unit the item was bought in. The empty unit of a count names the item.
+	const onionForm = answerForm(page, 'Onion');
+	await expectConversion(onionForm, ['1', 'cup', '', '']);
+	await expect(onionForm.getByLabel('Second unit')).toHaveAttribute('placeholder', 'Onion');
+
+	// An answer that leaves the amount without a way to convert is refused, and stays as typed.
+	await fillConversion(flourForm, ['1', 'cup', '120', 'g']);
+	await flourForm.getByRole('button', { name: 'Save' }).click();
+	await expect(flourForm.getByRole('alert')).toHaveText(
+		"That doesn't say how to convert lb to cups"
+	);
+	await expectConversion(flourForm, ['1', 'cup', '120', 'g']);
+	await expect(itemRow(page, 'Flour')).toHaveText('Flour 3 cups on hand');
+
+	// Any units that say it will do. The next question has focus after it.
+	await fillConversion(flourForm, ['1', 'cup', '4.25', 'oz']);
+	await flourForm.getByRole('button', { name: 'Save' }).click();
+	await expect(said).toHaveText('Flour: 21.82 cups on hand.');
+	await expect(itemRow(page, 'Flour')).toHaveText('Flour 21.82 cups on hand');
+	await expect(questions(page)).toHaveText(['Onion 4 cups on hand, 2 to take off']);
+	const count = onionForm.getByLabel('Second amount');
+	await expect(count).toBeFocused();
+
+	// After the last, its item does.
+	await count.fill('1');
+	await count.press('Enter');
+	await expect(said).toHaveText('Onion: 2 cups on hand.');
+	await expect(questions(page)).toHaveCount(0);
+	await expect(itemRow(page, 'Onion')).toBeFocused();
+
+	// Kept, it isn't asked again.
+	await itemRow(page, 'Flour').click();
+	await expect(conversions(page)).toHaveText(['1 cup = 4.25 oz']);
+});
+
+test("keeps an answer that couldn't reach Meals, and the search and list it was given in", async ({
+	page,
+	db,
+	person
+}) => {
+	const flour = addItem(db, person.householdId, 'Flour', { stock: { quantity: 3, unit: 'cups' } });
+	addWaiting(db, person.householdId, flour, { quantity: 5, unit: 'lb' });
+	db.prepare('update items set archived_at = 0 where id = ?').run(flour);
+	// An archived item's question is with the archived items.
+	await open(page, '/groceries/items');
+	await expect(questions(page)).toHaveCount(0);
+	await open(page, '/groceries/items?archived=1&q=flo');
+	const form = answerForm(page, 'Flour');
+	await form.getByLabel('Second amount').fill('3.6');
+	const reconnect = await dropActions(page);
+	await form.getByRole('button', { name: 'Save' }).click();
+	await expect(form.getByRole('alert')).toHaveText(UNREACHABLE);
+	await expectConversion(form, ['1', 'lb', '3.6', 'cups']);
+
+	await reconnect();
+	await form.getByRole('button', { name: 'Save' }).click();
+	await expect(itemRow(page, 'Flour')).toHaveText('Flour 21 cups on hand');
+	await expect(page).toHaveURL('/groceries/items?archived=1&q=flo');
+});
+
+test("adds and removes an item's conversions in its sheet", async ({ page, db, person }) => {
+	addItem(db, person.householdId, 'Yellow Onions', { stock: { quantity: 2, unit: 'cups' } });
+	const onions = itemRow(page, 'Yellow Onions');
+	const form = addConversionForm(page);
+	const add = form.getByRole('button', { name: 'Add' });
+	await open(page, '/groceries/items');
+	await onions.click();
+	await sheet(page).getByLabel('Notes').fill('Sweet');
+	await expect(conversions(page)).toHaveCount(0);
+
+	// Without a unit it's a count. The next one can be added after it, and the sheet's other fields
+	// keep what was typed.
+	await expectConversion(form, ['1', '', '', '']);
+	await fillConversion(form, ['2', '', '1', 'cup']);
+	await add.click();
+	await expect(conversions(page)).toHaveText(['2 Yellow Onions = 1 cup']);
+	await expectConversion(form, ['1', '', '', '']);
+	await expect(add).toBeFocused();
+	await fillConversion(form, ['1', 'cup', '5', 'oz']);
+	await add.click();
+	await expect(conversions(page)).toHaveText(['2 Yellow Onions = 1 cup', '1 cup = 5 oz']);
+
+	// What converts already, here through both, is refused.
+	await fillConversion(form, ['1', '', '3', 'oz']);
+	await add.click();
+	await expect(form.getByRole('alert')).toHaveText('Meals already converts between those units');
+	await expectConversion(form, ['1', '', '3', 'oz']);
+
+	await sheet(page).getByRole('button', { name: 'Remove 1 cup = 5 oz' }).click();
+	await expect(conversions(page)).toHaveText(['2 Yellow Onions = 1 cup']);
+	await expect(add).toBeFocused();
+	await add.click();
+	await expect(conversions(page)).toHaveText(['2 Yellow Onions = 1 cup', '1 Yellow Onion = 3 oz']);
+	await saveSheet(page);
+	await expect(onions).toHaveText('Yellow Onions 2 cups on hand Sweet');
+
+	// What was typed and not added doesn't come back, and an item they always have needs none.
+	await onions.click();
+	await form.getByLabel('Second unit').fill('bag');
+	await sheet(page).getByRole('button', { name: 'Close' }).click();
+	await onions.click();
+	await expectConversion(form, ['1', '', '', '']);
+	await alwaysHave(page).check();
+	await expect(conversions(page).first()).toBeHidden();
+	await expect(form).toBeHidden();
+});
+
+test("makes the change that was waiting for a conversion added in the item's sheet", async ({
+	page,
+	db,
+	person
+}) => {
+	const flour = addItem(db, person.householdId, 'Flour', { stock: { quantity: 3, unit: 'cups' } });
+	addWaiting(db, person.householdId, flour, { quantity: 5, unit: 'lb' });
+	await open(page, '/groceries/items');
+	await itemRow(page, 'Flour').click();
+	const waiting = sheet(page).getByText('5 lb to add');
+	await expect(waiting).toBeVisible();
+	await fillConversion(addConversionForm(page), ['1', 'lb', '3.6', 'cups']);
+	await addConversionForm(page).getByRole('button', { name: 'Add' }).click();
+	await expect(onHand(page)).toHaveValue('21');
+	await expect(waiting).toHaveCount(0);
+	await sheet(page).getByLabel('Notes').fill('Bread');
+	await saveSheet(page);
+	await expect(itemRow(page, 'Flour')).toHaveText('Flour 21 cups on hand Bread');
+	await expect(questions(page)).toHaveCount(0);
+});
+
+test("keeps a count typed in the sheet when a conversion added there changes what's on hand", async ({
+	page,
+	db,
+	person
+}) => {
+	const rice = addItem(db, person.householdId, 'Rice', { stock: { quantity: 3, unit: 'cups' } });
+	addWaiting(db, person.householdId, rice, { quantity: 2, unit: 'lb' });
+	await open(page, '/groceries/items');
+	await itemRow(page, 'Rice').click();
+	await onHand(page).fill('10');
+	await fillConversion(addConversionForm(page), ['1', 'lb', '2.5', 'cups']);
+	await addConversionForm(page).getByRole('button', { name: 'Add' }).click();
+	await expect(conversions(page)).toHaveText(['1 lb = 2.5 cups']);
+	await expect(itemRow(page, 'Rice')).toHaveText('Rice 8 cups on hand');
+	await expect(onHand(page)).toHaveValue('10');
+	await saveSheet(page);
+	await expect(itemRow(page, 'Rice')).toHaveText('Rice 10 cups on hand');
+});
+
+test("stops asking about an item once someone counts it", async ({ page, db, person }) => {
+	const flour = addItem(db, person.householdId, 'Flour', { stock: { quantity: 3, unit: 'cups' } });
+	addWaiting(db, person.householdId, flour, { quantity: 5, unit: 'lb' });
+	await open(page, '/groceries/items');
+	await itemRow(page, 'Flour').click();
+	await sheet(page).getByLabel('Notes').fill('Bread');
+	await saveSheet(page);
+	await expect(questions(page)).toHaveText(['Flour 3 cups on hand, 5 lb to add']);
+
+	await itemRow(page, 'Flour').click();
+	await onHand(page).fill('6');
+	await onHandUnit(page).fill('lb');
+	await saveSheet(page);
+	await expect(itemRow(page, 'Flour')).toHaveText('Flour 6 lb on hand Bread');
+	await expect(questions(page)).toHaveCount(0);
 });
 
 test("moves a standard item to the household's list once it's used or changed", async ({

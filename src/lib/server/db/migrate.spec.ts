@@ -1036,3 +1036,53 @@ describe('received-line-stock', () => {
 		expect(rows()[2]).toMatchObject({ status: 'to_order', stock_added: 2 });
 	});
 });
+
+// Migration 0039 adds item_conversions and waiting_amounts, which the last version doesn't use, and
+// changes no other table (MEA-331).
+describe('item-conversions', () => {
+	it('keeps every item and line, and lets the last version undo and delete a line with an amount waiting', () => {
+		const sqlite = new Database(':memory:');
+		migrate(sqlite, foldersBefore('0039_item-conversions'));
+		const run = (statement: string, ...values: unknown[]) =>
+			Number(sqlite.prepare(statement).run(...values).lastInsertRowid);
+		const household = run(
+			"insert into households (name, default_servings, time_zone, created_at) values ('H', 4, 'UTC', 0)"
+		);
+		const costco = run("insert into stores (household_id, name) values (?, 'Costco')", household);
+		const flour = run(
+			"insert into items (household_id, name, stock_quantity, stock_unit, created_at) values (?, 'Flour', 3, 'cups', 0)",
+			household
+		);
+		// As the last version leaves a line whose unit doesn't convert to the amount on hand.
+		const received = run(
+			"insert into grocery_needs (household_id, item_id, quantity, unit, store_id, status, created_at, received_at, store_before_received) values (?, ?, 5, 'lb', ?, 'received', 0, 2, ?)",
+			household,
+			flour,
+			costco,
+			costco
+		);
+		const rows = (table: string) => sqlite.prepare(`select * from ${table} order by id`).all();
+		const before = { items: rows('items'), lines: rows('grocery_needs') };
+
+		migrate(sqlite, 'drizzle');
+
+		expect(rows('items')).toMatchObject(before.items);
+		expect(rows('grocery_needs')).toMatchObject(before.lines);
+		// Nothing is asked about what was received before.
+		expect(rows('waiting_amounts')).toEqual([]);
+		expect(rows('item_conversions')).toEqual([]);
+
+		run(
+			"insert into waiting_amounts (household_id, item_id, quantity, unit, need_id) values (?, ?, 5, 'lb', ?)",
+			household,
+			flour,
+			received
+		);
+		run(
+			"update grocery_needs set status = 'to_order', received_at = null, store_before_received = null, default_store_before_received = null, stock_added = null, counted_before_received = null where id = ?",
+			received
+		);
+		run('delete from grocery_needs where id = ?', received);
+		expect(rows('waiting_amounts')).toEqual([]);
+	});
+});

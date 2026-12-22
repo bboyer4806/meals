@@ -218,6 +218,68 @@ export const groceryNeeds = sqliteTable(
 	]
 );
 
+// How two of an item's units convert where they don't for every item (6.5): `quantity` of `unit` is
+// as much of it as `equals_quantity` of `equals_unit`, such as 1 cup = 4.25 oz for flour (6.20,
+// MEA-331).
+export const itemConversions = sqliteTable(
+	'item_conversions',
+	{
+		// Never reused after it's removed, so a page that still shows it can't remove a newer one
+		// (6.11).
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		householdId: integer('household_id')
+			.notNull()
+			.references(() => households.id),
+		itemId: integer('item_id').notNull(),
+		quantity: real('quantity').notNull(),
+		// Units are as typed, and empty for a count of the item, as in 1 onion = 1 cup.
+		unit: text('unit'),
+		equalsQuantity: real('equals_quantity').notNull(),
+		equalsUnit: text('equals_unit')
+	},
+	(t) => [
+		foreignKey({
+			columns: [t.householdId, t.itemId],
+			foreignColumns: [items.householdId, items.id]
+		}),
+		index('item_conversions_item').on(t.itemId),
+		check('item_conversions_quantity', sql`${t.quantity} > 0`),
+		check('item_conversions_equals_quantity', sql`${t.equalsQuantity} > 0`)
+	]
+);
+
+// An amount that can't be added to what's on hand of its item, or taken off it, until someone says
+// how its unit converts to the one the item is counted in (6.20, MEA-331). An item's are made in the
+// order of their ids. Deleting the line it's from deletes it.
+export const waitingAmounts = sqliteTable(
+	'waiting_amounts',
+	{
+		id: integer('id').primaryKey(),
+		householdId: integer('household_id')
+			.notNull()
+			.references(() => households.id),
+		itemId: integer('item_id').notNull(),
+		// Below 0 to take it off.
+		quantity: real('quantity').notNull(),
+		unit: text('unit'),
+		// The received line it adds, which records it as added once it is; empty for any other.
+		needId: integer('need_id')
+	},
+	(t) => [
+		foreignKey({
+			columns: [t.householdId, t.itemId],
+			foreignColumns: [items.householdId, items.id]
+		}),
+		foreignKey({
+			columns: [t.householdId, t.needId],
+			foreignColumns: [groceryNeeds.householdId, groceryNeeds.id]
+		}).onDelete('cascade'),
+		index('waiting_amounts_item').on(t.itemId),
+		unique('waiting_amounts_need').on(t.needId),
+		check('waiting_amounts_quantity', sql`${t.quantity} != 0`)
+	]
+);
+
 // A named shopping list for a party, kept apart from the grocery list (design 6.15).
 export const partyLists = sqliteTable(
 	'party_lists',

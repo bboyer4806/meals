@@ -1,6 +1,7 @@
 import { isHttpError } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { Stock } from '../../stock.ts';
 import { db } from '../db/index.ts';
 import { groceryNeeds, items, stores } from '../db/schema.ts';
 import {
@@ -16,12 +17,12 @@ import { getDish } from './dishes.ts';
 import {
 	createItem,
 	getOnHand,
+	listCatalog,
 	setAlwaysHave,
 	setDefaultStore,
 	setItemArchived,
 	setItemStock,
-	updateItem,
-	type Stock
+	updateItem
 } from './items.ts';
 import {
 	addAgain,
@@ -45,6 +46,7 @@ import {
 	type LineChanges
 } from './needs.ts';
 import { addPartyItem, createPartyList, getPartyList } from './party-lists.ts';
+import { answerQuestion } from './stock.ts';
 import { createStore, listStores, withNewStore } from './stores.ts';
 
 const TZ = 'America/Chicago';
@@ -792,16 +794,43 @@ describe('adding what was received to stock', () => {
 		return getOnHand(householdId, itemId).stock;
 	}
 
+	/** What Items asks about the item (MEA-331). */
+	function questionOf(itemId: number) {
+		return listCatalog(householdId, false, '').find((item) => item.id === itemId)!.question;
+	}
+
+	/** What the line keeps of adding it. */
+	function added(needId: number) {
+		return db()
+			.select({
+				stockAdded: groceryNeeds.stockAdded,
+				countedBeforeReceived: groceryNeeds.countedBeforeReceived
+			})
+			.from(groceryNeeds)
+			.where(eq(groceryNeeds.id, needId))
+			.get();
+	}
+
+	/**
+	 * Puts a received line back To Order as the release before MEA-331 does while a deploy switches
+	 * over, which leaves what it doesn't know about.
+	 */
+	function undoneByLastVersion(needId: number) {
+		db()
+			.update(groceryNeeds)
+			.set({
+				status: 'to_order',
+				receivedAt: null,
+				storeBeforeReceived: null,
+				defaultStoreBeforeReceived: null,
+				stockAdded: null,
+				countedBeforeReceived: null
+			})
+			.where(eq(groceryNeeds.id, needId))
+			.run();
+	}
+
 	it('keeps what a line added with it only while it is received', () => {
-		const added = (needId: number) =>
-			db()
-				.select({
-					stockAdded: groceryNeeds.stockAdded,
-					countedBeforeReceived: groceryNeeds.countedBeforeReceived
-				})
-				.from(groceryNeeds)
-				.where(eq(groceryNeeds.id, needId))
-				.get();
 		const { id } = listed('Milk', 2, 'quarts', { quantity: 1, unit: 'gal' });
 		const nothing = { stockAdded: null, countedBeforeReceived: null };
 		expect(added(id)).toEqual(nothing);
@@ -852,11 +881,11 @@ describe('adding what was received to stock', () => {
 		expect(stockOf(itemId)).toBeNull();
 	});
 
-	it("leaves the stock as it is when the line's unit doesn't convert to its unit", () => {
+	it("waits while the line's unit doesn't convert to the stock's, and undoing forgets it", () => {
 		const apart: [unit: string | null, stockUnit: string | null][] = [
 			['jugs', 'gal'],
 			['lb', 'cups'],
-			['bags', 'bag'],
+			['bags', 'box'],
 			[null, 'dozen'],
 			['dozen', null]
 		];
@@ -865,20 +894,68 @@ describe('adding what was received to stock', () => {
 			const { id, itemId } = listed(`Item ${index}`, 2, unit, stock);
 			markReceived(householdId, id, undefined, NOON);
 			expect(stockOf(itemId), `${unit} received`).toEqual(stock);
+			expect(questionOf(itemId), `${unit} received`).toEqual({ unit, adds: 2, takes: 0 });
 			undoReceived(householdId, id, TZ, NOON);
 			expect(stockOf(itemId), `${unit} undone`).toEqual(stock);
+			expect(questionOf(itemId), `${unit} undone`).toBeNull();
 		}
 	});
 
-	it('takes a common word unit and its plural for one unit (MEA-208)', () => {
+	it('adds what waited once someone says how it converts, and undoing takes that back off', () => {
+		const { id, itemId } = listed('Flour', 5, 'lb', { quantity: 3, unit: 'cups' });
+		markReceived(householdId, id, undefined, NOON);
+		expect(added(id)).toEqual({ stockAdded: null, countedBeforeReceived: null });
+		const answer = { quantity: 1, unit: 'cup', equalsQuantity: 4.25, equalsUnit: 'oz' };
+		answerQuestion(householdId, itemId, answer);
+		expect(stockOf(itemId)).toEqual({ quantity: 21.823529412, unit: 'cups' });
+		expect(added(id)).toEqual({ stockAdded: 5, countedBeforeReceived: true });
+		undoReceived(householdId, id, TZ, NOON);
+		expect(stockOf(itemId)).toEqual({ quantity: 3, unit: 'cups' });
+		// Received again, there's nothing left to ask.
+		markReceived(householdId, id, undefined, NOON);
+		expect(stockOf(itemId)).toEqual({ quantity: 21.823529412, unit: 'cups' });
+		expect(questionOf(itemId)).toBeNull();
+	});
+
+	it("takes the line's unit when none is left, and undoing says none is left in it", () => {
+		const flour = listed('Flour', 5, 'lb', { quantity: 0, unit: 'cups' });
+		const milk = listed('Milk', 2, 'quarts', { quantity: 0, unit: 'gal' });
+		for (const { id } of [flour, milk]) markReceived(householdId, id, undefined, NOON);
+		expect(stockOf(flour.itemId)).toEqual({ quantity: 5, unit: 'lb' });
+		expect(stockOf(milk.itemId)).toEqual({ quantity: 2, unit: 'quarts' });
+		for (const { id } of [flour, milk]) undoReceived(householdId, id, TZ, NOON);
+		expect(stockOf(flour.itemId)).toEqual({ quantity: 0, unit: 'lb' });
+		expect(stockOf(milk.itemId)).toEqual({ quantity: 0, unit: 'quarts' });
+	});
+
+	it('goes on with what another line has waiting when the one that started the count is undone', () => {
+		const cans = listed('Beans', 2, 'cans', null);
+		markReceived(householdId, cans.id, undefined, NOON);
+		add(householdId, { itemName: 'Beans', quantity: 1, unit: 'lb', store: walmart });
+		const pound = lines(householdId).find((line) => line.status === 'to_order')!;
+		markReceived(householdId, pound.id, undefined, NOON);
+		expect(stockOf(cans.itemId)).toEqual({ quantity: 2, unit: 'cans' });
+
+		undoReceived(householdId, cans.id, TZ, NOON);
+		expect(stockOf(cans.itemId)).toEqual({ quantity: 1, unit: 'lb' });
+		expect(questionOf(cans.itemId)).toBeNull();
+		undoReceived(householdId, pound.id, TZ, NOON);
+		expect(stockOf(cans.itemId)).toBeNull();
+	});
+
+	it('takes a unit and its plural for one unit, whatever the word (MEA-331)', () => {
 		const beans = listed('Beans', 1, 'can', { quantity: 2, unit: 'Cans' });
 		const kale = listed('Kale', 2, 'Bunches', { quantity: 1, unit: 'bunch' });
-		for (const { id } of [beans, kale]) markReceived(householdId, id, undefined, NOON);
+		const chips = listed('Chips', 2, 'bags', { quantity: 1, unit: 'bag' });
+		const lines = [beans, kale, chips];
+		for (const { id } of lines) markReceived(householdId, id, undefined, NOON);
 		expect(stockOf(beans.itemId)).toEqual({ quantity: 3, unit: 'Cans' });
 		expect(stockOf(kale.itemId)).toEqual({ quantity: 3, unit: 'bunch' });
-		for (const { id } of [beans, kale]) undoReceived(householdId, id, TZ, NOON);
+		expect(stockOf(chips.itemId)).toEqual({ quantity: 3, unit: 'bag' });
+		for (const { id } of lines) undoReceived(householdId, id, TZ, NOON);
 		expect(stockOf(beans.itemId)).toEqual({ quantity: 2, unit: 'Cans' });
 		expect(stockOf(kale.itemId)).toEqual({ quantity: 1, unit: 'bunch' });
+		expect(stockOf(chips.itemId)).toEqual({ quantity: 1, unit: 'bag' });
 	});
 
 	it('never counts an item the household always has', () => {
@@ -922,8 +999,7 @@ describe('adding what was received to stock', () => {
 			[{ quantity: 2.5, unit: 'gal' }, { quantity: 0.5, unit: 'gal' }],
 			[{ quantity: 9, unit: 'quarts' }, { quantity: 1, unit: 'quarts' }],
 			[{ quantity: 1, unit: 'gal' }, { quantity: 0, unit: 'gal' }],
-			// In a unit it doesn't convert to, or not counted anymore, there's nothing to take it from.
-			[{ quantity: 4, unit: 'jugs' }, { quantity: 4, unit: 'jugs' }],
+			// Not counted anymore, there's nothing to take it from.
 			[null, null]
 		];
 		for (const [index, [now, after]] of changed.entries()) {
@@ -933,6 +1009,18 @@ describe('adding what was received to stock', () => {
 			undoReceived(householdId, id, TZ, NOON);
 			expect(stockOf(itemId), JSON.stringify(now)).toEqual(after);
 		}
+	});
+
+	it("asks how to take back what it added when the stock is in a unit it doesn't convert to by then", () => {
+		const { id, itemId } = listed('Milk', 2, 'gal', { quantity: 1, unit: 'gal' });
+		markReceived(householdId, id, undefined, NOON);
+		setItemStock(householdId, itemId, { quantity: 5, unit: 'jugs' });
+		undoReceived(householdId, id, TZ, NOON);
+		expect(stockOf(itemId)).toEqual({ quantity: 5, unit: 'jugs' });
+		expect(questionOf(itemId)).toEqual({ unit: 'gal', adds: 0, takes: 2 });
+		const answer = { quantity: 1, unit: 'jugs', equalsQuantity: 0.5, equalsUnit: 'gal' };
+		answerQuestion(householdId, itemId, answer);
+		expect(stockOf(itemId)).toEqual({ quantity: 1, unit: 'jugs' });
 	});
 
 	it('takes nothing back off for a line that added nothing', () => {
@@ -948,19 +1036,25 @@ describe('adding what was received to stock', () => {
 		expect(stockOf(itemId)).toEqual({ quantity: 5, unit: 'box' });
 	});
 
-	// While a deploy switches over, the release before this one may undo a line, which leaves what
-	// it added recorded on it.
-	it('forgets what a line added before the last version undid it', () => {
-		const { id, itemId } = listed('Salt', 1, 'box', { quantity: 3, unit: 'box' });
+	it('forgets what a line had waiting before the last version undid it', () => {
+		const { id, itemId } = listed('Flour', 5, 'lb', { quantity: 3, unit: 'cups' });
 		markReceived(householdId, id, undefined, NOON);
+		undoneByLastVersion(id);
+		expect(questionOf(itemId)).toBeNull();
+		// Received again, it waits once.
+		markReceived(householdId, id, undefined, NOON);
+		expect(questionOf(itemId)).toEqual({ unit: 'lb', adds: 5, takes: 0 });
+		undoneByLastVersion(id);
+		deleteLine(householdId, id);
+		expect(questionOf(itemId)).toBeNull();
+	});
+
+	// A line that the release before MEA-330 undid still has what it added recorded on it.
+	it('forgets what a line added before a version that kept it undid it', () => {
+		const { id, itemId } = listed('Salt', 1, 'box', { quantity: 3, unit: 'box' });
 		db()
 			.update(groceryNeeds)
-			.set({
-				status: 'to_order',
-				receivedAt: null,
-				storeBeforeReceived: null,
-				defaultStoreBeforeReceived: null
-			})
+			.set({ stockAdded: 1, countedBeforeReceived: true })
 			.where(eq(groceryNeeds.id, id))
 			.run();
 		setAlwaysHave(householdId, itemId, true);

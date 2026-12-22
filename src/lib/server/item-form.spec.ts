@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isHttpError } from '@sveltejs/kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { OnHand } from '../stock.ts';
 import { loadConfig } from './config.ts';
 import {
 	createItem,
@@ -11,8 +12,7 @@ import {
 	setAlwaysHave,
 	setItemArchived,
 	setItemPhoto,
-	setItemStock,
-	type OnHand
+	setItemStock
 } from './data/items.ts';
 import { saveItem } from './item-form.ts';
 import { PHOTO_MAX_BYTES, photoPath, THUMB_MAX_BYTES } from './photos.ts';

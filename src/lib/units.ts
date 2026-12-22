@@ -127,6 +127,14 @@ export function conversionFactor(from: string | null, to: string | null): number
 }
 
 /**
+ * A quantity worked out from others, rounded to 9 decimal places to drop the floating point noise
+ * adding, subtracting and converting leave: 1.1 + 2.2 is 3.3, not 3.3000000000000003 (6.5, MEA-92).
+ */
+export function roundQuantity(quantity: number): number {
+	return Math.round(quantity * 1e9) / 1e9;
+}
+
+/**
  * The unit whose range contains an amount in tsp or oz (6.6). Volume: tsp below 1 tbsp, tbsp
  * below 1/4 cup, cups below 1 gallon, then gallons. Weight: oz below 1 lb, then lb. Pint, quart
  * and fl oz are never picked. To show an amount, use showInBestUnit from scaling.ts, which also

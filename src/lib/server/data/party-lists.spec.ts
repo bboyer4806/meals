@@ -19,6 +19,7 @@ import { setDishArchived } from './dishes.ts';
 import {
 	findItemByName,
 	getOnHand,
+	listCatalog,
 	setDefaultStore,
 	setItemArchived,
 	setItemStock
@@ -438,6 +439,11 @@ describe('stock and the parts of a line for parties', () => {
 		return getOnHand(householdId, findItemByName(householdId, itemName)!.id).stock;
 	}
 
+	/** What Items asks about the item (MEA-331). */
+	function questionOf(itemName: string) {
+		return listCatalog(householdId, false, '').find((item) => item.name === itemName)!.question;
+	}
+
 	it("adds only the household's own part of a line, and undoing takes back only that", () => {
 		const birthday = newList('Birthday');
 		const picnic = newList('Picnic');
@@ -521,8 +527,53 @@ describe('stock and the parts of a line for parties', () => {
 		}
 	});
 
+	it("waits with only the household's own part while the line's unit doesn't convert (MEA-331)", () => {
+		const birthday = newList('Birthday');
+		addRegular('Flour', 2, 'lb');
+		const flour = addThing(birthday, 'Flour', 48, 'oz');
+		setItemStock(householdId, flour.itemId, { quantity: 3, unit: 'cups' });
+		addToList(birthday, flour);
+		const line = lineOf('Flour', 'to_order').id;
+		markReceived(householdId, line, undefined, NOON);
+		expect(stockOf('Flour')).toEqual({ quantity: 3, unit: 'cups' });
+		expect(questionOf('Flour')).toEqual({ unit: 'lb', adds: 2, takes: 0 });
+		// The party's part goes back on the list, and the household's own still waits.
+		unmarkBought(householdId, birthday, flour.id, NOON);
+		expect(linesOf('Flour')).toEqual([
+			['received', 2, 'lb'],
+			['to_order', 3, 'lb']
+		]);
+		expect(questionOf('Flour')).toEqual({ unit: 'lb', adds: 2, takes: 0 });
+	});
+
 	// As the release before this one may do while a deploy switches over.
-	it('forgets what a line added before the last version undid it, once it is all for a party', () => {
+	it('forgets what a line had waiting before the last version undid it, once it is all for a party', () => {
+		const birthday = newList('Birthday');
+		addRegular('Flour', 1, 'lb');
+		const flour = addThing(birthday, 'Flour', 3, 'lb');
+		setItemStock(householdId, flour.itemId, { quantity: 3, unit: 'cups' });
+		const line = lineOf('Flour', 'to_order').id;
+		markReceived(householdId, line, walmart, NOON);
+		expect(questionOf('Flour')).toEqual({ unit: 'lb', adds: 1, takes: 0 });
+		db()
+			.update(groceryNeeds)
+			.set({
+				status: 'to_order',
+				receivedAt: null,
+				storeBeforeReceived: null,
+				defaultStoreBeforeReceived: null
+			})
+			.where(eq(groceryNeeds.id, line))
+			.run();
+		addToList(birthday, flour);
+		updateLine(householdId, line, { quantity: 3, unit: 'lb', storeId: walmart, note: null });
+		markBought(householdId, birthday, flour.id, undefined, NOON);
+		expect(linesOf('Flour')).toEqual([['received', 3, 'lb']]);
+		expect(questionOf('Flour')).toBeNull();
+	});
+
+	// A line that the release before MEA-330 undid still has what it added recorded on it.
+	it('forgets what a line added before a version that kept it undid it, once it is all for a party', () => {
 		const birthday = newList('Birthday');
 		addRegular('Chips', 1, 'bags');
 		const line = lineOf('Chips', 'to_order').id;

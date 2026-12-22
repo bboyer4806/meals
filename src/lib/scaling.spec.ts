@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from './amounts.ts';
-import { scaleFactor, showAmount, showInBestUnit, shownCount } from './scaling.ts';
+import {
+	scaleFactor,
+	showAmount,
+	showInBestUnit,
+	shownCount,
+	typedUnitLabel
+} from './scaling.ts';
 import { normalizeUnit } from './units.ts';
 
 describe('scaleFactor', () => {
@@ -156,6 +162,53 @@ describe('showAmount when scaled', () => {
 		expect(showAmount(250, 'ml', 2)).toBe('500 ml');
 		expect(showAmount(1, 'Large can', 2)).toBe('2 Large can');
 		expect(showAmount(2, 'bags', 0.5)).toBe('1 bags');
+	});
+});
+
+describe('typedUnitLabel', () => {
+	it('matches the amount for a word for a unit, keeping its letters (MEA-331)', () => {
+		const labels: [unit: string, amount: number, shown: string][] = [
+			['can', 2, 'cans'],
+			['cans', 1, 'can'],
+			['Bunch', 1.5, 'Bunches'],
+			['Bunches', 0.5, 'Bunch'],
+			// The words for known units too, which are kept as typed on hand (6.20).
+			['cup', 3, 'cups'],
+			['Cups', 1, 'Cup'],
+			['quart', 2, 'quarts'],
+			['pound', 5, 'pounds'],
+			['tablespoons', 1, 'tablespoon'],
+			['fluid ounce', 8, 'fluid ounces'],
+			// And what groceries come in.
+			['bag', 2, 'bags'],
+			['Boxes', 1, 'Box'],
+			['pouch', 3, 'pouches']
+		];
+		for (const [unit, amount, shown] of labels) {
+			expect(typedUnitLabel(unit, amount), `${amount} ${unit}`).toBe(shown);
+		}
+	});
+
+	it('says none left in the plural', () => {
+		expect(typedUnitLabel('can', 0)).toBe('cans');
+		expect(typedUnitLabel('jugs', 0)).toBe('jugs');
+	});
+
+	it('drops the s an abbreviation was typed with for 1 or less, and never adds one', () => {
+		expect(typedUnitLabel('lbs', 1)).toBe('lb');
+		expect(typedUnitLabel('Qts', 0.5)).toBe('Qt');
+		expect(typedUnitLabel('lbs', 5)).toBe('lbs');
+		for (const unit of ['lb', 'oz', 'gal', 'qt', 'pt', 'tsp', 'tbsp', 'fl oz', 'c']) {
+			expect(typedUnitLabel(unit, 2)).toBe(unit);
+			expect(typedUnitLabel(unit, 1)).toBe(unit);
+		}
+	});
+
+	it('keeps any other unit as typed', () => {
+		for (const unit of ['kg', 'ml', 'dozen', 'loaves', 'Large can', 'gal. jug']) {
+			expect(typedUnitLabel(unit, 2)).toBe(unit);
+			expect(typedUnitLabel(unit, 1)).toBe(unit);
+		}
 	});
 });
 

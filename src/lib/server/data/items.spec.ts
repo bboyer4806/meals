@@ -14,6 +14,7 @@ import {
 	getOnHand,
 	itemsByName,
 	listCatalog,
+	listConversions,
 	listPickerItems,
 	setAlwaysHave,
 	setDefaultStore,
@@ -31,6 +32,7 @@ import {
 	markOrdered,
 	markReceived
 } from './needs.ts';
+import { addConversion, removeConversion } from './stock.ts';
 
 const TZ = 'America/Chicago';
 // Sat 2026-10-03 12:00 in Chicago.
@@ -321,8 +323,9 @@ describe('an unused standard item', () => {
 		expect(unused().filter((name) => ['Bananas', 'Carrots'].includes(name))).toEqual([]);
 	});
 
-	it('is changed by a new name, even in case only, notes, an image, a store, an amount on hand or Always have', () => {
+	it('is changed by a new name, even in case only, notes, an image, a store, an amount on hand, Always have or a conversion', () => {
 		const changed = [
+			'All-Purpose Flour',
 			'Apples',
 			'Bananas',
 			'Carrots',
@@ -344,6 +347,8 @@ describe('an unused standard item', () => {
 		setAlwaysHave(householdId, id('Celery'), true);
 		// None left is an amount too.
 		setItemStock(householdId, id('Limes'), { quantity: 0, unit: null });
+		const cup = { quantity: 1, unit: 'cup', equalsQuantity: 4.25, equalsUnit: 'oz' };
+		addConversion(householdId, id('All-Purpose Flour'), cup);
 		// An image given before the check, one in place of the check's, and none in place of it.
 		setItemPhoto(householdId, id('Garlic'), 'b'.repeat(32));
 		setItemPhoto(householdId, id('Kale'), 'c'.repeat(32));
@@ -357,7 +362,10 @@ describe('an unused standard item', () => {
 		updateItem(householdId, id('Bananas'), { name: 'Bananas', notes: null });
 		setAlwaysHave(householdId, id('Celery'), false);
 		setItemStock(householdId, id('Limes'), null);
-		expect(unused()).toEqual(expect.arrayContaining(['Bananas', 'Celery', 'Limes']));
+		removeConversion(householdId, listConversions(householdId)[0]!.id);
+		expect(unused()).toEqual(
+			expect.arrayContaining(['All-Purpose Flour', 'Bananas', 'Celery', 'Limes'])
+		);
 	});
 
 	it('stays unused through archiving and restoring, and is listed with the archived items', () => {

@@ -199,6 +199,48 @@ test("adds what's received to what Items says is on hand, until it's undone", as
 	await expectOnHand('2 qt on hand', 'Not counted');
 });
 
+// Received in a unit that doesn't convert to the item's stock's, an amount waits until someone says
+// how it does on Items, which the list links to after its groups, so none of them moves under a tap
+// (design 6.20 and 7, Grocery list; MEA-331).
+test("links to what Items asks about groceries received in another unit, until it's answered", async ({
+	page,
+	db,
+	person
+}) => {
+	addStore(db, person.householdId, 'Walmart');
+	addCatalogItem(db, person.householdId, 'Flour', { stock: { quantity: 3, unit: 'cups' } });
+	addCatalogItem(db, person.householdId, 'Rice', { stock: { quantity: 2, unit: 'cups' } });
+	const links = page.getByRole('main').getByRole('link');
+	const always = ['Items', 'Grocery History', 'Party lists'];
+	const undo = (name: string) => page.getByRole('button', { name: `Undo received: ${name}` });
+	await open(page, '/groceries');
+	await addAndWait(page, { name: 'Flour', quantity: '5', unit: 'lb', store: 'Walmart' });
+	await addAndWait(page, { name: 'Rice', quantity: '2', unit: 'lb', store: 'Walmart' });
+	await expect(links).toHaveText(always);
+
+	await page.getByRole('button', { name: 'Mark received: Flour' }).click();
+	await expect(links).toHaveText(["Answer 1 question about what's on hand", ...always]);
+	await page.getByRole('button', { name: 'Mark received: Rice' }).click();
+	await expect(links).toHaveText(["Answer 2 questions about what's on hand", ...always]);
+	await undo('Rice').click();
+	await expect(links).toHaveText(["Answer 1 question about what's on hand", ...always]);
+
+	await links.first().click();
+	await expect(page).toHaveURL('/groceries/items');
+	const form = page.getByRole('form', { name: 'Conversion for Flour' });
+	await form.getByLabel('Second amount').fill('3.6');
+	await form.getByRole('button', { name: 'Save' }).click();
+	await expect(page.locator('.item .amount')).toHaveText(['21 cups on hand', '2 cups on hand']);
+
+	// Undoing takes back off what the answer let it add.
+	await open(page, '/groceries');
+	await expect(links).toHaveText(always);
+	await undo('Flour').click();
+	await expect(page.getByRole('button', { name: 'Mark received: Flour' })).toBeEnabled();
+	await open(page, '/groceries/items');
+	await expect(page.locator('.item .amount')).toHaveText(['3 cups on hand', '2 cups on hand']);
+});
+
 // The list doesn't update while it's open (design 6.11), so Mark all sends the ids of the lines its
 // button counted, and changes only those (6.2; MEA-68).
 test('marks only the lines its button counted, and says how many changed', async ({
