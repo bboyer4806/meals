@@ -115,20 +115,24 @@ export function listPickerItems(householdId: number): PickerItem[] {
 /** How much of an item is on hand, 0 for none left, in a unit as typed, as a grocery line's is. */
 export type Stock = { quantity: number; unit: string | null };
 
-/**
- * What's kept about an item on hand (design 6.20): that the household always has it, so it's never
- * counted, or how much there is, null while it's not counted.
- */
-export type OnHand = { alwaysHave: true } | { alwaysHave: false; stock: Stock | null };
+/** What's kept about an item on hand (design 6.20). */
+export type OnHand = {
+	/** Whether the household always has it, so it's never counted. */
+	alwaysHave: boolean;
+	/** Null while it's not counted, and for an item they always have. */
+	stock: Stock | null;
+};
 
-export type CatalogItem = {
+/** An amount and its unit as stock. Without an amount the item isn't counted, whatever the unit. */
+export function toStock(quantity: number | null, unit: string | null): Stock | null {
+	return quantity === null ? null : { quantity, unit };
+}
+
+export type CatalogItem = OnHand & {
 	id: number;
 	name: string;
 	notes: string | null;
 	photoKey: string | null;
-	alwaysHave: boolean;
-	/** Null while it's not counted, and for an item they always have (6.20). */
-	stock: Stock | null;
 	archivedAt: number | null;
 	defaultStoreName: string | null;
 	defaultStoreArchivedAt: number | null;
@@ -199,7 +203,7 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 		.all()
 		.map(({ asGot, stockQuantity, stockUnit, ...item }) => ({
 			...item,
-			stock: stockQuantity === null ? null : { quantity: stockQuantity, unit: stockUnit },
+			stock: toStock(stockQuantity, stockUnit),
 			// A standard item renamed, even only in case, is the household's own (6.13).
 			unusedStandard: asGot && STANDARD_NAMES.has(item.name)
 		}))
@@ -252,14 +256,44 @@ export function updateItem(
 	return { kind: 'saved' };
 }
 
-/** Sets what's on hand of the item. One they always have loses any amount it had (design 6.20). */
-export function setItemStock(householdId: number, itemId: number, onHand: OnHand): void {
+/** What's on hand of the item now. */
+export function getOnHand(householdId: number, itemId: number): OnHand {
+	const item = db()
+		.select({
+			alwaysHave: items.alwaysHave,
+			stockQuantity: items.stockQuantity,
+			stockUnit: items.stockUnit
+		})
+		.from(items)
+		.where(and(eq(items.id, itemId), eq(items.householdId, householdId)))
+		.get();
+	if (!item) error(404, 'Not found');
+	return { alwaysHave: item.alwaysHave, stock: toStock(item.stockQuantity, item.stockUnit) };
+}
+
+/**
+ * Sets whether the household always has the item (design 6.20). One they always have isn't counted,
+ * so it loses any amount it had.
+ */
+export function setAlwaysHave(householdId: number, itemId: number, alwaysHave: boolean): void {
 	getItem(householdId, itemId);
-	const stock = onHand.alwaysHave ? null : onHand.stock;
+	db()
+		.update(items)
+		.set(alwaysHave ? { alwaysHave, stockQuantity: null, stockUnit: null } : { alwaysHave })
+		.where(and(eq(items.id, itemId), eq(items.householdId, householdId)))
+		.run();
+}
+
+/**
+ * Sets how much of the item is on hand, or for null, that it isn't counted. Either way it's no
+ * longer one they always have (design 6.20).
+ */
+export function setItemStock(householdId: number, itemId: number, stock: Stock | null): void {
+	getItem(householdId, itemId);
 	db()
 		.update(items)
 		.set({
-			alwaysHave: onHand.alwaysHave,
+			alwaysHave: false,
 			stockQuantity: stock?.quantity ?? null,
 			stockUnit: stock?.unit ?? null
 		})

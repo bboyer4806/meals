@@ -159,6 +159,46 @@ test('orders and receives a store, then suggests that store next time', async ({
 	await expect(item).toHaveValue('');
 });
 
+// Receiving adds to the item's stock, and undoing takes it back off (design 6.20, MEA-330).
+test("adds what's received to what Items says is on hand, until it's undone", async ({
+	page,
+	context,
+	db,
+	person
+}) => {
+	addStore(db, person.householdId, 'Walmart');
+	addCatalogItem(db, person.householdId, 'Milk', { stock: { quantity: 2, unit: 'qt' } });
+	const items = await context.newPage();
+	const expectOnHand = async (milk: string, yogurt: string) => {
+		await open(items, '/groceries/items');
+		await expect(items.locator('.item .name')).toHaveText(['Milk', 'Yogurt']);
+		await expect(items.locator('.item .amount')).toHaveText([milk, yogurt]);
+	};
+	await open(page, '/groceries');
+	await addAndWait(page, { name: 'Milk', quantity: '1', unit: 'gal', store: 'Walmart' });
+	await addAndWait(page, { name: 'Yogurt', quantity: '6', unit: 'cups', store: 'Walmart' });
+	const undo = (name: string) => page.getByRole('button', { name: `Undo received: ${name}` });
+
+	await page.getByRole('button', { name: 'Mark received: Milk' }).click();
+	await expect(undo('Milk')).toBeEnabled();
+	await expectOnHand('6 qt on hand', 'Not counted');
+
+	// Not counted, Yogurt starts with what arrived.
+	await page.getByRole('button', { name: /^Yogurt/ }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('button', { name: 'Got fewer' }).click();
+	await dialog.getByLabel('How many did you get?').fill('4');
+	await dialog.getByRole('button', { name: 'Save received' }).click();
+	await expect(undo('Yogurt')).toBeEnabled();
+	await expectOnHand('6 qt on hand', '4 cups on hand');
+
+	for (const name of ['Milk', 'Yogurt']) {
+		await undo(name).click();
+		await expect(page.getByRole('button', { name: `Mark received: ${name}` })).toBeEnabled();
+	}
+	await expectOnHand('2 qt on hand', 'Not counted');
+});
+
 // The list doesn't update while it's open (design 6.11), so Mark all sends the ids of the lines its
 // button counted, and changes only those (6.2; MEA-68).
 test('marks only the lines its button counted, and says how many changed', async ({

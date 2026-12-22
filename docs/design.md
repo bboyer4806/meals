@@ -111,7 +111,7 @@ Backups:
 | Q3    | Reusing dinners        | No saved meals. You copy a past dinner instead.                                                                                                  |
 | Q4    | Missing ingredient     | Added to the grocery list with quantity 1 and the recipe amount in the note.                                                                    |
 | Q5    | Pantry checklist       | Built from a range of menu dates (default: the next 7 days), or from one recipe. The same ingredient is combined across recipes.                |
-| Q6    | Inventory              | None at first. Since MEA-329, Items shows how much of each of the household's items is on hand (6.20).                                           |
+| Q6    | Inventory              | None at first. Since MEA-329, Items shows how much of each of the household's items is on hand, and receiving groceries adds to it (6.20).       |
 | Q7    | Users                  | Multiple households, each seeing only its own data.                                                                                              |
 | Q8    | Sign-in                | Google.                                                                                                                                          |
 | Q8b   | New households         | Invite-only. You (the site admin) invite them.                                                                                                   |
@@ -560,7 +560,10 @@ Order), `status` (`to_order`, `ordered` or `received`; Q14), `note`, `created_at
 `ordered_at`, `received_at`, and what receiving the line replaced, which undoing puts back
 (6.2, 6.15, MEA-115): `store_before_received` (the store it had, empty when it had none) and
 `default_store_before_received` (when it was To Order, the item's default store, empty when it
-had none). Both are empty on lines not received.
+had none). Both are empty on lines not received. `stock_added` is how much of it receiving added to
+the item's stock, in the line's unit, which undoing takes back off, and `counted_before_received`
+whether the item was counted before that. Both are empty on lines not received, and on those that
+added nothing (6.20, MEA-330).
 
 **party_lists:** `name` (unique per household, ignoring case), `created_at` (6.15).
 
@@ -784,7 +787,9 @@ Lines that are To Order or Ordered can be edited (quantity, unit, store, note, a
 name, which renames the item everywhere; MEA-311), dragged to another store (section 7, Grocery
 list; MEA-281) or deleted. Received lines leave the list, apart
 from "received today", and are kept as history (Q21). A line can hold quantities for party lists,
-which these changes keep up to date: Got fewer gives them what arrived first (6.15).
+which these changes keep up to date: Got fewer gives them what arrived first (6.15). Receiving a
+line adds the rest of it to what's on hand of its item, and tapping it again takes that back off
+(6.20, MEA-330).
 
 A store's Mark all is under its ⋯ on the grocery list (section 7, Grocery list): a sheet with a
 button for what the store's group has, each saying how many lines it marks, "Mark 7 items ordered"
@@ -851,8 +856,9 @@ for any line leaving To Order.
 
 - Amounts can be typed as `2`, `1.5`, `1 1/2`, `1/2` or `½`, and are stored as numbers.
 - The sums a duplicate warning shows and suggests (6.4), the rest Got fewer leaves, a line undone
-  into another (6.2), the lines a party list adds to, takes from or splits (6.15, MEA-267), and the
-  amounts Add to party list works out (6.15, MEA-321) are rounded to 9 decimal places. That drops
+  into another (6.2), the lines a party list adds to, takes from or splits (6.15, MEA-267), the
+  amounts Add to party list works out (6.15, MEA-321), and what receiving or undoing a line leaves
+  on hand (6.20, MEA-330) are rounded to 9 decimal places. That drops
   the noise binary arithmetic leaves, so 1.1 + 2.2 is 3.3 rather than 3.3000000000000003, and keeps
   a line in step with party quantities in another unit (6.15). Rounded to 3 places, a rest of 5 oz
   on a line in lb (0.3125 lb) would become 0.313 lb and leave 0.0005 lb behind when the party's
@@ -1041,7 +1047,8 @@ Cancel on New recipe and Edit recipe (7, MEA-299). It tries again the next time 
 back, and when the device's connection comes back. The line goes once the page gets new data from
 the server, from a later return, a save or another page, and an earlier check that gives up
 afterward doesn't bring it back. A page that did reload doesn't reload again when the connection
-comes back. If two people change the same thing, the last save wins.
+comes back. If two people change the same thing, the last save wins, but an item's sheet changes
+what's on hand only where it was changed there (6.20, MEA-330).
 
 A change on the Grocery list, Grocery History, Items, Household or a recipe that gets no answer from Meals, such as
 a line's circle tapped with one bar of signal, leaves the page as it is, with any open sheet and
@@ -1314,7 +1321,7 @@ shows on both.
   arrive of a line's 6 (1 of the household's own, 2 added for a picnic, then 3 for a birthday),
   the picnic gets its 2 and the birthday 2 of its 3. Undoing a received line (2.2.3) puts back the
   party parts it received and nothing else, on the line it goes back into when it joins another
-  (6.2, MEA-225).
+  (6.2, MEA-225). Only the household's own part is added to what's on hand (6.20).
 - **On its list**, a thing's circle checks it off. What's on Groceries for it is received there,
   and only that: its line turns Received when it's all the thing's, and otherwise a Received line
   is split off for its part, leaving the rest of the line as it was, status and store included. A
@@ -1541,19 +1548,40 @@ apart at a glance when browsing Recipes and planning dinners (MEA-259).
 
 ### 6.20 What's on hand
 
-Items shows how much of each of the household's own items is on hand (MEA-329). There's no
-counting day: an item isn't counted until someone says how much of it there is.
+Items shows how much of each of the household's own items is on hand (MEA-329), and it grows as the
+household shops (MEA-330). There's no counting day: an item isn't counted until someone says how
+much of it there is, or it's received.
 
 - Each of the household's own items has an amount on hand, is Not counted, as every item starts, or
-  is one the household always has (2.2.1). An amount is 0 to 10,000, with an optional unit of up to
+  is one the household always has (2.2.1). An amount is 0 or more, with an optional unit of up to
   20 characters, as typed, like a grocery line's (Q16). 0 means there's none left, which isn't the
   same as Not counted.
 - An Always have item, such as water or salt, has no amount and is never asked about. Marking an
   item Always have clears its amount, which nobody would keep up to date from then on, so an item
   unmarked later is Not counted.
-- People set all of this on the item's sheet on Items (7). Clearing the amount makes the item Not
-  counted, and its unit goes with it. Nothing else changes it yet, such as receiving groceries or
-  making a dinner (MEA-310), and it stays when the item is renamed, archived or restored.
+- People set all of this on the item's sheet on Items (7), where an amount can be at most 10,000.
+  Clearing the amount makes the item Not counted, and its unit goes with it. It all stays when the
+  item is renamed, archived or restored, and making a dinner doesn't change it yet (MEA-310).
+- Receiving a grocery line, by itself, with Mark all or as Got fewer (6.2), adds its quantity to the
+  amount, which keeps its unit, also when that takes it past 10,000 (MEA-330). The line's unit is
+  the amount's, or converts to it within volume or within weight (6.5), so 1 quart on 1 gal makes
+  1.25 gal. A common word unit and its plural (6.6) are one unit here, though the lists keep them
+  apart (6.15): 2 cans on 1 can makes 3. With any other unit, such as jugs on gal, the amount stays
+  as it is. An item that's Not counted starts with the line's quantity and unit, and one the
+  household always has stays that way.
+- The part of a line that's for party lists (6.15) isn't added, since the party uses it. Checking a
+  thing off on its party list adds nothing either, and removing it once it's received, or deleting
+  the list, leaves the amount as it is.
+- Undoing a received line takes off what it added, which is kept with the line (section 5), even if
+  a party part of it has changed since. It comes off the amount as it is by then, which never goes
+  below 0. When nothing's left of an item that was Not counted before the line was received, it's
+  Not counted again. An item that's Not counted or Always have by then, or in a unit the line's
+  doesn't convert to, stays as it is. A line received before MEA-330 added nothing, so nothing comes
+  off.
+- An item's sheet can be open since before its groceries were received, as the page doesn't update
+  while it's open (6.11). So the sheet also sends what was on hand as it opened, and Save changes
+  the amount only when the amount or its unit was changed in the sheet, and Always have only when
+  that was (MEA-330). An amount past 10,000 can be left as it is.
 - A standard item the household hasn't used or changed (6.13) shows none of this, wherever it's
   listed. Giving it an amount or Always have makes it one of the household's own.
 
@@ -1814,7 +1842,8 @@ Beside its name, each of the household's own items, archived ones included, show
 An item's sheet has its image (Item images, below), Name, Notes, Always have ("Never counted or
 asked about, like water or salt."), then On hand and Unit. An empty On hand reads "Not counted".
 On hand and Unit don't show while Always have is checked, and unchecking it before saving brings
-back what was typed in them. Save saves the whole sheet together.
+back what was typed in them. Save saves the whole sheet together, though what's on hand only where
+it was changed there, so groceries received since the sheet opened still count (6.20, MEA-330).
 
 **Item images.** An item can have one image, so the household can tell items apart at a glance
 (MEA-50). A standard item starts with a photo (6.14). An item's sheet on Items has Image above Name and Notes. Add image picks a photo or file

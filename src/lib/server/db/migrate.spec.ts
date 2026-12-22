@@ -980,3 +980,59 @@ describe('item-stock', () => {
 		]);
 	});
 });
+
+// The change that has a received line record what it added to its item's stock (design 6.20,
+// MEA-330).
+describe('received-line-stock', () => {
+	it('keeps every line, none with anything added, and takes what the last version writes', () => {
+		const sqlite = new Database(':memory:');
+		migrate(sqlite, foldersBefore('0038_received-line-stock'));
+		const run = (statement: string, ...values: unknown[]) =>
+			Number(sqlite.prepare(statement).run(...values).lastInsertRowid);
+		const household = run(
+			"insert into households (name, default_servings, time_zone, created_at) values ('H', 4, 'UTC', 0)"
+		);
+		const walmart = run("insert into stores (household_id, name) values (?, 'Walmart')", household);
+		const milk = run(
+			"insert into items (household_id, name, stock_quantity, stock_unit, created_at) values (?, 'Milk', 1, 'gal', 0)",
+			household
+		);
+		const line = (status: string, orderedAt: number | null) =>
+			run(
+				'insert into grocery_needs (household_id, item_id, quantity, unit, store_id, status, note, created_at, ordered_at, received_at, store_before_received) values (?, ?, 2, ?, ?, ?, ?, 0, ?, ?, ?)',
+				household,
+				milk,
+				'gal',
+				walmart,
+				status,
+				'Organic',
+				orderedAt,
+				status === 'received' ? 2 : null,
+				status === 'received' ? walmart : null
+			);
+		line('to_order', null);
+		line('ordered', 1);
+		const received = line('received', null);
+		const rows = () =>
+			sqlite.prepare('select * from grocery_needs order by id').all() as Record<string, unknown>[];
+		const before = rows();
+
+		migrate(sqlite, 'drizzle');
+
+		// Later migrations may add columns, which these rows didn't have.
+		const nothing = { stock_added: null, counted_before_received: null };
+		expect(rows()).toMatchObject(before.map((row) => ({ ...row, ...nothing })));
+		// The last version still adds lines, and undoes one that this version received, which leaves
+		// what it added recorded on it.
+		line('received', 1);
+		run(
+			'update grocery_needs set stock_added = 2, counted_before_received = 1 where id = ?',
+			received
+		);
+		run(
+			"update grocery_needs set status = 'to_order', store_id = null, received_at = null, store_before_received = null, default_store_before_received = null where id = ?",
+			received
+		);
+		expect(rows()[2]).toMatchObject({ status: 'to_order', stock_added: 2 });
+	});
+});

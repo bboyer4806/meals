@@ -630,7 +630,8 @@ export function addPartyItemToGroceries(
 /**
  * Receives a party item's part of a line, as checking it off on its list does (6.15): the whole
  * line when that's all of it, or else a Received line split off for its part, leaving the rest of
- * the line as it was. A line without a store takes the one picked.
+ * the line as it was. A line without a store takes the one picked. None of it is the household's
+ * own, so nothing is added to what's on hand (6.20).
  */
 function receivePart(
 	householdId: number,
@@ -647,7 +648,15 @@ function receivePart(
 	if (part >= line.quantity - TOLERANCE) {
 		db()
 			.update(groceryNeeds)
-			.set({ status: 'received', storeId: store, receivedAt: now, ...replaced })
+			.set({
+				status: 'received',
+				storeId: store,
+				receivedAt: now,
+				...replaced,
+				// Only a line the release before MEA-330 undid still has these (needs.ts, addToStock).
+				stockAdded: null,
+				countedBeforeReceived: null
+			})
 			.where(and(eq(groceryNeeds.id, line.id), eq(groceryNeeds.householdId, householdId)))
 			.run();
 	} else {
@@ -719,7 +728,8 @@ export function markBought(
  * ordered and otherwise To Order, with the store the line had (6.15, MEA-275): the whole line when
  * that's all of it, as undoing it on Groceries does, default store included (unreceiveLine), or
  * else a line split off for its part, leaving the rest of the line received. The rest was still
- * bought from the line's store, so the item's default store stays (6.3).
+ * bought from the line's store, so the item's default store stays (6.3), and so does what it added
+ * to stock, which was only the household's own part (6.20).
  */
 function unreceivePart(householdId: number, line: GroceryLine, parts: Allocation[], now: number): void {
 	const part = parts.reduce((sum, allocation) => sum + shareOf(allocation), 0);

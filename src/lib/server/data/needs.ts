@@ -2,7 +2,8 @@ import { error } from '@sveltejs/kit';
 import { and, asc, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { dateIn } from '../../dates.ts';
 import { ALREADY_RECEIVED } from '../../groceries.ts';
-import { formatQuantity, normalizeName } from '../../text.ts';
+import { WORD_UNITS } from '../../ingredient-text.ts';
+import { foldCase, formatQuantity, normalizeName } from '../../text.ts';
 import { conversionFactor, sameUnit } from '../../units.ts';
 import { db, transaction } from '../db/index.ts';
 import {
@@ -17,16 +18,18 @@ import {
 	createItem,
 	findItemByName,
 	getItem,
+	getOnHand,
 	itemNameProblem,
 	setDefaultStore,
 	setItemArchived,
+	setItemStock,
 	updateItem,
 	type Item
 } from './items.ts';
 import { getStore, requireActiveStore } from './stores.ts';
 
-// The rules in this file are design sections 6.2 to 6.4, and how grocery lines keep the party
-// list quantities that are part of them (6.15).
+// The rules in this file are design sections 6.2 to 6.4, how grocery lines keep the party list
+// quantities that are part of them (6.15), and how receiving them adds to what's on hand (6.20).
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -486,6 +489,74 @@ export function replacedByReceiving(householdId: number, line: GroceryLine) {
 	};
 }
 
+// Each common word unit's singular, by its plural (ingredient-text.ts).
+const SINGULARS = new Map(WORD_UNITS.map(([singular, plural]) => [plural, singular]));
+
+/**
+ * What a line's amount is multiplied by to give the same amount in its item's stock's unit, or
+ * undefined when it doesn't convert (6.5). Unlike on the lists, a common word unit and its plural
+ * are one unit, so 2 cans add to a stock of 1 can (6.20, MEA-208).
+ */
+function stockFactor(lineUnit: string | null, stockUnit: string | null): number | undefined {
+	const singular = (unit: string | null) =>
+		unit === null ? null : (SINGULARS.get(foldCase(unit)) ?? unit);
+	return conversionFactor(singular(lineUnit), singular(stockUnit));
+}
+
+/**
+ * Adds a line that was just received to its item's stock, but for its parts for party lists, and
+ * records on the line what it added, if anything, for undoing to take back off (6.20, MEA-330).
+ * The stock keeps its unit, and an item that isn't counted starts with the line's amount. Nothing
+ * is added for an item the household always has, or when the line's unit doesn't convert to the
+ * stock's. The line can still have a record from before, as the release before this one leaves it
+ * when it undoes a line during a deploy.
+ */
+function addToStock(householdId: number, needId: number): void {
+	const line = getLine(householdId, needId);
+	const forParties = allocationsOn(needId).reduce(
+		(sum, { quantity, partyUnit }) => sum + quantity * shareFactor(partyUnit, line.unit),
+		0
+	);
+	const own = roundQuantity(line.quantity - forParties);
+	const { alwaysHave, stock } = getOnHand(householdId, line.itemId);
+	const { quantity, unit } = stock ?? { quantity: 0, unit: line.unit };
+	const factor = stockFactor(line.unit, unit);
+	const adds = own > TOLERANCE && !alwaysHave && factor !== undefined;
+	if (adds) {
+		const total = roundQuantity(quantity + own * factor);
+		setItemStock(householdId, line.itemId, { quantity: total, unit });
+	}
+	db()
+		.update(groceryNeeds)
+		.set({
+			stockAdded: adds ? own : null,
+			countedBeforeReceived: adds ? stock !== null : null
+		})
+		.where(and(eq(groceryNeeds.id, needId), eq(groceryNeeds.householdId, householdId)))
+		.run();
+}
+
+/**
+ * Takes what receiving a line added back off its item's stock, which never goes below none left
+ * (6.20, MEA-330). When nothing is left of an item that wasn't counted before, it's Not counted
+ * again. One that's no longer counted, or in a unit the line's no longer converts to, stays as it
+ * is.
+ */
+function takeBackStock(
+	householdId: number,
+	line: GroceryLine,
+	added: number,
+	countedBefore: boolean
+): void {
+	const { stock } = getOnHand(householdId, line.itemId);
+	if (stock === null) return;
+	const factor = stockFactor(line.unit, stock.unit);
+	if (factor === undefined) return;
+	const quantity = Math.max(0, roundQuantity(stock.quantity - added * factor));
+	const counted = quantity > 0 || countedBefore;
+	setItemStock(householdId, line.itemId, counted ? { quantity, unit: stock.unit } : null);
+}
+
 export function markOrdered(
 	householdId: number,
 	needId: number,
@@ -525,6 +596,7 @@ export function markReceived(
 			})
 			.where(and(eq(groceryNeeds.id, needId), eq(groceryNeeds.householdId, householdId)))
 			.run();
+		addToStock(householdId, needId);
 		if (line.status === 'to_order') setDefaultStore(householdId, line.itemId, store);
 	});
 }
@@ -573,7 +645,7 @@ export function markAllReceived(
 	return transaction(() => {
 		getStore(householdId, storeId);
 		// Ordered lines keep their store, and receiving them leaves the default store as it is
-		// (6.3), so the store is all there is to put back (MEA-115).
+		// (6.3), so the store is all it replaces (MEA-115).
 		const lines = db()
 			.update(groceryNeeds)
 			.set({ status: 'received', receivedAt: now, storeBeforeReceived: storeId })
@@ -587,6 +659,7 @@ export function markAllReceived(
 			)
 			.returning({ id: groceryNeeds.id })
 			.all();
+		for (const line of lines) addToStock(householdId, line.id);
 		return lines.length;
 	});
 }
@@ -644,6 +717,7 @@ export function markGotFewer(
 			.returning({ id: groceryNeeds.id })
 			.get();
 		receiveAllocations(householdId, line, received.id, receivedQuantity);
+		addToStock(householdId, received.id);
 		db()
 			.update(groceryNeeds)
 			.set({
@@ -658,12 +732,17 @@ export function markGotFewer(
 	});
 }
 
-/** What receiving a received line replaced, kept on it by replacedByReceiving (MEA-115). */
+/**
+ * What receiving a received line replaced, kept on it by replacedByReceiving (MEA-115), and what it
+ * added to stock, kept by addToStock (MEA-330).
+ */
 export function replacedWhenReceived(householdId: number, needId: number) {
 	const replaced = db()
 		.select({
 			storeId: groceryNeeds.storeBeforeReceived,
-			defaultStoreId: groceryNeeds.defaultStoreBeforeReceived
+			defaultStoreId: groceryNeeds.defaultStoreBeforeReceived,
+			stockAdded: groceryNeeds.stockAdded,
+			countedBefore: groceryNeeds.countedBeforeReceived
 		})
 		.from(groceryNeeds)
 		.where(and(eq(groceryNeeds.id, needId), eq(groceryNeeds.householdId, householdId)))
@@ -673,10 +752,10 @@ export function replacedWhenReceived(householdId: number, needId: number) {
 }
 
 /**
- * Puts a received line back to Ordered or To Order with the store it had (addition 2.2.3). When
- * receiving it made its store the item's default store, the default goes back to what it was, if
- * it's still that store (6.3, MEA-115). Undoing on Groceries and unchecking on a party list both
- * do it (6.15, MEA-275).
+ * Puts a received line back to Ordered or To Order with the store it had (addition 2.2.3), and
+ * takes what it added to stock back off (6.20). When receiving it made its store the item's default
+ * store, the default goes back to what it was, if it's still that store (6.3, MEA-115). Undoing on
+ * Groceries and unchecking on a party list both do it (6.15, MEA-275).
  */
 export function unreceiveLine(householdId: number, line: GroceryLine): void {
 	const replaced = replacedWhenReceived(householdId, line.id);
@@ -687,7 +766,9 @@ export function unreceiveLine(householdId: number, line: GroceryLine): void {
 			storeId: replaced.storeId,
 			receivedAt: null,
 			storeBeforeReceived: null,
-			defaultStoreBeforeReceived: null
+			defaultStoreBeforeReceived: null,
+			stockAdded: null,
+			countedBeforeReceived: null
 		})
 		.where(and(eq(groceryNeeds.id, line.id), eq(groceryNeeds.householdId, householdId)))
 		.run();
@@ -695,6 +776,9 @@ export function unreceiveLine(householdId: number, line: GroceryLine): void {
 	const defaultStoreId = getItem(householdId, line.itemId).defaultStoreId;
 	if (line.orderedAt === null && defaultStoreId === line.storeId) {
 		setDefaultStore(householdId, line.itemId, replaced.defaultStoreId);
+	}
+	if (replaced.stockAdded !== null) {
+		takeBackStock(householdId, line, replaced.stockAdded, replaced.countedBefore === true);
 	}
 }
 

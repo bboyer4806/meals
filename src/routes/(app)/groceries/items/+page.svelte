@@ -173,6 +173,11 @@
 			>
 				{#if sheetError}<p class="error" role="alert">{sheetError}</p>{/if}
 				<input type="hidden" name="id" value={editing.id} />
+				<!-- What's on hand as the sheet opened, so Save changes it only where it was changed here,
+				     and keeps groceries received since (design 6.20, MEA-330). -->
+				<input type="hidden" name="openedAlwaysHave" value={editing.alwaysHave ? 'on' : ''} />
+				<input type="hidden" name="openedStockQuantity" value={editing.stock?.quantity ?? ''} />
+				<input type="hidden" name="openedStockUnit" value={editing.stock?.unit ?? ''} />
 				<div class="field">
 					<label for="item-name">Name</label>
 					<input id="item-name" name="name" required maxlength="80" value={editing.name} />
@@ -202,7 +207,8 @@
 					</p>
 				</div>
 				<!-- While Always have is checked, the amount isn't shown or sent, and what's typed in it
-				     is kept for when it's unchecked (design 6.20). -->
+				     is kept for when it's unchecked (design 6.20). Receiving groceries can take the amount
+				     past the most that can be typed, and it can stay there (MEA-330). -->
 				<fieldset disabled={alwaysHave} hidden={alwaysHave}>
 					<div class="row field">
 						<div class="grow">
@@ -214,7 +220,7 @@
 								inputmode="decimal"
 								step="any"
 								min="0"
-								max="10000"
+								max={Math.max(10_000, editing.stock?.quantity ?? 0)}
 								placeholder="Not counted"
 								value={editing.stock?.quantity ?? ''}
 							/>

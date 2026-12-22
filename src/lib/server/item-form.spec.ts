@@ -4,7 +4,16 @@ import { join } from 'node:path';
 import { isHttpError } from '@sveltejs/kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from './config.ts';
-import { createItem, getItem, listCatalog, setItemArchived, setItemPhoto } from './data/items.ts';
+import {
+	createItem,
+	getItem,
+	getOnHand,
+	setAlwaysHave,
+	setItemArchived,
+	setItemPhoto,
+	setItemStock,
+	type OnHand
+} from './data/items.ts';
 import { saveItem } from './item-form.ts';
 import { PHOTO_MAX_BYTES, photoPath, THUMB_MAX_BYTES } from './photos.ts';
 import { TEST_ENV, freshDb, makeHousehold } from './testing.ts';
@@ -44,19 +53,35 @@ function newImage(fill = 7) {
 	return { photo: jpeg(500, fill), thumb: jpeg(50, fill) };
 }
 
+/** The fields that show what's on hand in the sheet. */
+function onHandFields({ alwaysHave, stock }: OnHand): Record<string, string> {
+	if (alwaysHave) return { alwaysHave: 'on' };
+	return { stockQuantity: String(stock?.quantity ?? ''), stockUnit: stock?.unit ?? '' };
+}
+
 /**
- * The sheet's form for an item: its name, its notes, what's on hand, not counted unless given, and
- * anything else it sends.
+ * The sheet's form for an item: its name, its notes, what was on hand as it opened, just now unless
+ * given, what it says is on hand, the same unless given, and anything else it sends.
  */
 function formData(
-	fields: { id?: number; name?: string; notes?: string; onHand?: Record<string, string> } = {},
+	fields: {
+		id?: number;
+		name?: string;
+		notes?: string;
+		opened?: OnHand;
+		onHand?: Record<string, string>;
+	} = {},
 	extra: Record<string, string | File> = {}
 ): FormData {
 	const form = new FormData();
 	form.set('id', String(fields.id ?? milk));
 	form.set('name', fields.name ?? 'Milk');
 	form.set('notes', fields.notes ?? '');
-	const onHand = fields.onHand ?? { stockQuantity: '', stockUnit: '' };
+	const opened = fields.opened ?? onHandOf();
+	form.set('openedAlwaysHave', opened.alwaysHave ? 'on' : '');
+	form.set('openedStockQuantity', String(opened.stock?.quantity ?? ''));
+	form.set('openedStockUnit', opened.stock?.unit ?? '');
+	const onHand = fields.onHand ?? onHandFields(opened);
 	for (const [name, value] of Object.entries({ ...onHand, ...extra })) form.set(name, value);
 	return form;
 }
@@ -86,12 +111,9 @@ function imageOf(itemId = milk): string | null {
 	return getItem(householdId, itemId).photoKey;
 }
 
-/** What Items lists as on hand of Milk, whatever it's called now. */
-function onHandOf() {
-	const { alwaysHave, stock } = listCatalog(householdId, false, '').find(
-		(item) => item.id === milk
-	)!;
-	return { alwaysHave, stock };
+/** What's on hand of Milk, whatever it's called now. */
+function onHandOf(): OnHand {
+	return getOnHand(householdId, milk);
 }
 
 describe('saveItem', () => {
@@ -152,6 +174,69 @@ describe('saveItem', () => {
 		await save({ onHand: { alwaysHave: 'on' } });
 		await refused({ name: 'Whole milk', onHand: {} });
 		expect(onHandOf()).toEqual({ alwaysHave: true, stock: null });
+		expect(getItem(householdId, milk).name).toBe('Milk');
+	});
+
+	// Groceries may have been received since the sheet opened (design 6.20, MEA-330).
+	it("changes what's on hand only where it was changed in the sheet", async () => {
+		const counted = (quantity: number, unit: string | null = 'gal'): OnHand => ({
+			alwaysHave: false,
+			stock: { quantity, unit }
+		});
+		const notCounted: OnHand = { alwaysHave: false, stock: null };
+		const always: OnHand = { alwaysHave: true, stock: null };
+		const saves: [opened: OnHand, now: OnHand, sent: Record<string, string>, after: OnHand][] = [
+			// Not touched, or typed again as it was.
+			[counted(2), counted(5), onHandFields(counted(2)), counted(5)],
+			[counted(2), counted(5), { stockQuantity: ' 2.0', stockUnit: ' gal ' }, counted(5)],
+			[counted(2), notCounted, onHandFields(counted(2)), notCounted],
+			[notCounted, counted(5), onHandFields(notCounted), counted(5)],
+			[always, counted(5), onHandFields(always), counted(5)],
+			[counted(2), always, onHandFields(counted(2)), always],
+			// The amount or its unit changed.
+			[counted(2), counted(5), onHandFields(counted(3)), counted(3)],
+			[counted(2), counted(5), onHandFields(counted(2, 'jugs')), counted(2, 'jugs')],
+			[counted(2), counted(5), onHandFields(counted(2, null)), counted(2, null)],
+			[counted(2), counted(5), onHandFields(notCounted), notCounted],
+			[notCounted, counted(5), onHandFields(counted(1)), counted(1)],
+			[counted(2), always, onHandFields(counted(3)), counted(3)],
+			// Always have checked, which clears the amount, or unchecked, with an amount or without.
+			[counted(2), counted(5), onHandFields(always), always],
+			[always, always, onHandFields(notCounted), notCounted],
+			[always, counted(5), onHandFields(notCounted), counted(5)],
+			[always, counted(5), onHandFields(counted(1)), counted(1)]
+		];
+		for (const [index, [opened, now, onHand, after]] of saves.entries()) {
+			if (now.alwaysHave) setAlwaysHave(householdId, milk, true);
+			else setItemStock(householdId, milk, now.stock);
+			await save({ notes: `Save ${index}`, opened, onHand });
+			expect(onHandOf(), JSON.stringify([opened, now, onHand])).toEqual(after);
+			expect(getItem(householdId, milk).notes).toBe(`Save ${index}`);
+		}
+	});
+
+	it('keeps an amount receiving took past the most that can be typed (MEA-330)', async () => {
+		setItemStock(householdId, milk, { quantity: 12_000, unit: 'ml' });
+		await save({ notes: 'Organic' });
+		expect(getItem(householdId, milk).notes).toBe('Organic');
+		expect(onHandOf().stock).toEqual({ quantity: 12_000, unit: 'ml' });
+		expect(await refused({ onHand: { stockQuantity: '11999', stockUnit: 'ml' } })).toEqual({
+			action: 'item',
+			error: 'Enter a smaller amount'
+		});
+	});
+
+	it('asks for a reload when the page is from before the sheet said what it opened with (MEA-330)', async () => {
+		await save({ onHand: { stockQuantity: '2', stockUnit: 'gal' } });
+		const form = formData({ name: 'Whole milk', onHand: { stockQuantity: '3', stockUnit: 'gal' } });
+		for (const field of ['openedAlwaysHave', 'openedStockQuantity', 'openedStockUnit']) {
+			form.delete(field);
+		}
+		expect(await saveItem(householdId, form)).toMatchObject({
+			status: 400,
+			data: { action: 'item', error: 'This page is out of date. Reload it, then save again.' }
+		});
+		expect(onHandOf().stock).toEqual({ quantity: 2, unit: 'gal' });
 		expect(getItem(householdId, milk).name).toBe('Milk');
 	});
 

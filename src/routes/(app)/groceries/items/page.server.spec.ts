@@ -116,6 +116,9 @@ describe('the update action', () => {
 		form.set('id', String(milk));
 		form.set('name', 'Whole milk');
 		form.set('notes', 'Organic');
+		form.set('openedAlwaysHave', '');
+		form.set('openedStockQuantity', '');
+		form.set('openedStockUnit', '');
 		form.set('stockQuantity', '2');
 		form.set('stockUnit', 'gal');
 		expect(await run('update', form)).toEqual({ action: 'item' });
