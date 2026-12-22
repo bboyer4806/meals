@@ -2,11 +2,14 @@ import { fail, isHttpError, type ActionFailure } from '@sveltejs/kit';
 import { z } from 'zod';
 import {
 	itemNameProblem,
+	setAlwaysHave,
 	setItemPhoto,
 	setItemStock,
+	toStock,
 	updateItem,
 	type ItemNameResult,
-	type OnHand
+	type OnHand,
+	type Stock
 } from './data/items.ts';
 import { transaction } from './db/index.ts';
 import { id, nameField, optionalText, parseForm, sentPhoto, type FormFailure } from './forms.ts';
@@ -18,16 +21,12 @@ import { discardPhoto, savePhoto } from './photos.ts';
 const ACTION = 'item';
 
 /** An amount on hand, 0 for none left, or null when it's left empty. */
-const stockQuantity = z
+const amount = z
 	.string()
 	.trim()
 	.transform((text) => (text === '' ? null : Number(text)))
 	.pipe(
-		z
-			.number('Enter an amount of 0 or more')
-			.min(0, 'Enter an amount of 0 or more')
-			.max(10_000, 'Enter a smaller amount')
-			.nullable()
+		z.number('Enter an amount of 0 or more').min(0, 'Enter an amount of 0 or more').nullable()
 	);
 
 /**
@@ -40,15 +39,31 @@ const onHandFields = z
 		z.object({ alwaysHave: z.literal('on') }),
 		z.object({
 			alwaysHave: z.undefined().optional(),
-			stockQuantity,
+			stockQuantity: amount,
 			stockUnit: optionalText(20)
 		})
 	])
 	.transform((sent): OnHand => {
-		if (sent.alwaysHave) return { alwaysHave: true };
-		const { stockQuantity: quantity, stockUnit: unit } = sent;
-		return { alwaysHave: false, stock: quantity === null ? null : { quantity, unit } };
+		if (sent.alwaysHave) return { alwaysHave: true, stock: null };
+		return { alwaysHave: false, stock: toStock(sent.stockQuantity, sent.stockUnit) };
 	});
+
+/**
+ * What was on hand as the sheet opened, which tells what was changed in it (6.20, MEA-330). Only a
+ * page left open since before the sheet sent it leaves it out.
+ */
+const openedFields = z
+	.object({
+		openedAlwaysHave: z.enum(['on', ''], 'This page is out of date. Reload it, then save again.'),
+		openedStockQuantity: amount,
+		openedStockUnit: optionalText(20)
+	})
+	.transform((sent): { opened: OnHand } => ({
+		opened: {
+			alwaysHave: sent.openedAlwaysHave === 'on',
+			stock: toStock(sent.openedStockQuantity, sent.openedStockUnit)
+		}
+	}));
 
 const itemFields = z
 	.object({
@@ -56,16 +71,21 @@ const itemFields = z
 		name: nameField(80, 'a name'),
 		notes: optionalText(200)
 	})
-	.and(onHandFields);
+	.and(onHandFields)
+	.and(openedFields);
+
+function sameStock(a: Stock | null, b: Stock | null): boolean {
+	return a?.quantity === b?.quantity && a?.unit === b?.unit;
+}
 
 function failure(error: string): ActionFailure<FormFailure> {
 	return fail(400, { action: ACTION, error });
 }
 
 /**
- * Saves the edit sheet's form: the item's name, notes and what's on hand, and a new image, its
- * removal, or neither (sentPhoto). Problems the person can fix come back as a failure, with
- * nothing changed.
+ * Saves the edit sheet's form: the item's name and notes, what's on hand where it was changed in
+ * the sheet, and a new image, its removal, or neither (sentPhoto). Problems the person can fix come
+ * back as a failure, with nothing changed.
  *
  * A new image is stored before the item changes, so an image the server refuses changes nothing,
  * and its files are deleted again if the item isn't saved. The image it replaces, or the one
@@ -77,7 +97,12 @@ export async function saveItem(
 ): Promise<{ action: string } | ActionFailure<FormFailure>> {
 	const parsed = parseForm(itemFields, formData, ACTION);
 	if ('failure' in parsed) return parsed.failure;
-	const { id: itemId, name, notes, ...onHand } = parsed.data;
+	const { id: itemId, name, notes, alwaysHave, stock, opened } = parsed.data;
+	// Groceries received since the sheet opened may have changed the amount, so it's saved only when
+	// the person changed it or its unit (6.20, MEA-330). They may also have taken it past the most
+	// that can be typed, which is fine to leave there.
+	const changesStock = !alwaysHave && !sameStock(stock, opened.stock);
+	if (changesStock && (stock?.quantity ?? 0) > 10_000) return failure('Enter a smaller amount');
 	const sent = sentPhoto(formData);
 	if (sent === undefined) return failure("The image couldn't be uploaded. Choose it again.");
 
@@ -97,7 +122,8 @@ export async function saveItem(
 		saved = transaction(() => {
 			const result = updateItem(householdId, itemId, { name, notes });
 			if (result.kind === 'taken') return { result, previousKey: null };
-			setItemStock(householdId, itemId, onHand);
+			if (alwaysHave !== opened.alwaysHave) setAlwaysHave(householdId, itemId, alwaysHave);
+			if (changesStock) setItemStock(householdId, itemId, stock);
 			const changesImage = photoKey !== null || sent.removePhoto;
 			const previousKey = changesImage ? setItemPhoto(householdId, itemId, photoKey) : null;
 			return { result, previousKey };

@@ -739,6 +739,59 @@ test("marks an item Always have in place of an amount on hand", async ({ page, d
 	await expect(salt).toHaveText('Salt Not counted Kosher');
 });
 
+// The list doesn't update while it's open (6.11), so the sheet can show an amount from before
+// groceries were received (6.20, MEA-330).
+test("keeps what was received while an item's sheet was open, unless its amount was changed", async ({
+	page,
+	context,
+	db,
+	person
+}) => {
+	const walmart = addStore(db, person.householdId, 'Walmart');
+	const eggs = itemRow(page, 'Eggs');
+	addLine(
+		db,
+		person.householdId,
+		addItem(db, person.householdId, 'Eggs', { stock: { quantity: 6, unit: null } }),
+		walmart
+	);
+	await open(page, '/groceries/items');
+	await eggs.click();
+	await sheet(page).getByLabel('Notes').fill('Large');
+
+	const phone = await context.newPage();
+	await open(phone, '/groceries');
+	await phone.getByRole('button', { name: 'Mark received: Eggs' }).click();
+	const undo = phone.getByRole('button', { name: 'Undo received: Eggs' });
+	await expect(undo).toBeEnabled();
+
+	await expect(onHand(page)).toHaveValue('6');
+	await saveSheet(page);
+	await expect(eggs).toContainText('Eggs 7 on hand Large');
+
+	// Counted by hand meanwhile, it's what was typed.
+	await eggs.click();
+	await onHand(page).fill('10');
+	await undo.click();
+	await expect(phone.getByRole('button', { name: 'Mark received: Eggs' })).toBeEnabled();
+	await saveSheet(page);
+	await expect(eggs).toContainText('Eggs 10 on hand Large');
+});
+
+test("saves an item with more on hand than can be typed, as receiving can leave it (MEA-330)", async ({
+	page,
+	db,
+	person
+}) => {
+	addItem(db, person.householdId, 'Water', { stock: { quantity: 12_000, unit: 'ml' } });
+	const water = itemRow(page, 'Water');
+	await open(page, '/groceries/items');
+	await water.click();
+	await sheet(page).getByLabel('Notes').fill('Sparkling');
+	await saveSheet(page);
+	await expect(water).toHaveText('Water 12000 ml on hand Sparkling');
+});
+
 test("moves a standard item to the household's list once it's used or changed", async ({
 	page,
 	db,

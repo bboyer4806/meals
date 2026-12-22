@@ -16,7 +16,13 @@ import {
 	recipe
 } from '../testing.ts';
 import { setDishArchived } from './dishes.ts';
-import { findItemByName, setDefaultStore, setItemArchived } from './items.ts';
+import {
+	findItemByName,
+	getOnHand,
+	setDefaultStore,
+	setItemArchived,
+	setItemStock
+} from './items.ts';
 import {
 	addNeed,
 	deleteLine,
@@ -423,6 +429,138 @@ describe('buying on Groceries', () => {
 			['received', 0.3125, 'lb'],
 			['received', 1, 'lb']
 		]);
+	});
+});
+
+// Only the household's own part of a line is added to what's on hand (design 6.20, MEA-330).
+describe('stock and the parts of a line for parties', () => {
+	function stockOf(itemName: string) {
+		return getOnHand(householdId, findItemByName(householdId, itemName)!.id).stock;
+	}
+
+	it("adds only the household's own part of a line, and undoing takes back only that", () => {
+		const birthday = newList('Birthday');
+		const picnic = newList('Picnic');
+		addRegular('Milk', 2, 'quarts');
+		addToList(birthday, addThing(birthday, 'Milk', 1, 'gallon'));
+		addToList(picnic, addThing(picnic, 'Milk', 2, 'cups'));
+		expect(linesOf('Milk')).toEqual([['to_order', 6.5, 'quarts']]);
+		const line = lineOf('Milk', 'to_order').id;
+
+		setItemStock(householdId, thing(birthday, 'Milk').itemId, { quantity: 1, unit: 'gal' });
+		markReceived(householdId, line, undefined, NOON);
+		expect(stockOf('Milk')).toEqual({ quantity: 1.5, unit: 'gal' });
+		undoReceived(householdId, line, TZ, NOON);
+		expect(stockOf('Milk')).toEqual({ quantity: 1, unit: 'gal' });
+	});
+
+	it("adds nothing of a line that's all a party's, however it's received", () => {
+		const birthday = newList('Birthday');
+		const picnic = newList('Picnic');
+		const soda = addThing(birthday, 'Soda', 6, 'cans');
+		const beef = addThing(birthday, 'Beef', 1.1, 'lb');
+		addToList(birthday, soda, beef, addThing(birthday, 'Cheese', 1, 'lb'));
+		// Two parties' parts of one line, in different units: 1.3125 lb in all.
+		addToList(picnic, addThing(picnic, 'Cheese', 5, 'oz'));
+		for (const { itemId } of [soda, beef]) setDefaultStore(householdId, itemId, walmart);
+
+		markReceived(householdId, lineOf('Cheese', 'to_order').id, walmart, NOON);
+		expect(stockOf('Cheese')).toBeNull();
+		const sodaLine = lineOf('Soda', 'to_order').id;
+		markOrdered(householdId, sodaLine, walmart, NOON);
+		markAllReceived(householdId, walmart, [sodaLine], NOON);
+		expect(stockOf('Soda')).toBeNull();
+		markGotFewer(householdId, lineOf('Beef', 'to_order').id, 1, walmart, NOON);
+		expect(stockOf('Beef')).toBeNull();
+	});
+
+	it('adds what Got fewer leaves the household once the parties have theirs', () => {
+		const birthday = newList('Birthday');
+		addRegular('Chips', 2, 'bags');
+		addToList(birthday, addThing(birthday, 'Chips', 3, 'bags'));
+		const line = lineOf('Chips', 'to_order').id;
+
+		markGotFewer(householdId, line, 2, undefined, NOON);
+		expect(stockOf('Chips')).toBeNull();
+		// 1 more for the birthday, and the household's first.
+		markGotFewer(householdId, line, 2, undefined, NOON);
+		expect(stockOf('Chips')).toEqual({ quantity: 1, unit: 'bags' });
+		markReceived(householdId, line, undefined, NOON);
+		expect(stockOf('Chips')).toEqual({ quantity: 2, unit: 'bags' });
+	});
+
+	it('takes back only what it added once a party no longer needs its part', () => {
+		const birthday = newList('Birthday');
+		addRegular('Chips', 1, 'bags');
+		const chips = addThing(birthday, 'Chips', 3, 'bags');
+		setItemStock(householdId, chips.itemId, { quantity: 5, unit: 'bags' });
+		addToList(birthday, chips);
+		const line = lineOf('Chips', 'to_order').id;
+		markReceived(householdId, line, undefined, NOON);
+		expect(stockOf('Chips')).toEqual({ quantity: 6, unit: 'bags' });
+
+		// The whole line counts as the household's own from now on (6.15).
+		removePartyItem(householdId, birthday, chips.id);
+		expect(stockOf('Chips')).toEqual({ quantity: 6, unit: 'bags' });
+		undoReceived(householdId, line, TZ, NOON);
+		expect(stockOf('Chips')).toEqual({ quantity: 5, unit: 'bags' });
+	});
+
+	it("adds nothing when a party's part is checked off on its list, or takes it off when unchecked", () => {
+		const birthday = newList('Birthday');
+		addRegular('Ice', 1, 'bags');
+		// Part of a line, and a whole line.
+		const ice = addThing(birthday, 'Ice', 2, 'bags');
+		const cups = addThing(birthday, 'Cups', 50);
+		addToList(birthday, ice, cups);
+		for (const { id, itemName } of [ice, cups]) {
+			markBought(householdId, birthday, id, walmart, NOON);
+			expect(stockOf(itemName), itemName).toBeNull();
+			unmarkBought(householdId, birthday, id, NOON);
+			expect(stockOf(itemName), `${itemName} unchecked`).toBeNull();
+		}
+	});
+
+	// As the release before this one may do while a deploy switches over.
+	it('forgets what a line added before the last version undid it, once it is all for a party', () => {
+		const birthday = newList('Birthday');
+		addRegular('Chips', 1, 'bags');
+		const line = lineOf('Chips', 'to_order').id;
+		markReceived(householdId, line, walmart, NOON);
+		db()
+			.update(groceryNeeds)
+			.set({
+				status: 'to_order',
+				receivedAt: null,
+				storeBeforeReceived: null,
+				defaultStoreBeforeReceived: null
+			})
+			.where(eq(groceryNeeds.id, line))
+			.run();
+		const chips = addThing(birthday, 'Chips', 3, 'bags');
+		addToList(birthday, chips);
+		updateLine(householdId, line, { quantity: 3, unit: 'bags', storeId: walmart, note: null });
+		markBought(householdId, birthday, chips.id, undefined, NOON);
+		expect(linesOf('Chips')).toEqual([['received', 3, 'bags']]);
+		unmarkBought(householdId, birthday, chips.id, NOON);
+		expect(stockOf('Chips')).toEqual({ quantity: 1, unit: 'bags' });
+	});
+
+	it("keeps the household's own part when a party's part of the same line is unchecked", () => {
+		const birthday = newList('Birthday');
+		addRegular('Chips', 1, 'bags');
+		const chips = addThing(birthday, 'Chips', 3, 'bags');
+		addToList(birthday, chips);
+		const line = lineOf('Chips', 'to_order').id;
+		markReceived(householdId, line, undefined, NOON);
+		unmarkBought(householdId, birthday, chips.id, NOON);
+		expect(linesOf('Chips')).toEqual([
+			['received', 1, 'bags'],
+			['to_order', 3, 'bags']
+		]);
+		expect(stockOf('Chips')).toEqual({ quantity: 1, unit: 'bags' });
+		undoReceived(householdId, line, TZ, NOON);
+		expect(stockOf('Chips')).toBeNull();
 	});
 });
 

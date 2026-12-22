@@ -267,6 +267,13 @@
       "when": 1797964054340,
       "tag": "0037_item-name-index",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1797967725918,
+      "tag": "0038_received-line-stock",
+      "breakpoints": true
     }
   ]
 }

@@ -174,7 +174,13 @@ export const groceryNeeds = sqliteTable(
 		storeBeforeReceived: integer('store_before_received'),
 		// When it was received from To Order, the item's default store before receiving made it the
 		// line's store, empty when it had none (6.3).
-		defaultStoreBeforeReceived: integer('default_store_before_received')
+		defaultStoreBeforeReceived: integer('default_store_before_received'),
+		// How much of it receiving added to its item's stock, in the line's unit, which undoing takes
+		// back off; empty when it added nothing (6.20, MEA-330).
+		stockAdded: real('stock_added'),
+		// With stockAdded, whether the item was counted before, as undoing it puts back Not counted
+		// (6.20).
+		countedBeforeReceived: integer('counted_before_received', { mode: 'boolean' })
 	},
 	(t) => [
 		unique('grocery_needs_household_id').on(t.householdId, t.id),
