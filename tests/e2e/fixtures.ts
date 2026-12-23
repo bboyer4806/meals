@@ -290,6 +290,7 @@ export function addItem(
 		defaultStoreId?: number | null;
 		alwaysHave?: boolean;
 		stock?: { quantity: number; unit: string | null };
+		minimum?: { quantity: number; unit: string | null };
 	} = {}
 ): number {
 	const existing = db
@@ -301,7 +302,7 @@ export function addItem(
 	return Number(
 		db
 			.prepare(
-				'insert into items (household_id, name, default_store_id, always_have, stock_quantity, stock_unit, created_at, standard_image_checked_at) values (?, ?, ?, ?, ?, ?, ?, ?)'
+				'insert into items (household_id, name, default_store_id, always_have, stock_quantity, stock_unit, minimum_quantity, minimum_unit, created_at, standard_image_checked_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
 			)
 			.run(
 				householdId,
@@ -310,6 +311,8 @@ export function addItem(
 				fields.alwaysHave ? 1 : 0,
 				fields.stock?.quantity ?? null,
 				fields.stock?.unit ?? null,
+				fields.minimum?.quantity ?? null,
+				fields.minimum?.unit ?? null,
 				now,
 				now
 			)

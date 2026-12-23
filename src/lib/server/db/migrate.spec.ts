@@ -1239,3 +1239,52 @@ describe('party-list-dinners', () => {
 		]);
 	});
 });
+
+// Migration 0044 gives items a minimum to keep on hand, which the last version doesn't use (design
+// 6.20, MEA-334).
+describe('item-minimum', () => {
+	it('keeps every item, none with a minimum, and takes what the last version writes', () => {
+		const sqlite = new Database(':memory:');
+		migrate(sqlite, foldersBefore('0044_item-minimum'));
+		const run = (statement: string, ...values: unknown[]) =>
+			Number(sqlite.prepare(statement).run(...values).lastInsertRowid);
+		const household = run(
+			"insert into households (name, default_servings, time_zone, created_at) values ('H', 4, 'UTC', 0)"
+		);
+		const add = (name: string, stockQuantity: number | null, alwaysHave = 0) =>
+			run(
+				'insert into items (household_id, name, always_have, stock_quantity, created_at) values (?, ?, ?, ?, 0)',
+				household,
+				name,
+				alwaysHave,
+				stockQuantity
+			);
+		const milk = add('Milk', 2);
+		add('Coffee', null);
+		add('Salt', null, 1);
+		const rows = () =>
+			sqlite.prepare('select * from items order by id').all() as Record<string, unknown>[];
+		const before = rows();
+
+		migrate(sqlite, 'drizzle');
+
+		// Later migrations may add columns, which these rows didn't have.
+		const none = { minimum_quantity: null, minimum_unit: null };
+		expect(rows()).toMatchObject(before.map((row) => ({ ...row, ...none })));
+
+		// The last version still adds items, and marks one that has a minimum as one they always have,
+		// which clears only what it knows of.
+		add('Eggs', 12);
+		run("update items set minimum_quantity = 1, minimum_unit = 'gal' where id = ?", milk);
+		run(
+			'update items set always_have = 1, stock_quantity = null, stock_unit = null where id = ?',
+			milk
+		);
+		expect(rows()).toMatchObject([
+			{ name: 'Milk', always_have: 1, stock_quantity: null, minimum_quantity: 1 },
+			{ name: 'Coffee', ...none },
+			{ name: 'Salt', ...none },
+			{ name: 'Eggs', stock_quantity: 12, ...none }
+		]);
+	});
+});

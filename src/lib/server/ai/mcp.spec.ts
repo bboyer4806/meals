@@ -8,7 +8,7 @@ import { createSession } from '../auth/session.ts';
 import { loadConfig } from '../config.ts';
 import { getDish } from '../data/dishes.ts';
 import { createInvite, getHousehold } from '../data/households.ts';
-import { createItem, setAlwaysHave, setItemStock } from '../data/items.ts';
+import { createItem, setAlwaysHave, setItemMinimum, setItemStock } from '../data/items.ts';
 import { addNeed } from '../data/needs.ts';
 import { addConversion, changeStock } from '../data/stock.ts';
 import { db } from '../db/index.ts';
@@ -171,7 +171,7 @@ describe('reading', () => {
 		});
 	});
 
-	it("reads what's on hand of a household's items, and what isn't in it yet (MEA-329, MEA-331)", async () => {
+	it("reads what's on hand of a household's items, the least to keep, and what isn't in it yet (MEA-329, MEA-331, MEA-334)", async () => {
 		const flour = createItem(two.householdId, 'Flour', 0).id;
 		setItemStock(two.householdId, flour, { quantity: 3, unit: 'cups' });
 		const bag = { quantity: 1, unit: 'bag', equalsQuantity: 5, equalsUnit: 'lb' };
@@ -179,6 +179,7 @@ describe('reading', () => {
 		changeStock(two.householdId, flour, { quantity: 1, unit: 'bag' });
 		const milk = createItem(two.householdId, 'Milk', 0).id;
 		setItemStock(two.householdId, milk, { quantity: 1.5, unit: 'gal' });
+		setItemMinimum(two.householdId, milk, { quantity: 1, unit: 'gal' });
 		createItem(two.householdId, 'Rice', 0);
 		const salt = createItem(two.householdId, 'Salt', 0).id;
 		setAlwaysHave(two.householdId, salt, true);
@@ -189,12 +190,19 @@ describe('reading', () => {
 				name: 'Flour',
 				stock: { quantity: 3, unit: 'cups' },
 				alwaysHave: false,
+				minimum: null,
 				conversions: [bag],
 				question: { unit: 'bag', adds: 1, takes: 0 }
 			},
-			{ name: 'Milk', stock: { quantity: 1.5, unit: 'gal' }, alwaysHave: false, ...nothing },
-			{ name: 'Rice', stock: null, alwaysHave: false, ...nothing },
-			{ name: 'Salt', stock: null, alwaysHave: true, ...nothing }
+			{
+				name: 'Milk',
+				stock: { quantity: 1.5, unit: 'gal' },
+				alwaysHave: false,
+				minimum: { quantity: 1, unit: 'gal' },
+				...nothing
+			},
+			{ name: 'Rice', stock: null, alwaysHave: false, minimum: null, ...nothing },
+			{ name: 'Salt', stock: null, alwaysHave: true, minimum: null, ...nothing }
 		]);
 	});
 

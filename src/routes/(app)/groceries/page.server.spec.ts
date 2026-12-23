@@ -211,8 +211,9 @@ describe("questions about what's on hand", () => {
 	});
 });
 
-// What planned dinners need has a group of its own (design 6.8 and 7, Grocery list; MEA-333).
-describe('what planned dinners need', () => {
+// What planned dinners and items' minimums need has a group of its own (design 6.8 and 7, Grocery
+// list; MEA-333, MEA-334).
+describe("what they'll need", () => {
 	let flour: number;
 
 	beforeEach(() => {

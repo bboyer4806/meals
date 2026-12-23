@@ -21,13 +21,13 @@
 	<h2>What Meals stores</h2>
 	<p>
 		Your name, email address and Google account ID, your household's name and settings, and what
-		your household enters: stores, items, their images, how much of each is on hand and how its
-		units convert, the grocery list and its history, party lists, recipes and their photos, recipe
-		ratings and who gave them, the dinner menu, dish and restaurant requests and who asked for
-		them, and the email addresses of people you invite until they join. It also keeps the newest
-		release you've seen on What's new and when you finished or skipped the first-time tour. One
-		cookie keeps you signed in, another remembers which groups of the grocery list you've collapsed
-		on that device, and two short-lived cookies are used while you sign in,
+		your household enters: stores, items, their images, how much of each is on hand, the least to
+		keep and how its units convert, the grocery list and its history, party lists, recipes and their
+		photos, recipe ratings and who gave them, the dinner menu, dish and restaurant requests and who
+		asked for them, and the email addresses of people you invite until they join. It also keeps the
+		newest release you've seen on What's new and when you finished or skipped the first-time tour.
+		One cookie keeps you signed in, another remembers which groups of the grocery list you've
+		collapsed on that device, and two short-lived cookies are used while you sign in,
 		or three when signing in from a page an AI assistant sent the admin to, so Meals can go back to
 		that page. If your address hasn't been invited yet, one more cookie holds it, so the page can
 		show it, until you close your browser.

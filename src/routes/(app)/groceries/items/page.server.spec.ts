@@ -112,7 +112,7 @@ describe('the image action', () => {
 });
 
 describe('the update action', () => {
-	it("saves the item's name, notes and amount on hand for the signed-in household only", async () => {
+	it("saves the item's name, notes, amount on hand and minimum for the signed-in household only", async () => {
 		const milk = createItem(householdId, 'Milk', 0).id;
 		const form = new FormData();
 		form.set('id', String(milk));
@@ -121,11 +121,20 @@ describe('the update action', () => {
 		form.set('openedAlwaysHave', '');
 		form.set('openedStockQuantity', '');
 		form.set('openedStockUnit', '');
+		form.set('openedMinimumQuantity', '');
+		form.set('openedMinimumUnit', '');
 		form.set('stockQuantity', '2');
 		form.set('stockUnit', 'gal');
+		form.set('minimumQuantity', '4');
+		form.set('minimumUnit', 'quarts');
 		expect(await run('update', form)).toEqual({ action: 'item' });
 		expect(open('').items).toMatchObject([
-			{ name: 'Whole milk', notes: 'Organic', stock: { quantity: 2, unit: 'gal' } }
+			{
+				name: 'Whole milk',
+				notes: 'Organic',
+				stock: { quantity: 2, unit: 'gal' },
+				minimum: { quantity: 4, unit: 'quarts' }
+			}
 		]);
 
 		const other = makeHousehold().householdId;

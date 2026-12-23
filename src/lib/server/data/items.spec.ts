@@ -19,6 +19,7 @@ import {
 	setAlwaysHave,
 	setDefaultStore,
 	setItemArchived,
+	setItemMinimum,
 	setItemPhoto,
 	setItemStock,
 	setStandardImage,
@@ -210,6 +211,76 @@ describe("an item's stock", () => {
 	});
 });
 
+describe("an item's minimum (MEA-334)", () => {
+	const GALLON = { quantity: 1, unit: 'gal' };
+
+	/** What Items lists of the item's minimum and what's on hand, active or archived. */
+	function kept(household: number, itemId: number) {
+		const listed = [...listCatalog(household, false, ''), ...listCatalog(household, true, '')];
+		const { alwaysHave, stock, minimum } = listed.find((item) => item.id === itemId)!;
+		return { alwaysHave, stock, minimum };
+	}
+
+	/** The unit stored for Milk's minimum, which nothing lists once it has none. */
+	function storedUnit() {
+		return db().select({ unit: items.minimumUnit }).from(items).where(eq(items.id, milk)).get()!.unit;
+	}
+
+	it("is none until it's set, which can change it to any other, and leaves what's on hand", () => {
+		const uncounted = { alwaysHave: false, stock: null };
+		expect(kept(householdId, milk)).toEqual({ ...uncounted, minimum: null });
+		setItemMinimum(householdId, milk, GALLON);
+		expect(kept(householdId, milk)).toEqual({ ...uncounted, minimum: GALLON });
+
+		const counted = { alwaysHave: false, stock: { quantity: 3, unit: 'quarts' } };
+		setItemStock(householdId, milk, counted.stock);
+		expect(kept(householdId, milk)).toEqual({ ...counted, minimum: GALLON });
+		setItemMinimum(householdId, milk, { quantity: 2.5, unit: null });
+		expect(kept(householdId, milk)).toEqual({ ...counted, minimum: { quantity: 2.5, unit: null } });
+	});
+
+	it('goes with its unit when cleared', () => {
+		setItemMinimum(householdId, milk, GALLON);
+		setItemMinimum(householdId, milk, null);
+		expect(kept(householdId, milk)).toEqual({ alwaysHave: false, stock: null, minimum: null });
+		expect(storedUnit()).toBeNull();
+	});
+
+	it("goes when the item becomes one they always have, and doesn't come back after", () => {
+		setItemMinimum(householdId, milk, GALLON);
+		setAlwaysHave(householdId, milk, true);
+		expect(kept(householdId, milk)).toEqual({ alwaysHave: true, stock: null, minimum: null });
+		expect(storedUnit()).toBeNull();
+		setAlwaysHave(householdId, milk, false);
+		expect(kept(householdId, milk)).toEqual({ alwaysHave: false, stock: null, minimum: null });
+	});
+
+	it('ends Always have when set, but not when cleared', () => {
+		setAlwaysHave(householdId, milk, true);
+		setItemMinimum(householdId, milk, null);
+		expect(kept(householdId, milk)).toEqual({ alwaysHave: true, stock: null, minimum: null });
+		setItemMinimum(householdId, milk, GALLON);
+		expect(kept(householdId, milk)).toEqual({ alwaysHave: false, stock: null, minimum: GALLON });
+	});
+
+	it('stays through renaming, archiving and restoring', () => {
+		setItemMinimum(householdId, milk, GALLON);
+		updateItem(householdId, milk, { name: 'Whole milk', notes: 'Organic' });
+		setItemArchived(householdId, milk, true, NOON);
+		expect(kept(householdId, milk).minimum).toEqual(GALLON);
+		setItemArchived(householdId, milk, false, NOON);
+		expect(kept(householdId, milk).minimum).toEqual(GALLON);
+	});
+
+	it("is not found for another household's item, which keeps its own", () => {
+		const other = makeHousehold(TZ).householdId;
+		const theirs = createItem(other, 'Milk', 0).id;
+		setItemMinimum(other, theirs, GALLON);
+		expectHttpError(() => setItemMinimum(householdId, theirs, null), 404);
+		expect(kept(other, theirs).minimum).toEqual(GALLON);
+	});
+});
+
 describe("another household's item", () => {
 	it("can't be edited, archived or restored, and stays as it was (4.5)", () => {
 		const other = makeHousehold(TZ).householdId;
@@ -323,13 +394,14 @@ describe('an unused standard item', () => {
 		expect(unused().filter((name) => ['Bananas', 'Carrots'].includes(name))).toEqual([]);
 	});
 
-	it('is changed by a new name, even in case only, notes, an image, a store, an amount on hand, Always have or a conversion', () => {
+	it('is changed by a new name, even in case only, notes, an image, a store, an amount on hand, a minimum, Always have or a conversion', () => {
 		const changed = [
 			'All-Purpose Flour',
 			'Apples',
 			'Bananas',
 			'Carrots',
 			'Celery',
+			'Eggs',
 			'Garlic',
 			'Kale',
 			'Limes',
@@ -347,6 +419,7 @@ describe('an unused standard item', () => {
 		setAlwaysHave(householdId, id('Celery'), true);
 		// None left is an amount too.
 		setItemStock(householdId, id('Limes'), { quantity: 0, unit: null });
+		setItemMinimum(householdId, id('Eggs'), { quantity: 6, unit: null });
 		const cup = { quantity: 1, unit: 'cup', equalsQuantity: 4.25, equalsUnit: 'oz' };
 		addConversion(householdId, id('All-Purpose Flour'), cup);
 		// An image given before the check, one in place of the check's, and none in place of it.
@@ -362,9 +435,10 @@ describe('an unused standard item', () => {
 		updateItem(householdId, id('Bananas'), { name: 'Bananas', notes: null });
 		setAlwaysHave(householdId, id('Celery'), false);
 		setItemStock(householdId, id('Limes'), null);
+		setItemMinimum(householdId, id('Eggs'), null);
 		removeConversion(householdId, listConversions(householdId)[0]!.id);
 		expect(unused()).toEqual(
-			expect.arrayContaining(['All-Purpose Flour', 'Bananas', 'Celery', 'Limes'])
+			expect.arrayContaining(['All-Purpose Flour', 'Bananas', 'Celery', 'Eggs', 'Limes'])
 		);
 	});
 

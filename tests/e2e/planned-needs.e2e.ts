@@ -17,12 +17,12 @@ import {
 	type RecipeSeed
 } from './fixtures.ts';
 
-// What planned dinners need beyond what's on hand and on the list, in a group of its own on
-// Groceries (design 6.8 and 7, Grocery list; MEA-333).
+// What planned dinners and items' minimums need beyond what's on hand and on the list, in a group of
+// its own on Groceries (design 6.8 and 7, Grocery list; MEA-333, MEA-334).
 
-const PLANNED = 'For planned dinners';
+const PLANNED = "What you'll need";
 
-/** A group's card: a store's, or what planned dinners need. */
+/** A group's card: a store's, or What you'll need. */
 function group(page: Page, name: string) {
 	return page.locator('div.group', { has: page.getByRole('heading', { name, exact: true }) });
 }
@@ -140,6 +140,69 @@ test("asks how much is on hand of what isn't counted, with None and Always have 
 	await expect(row(page, 'Salt')).toHaveText(/^\s*Salt\s*1 tsp\s*0\.5 tsp on hand, dinners use 1 tsp\s*$/);
 	await expect(planned.getByRole('heading', { name: 'How much is on hand?' })).toHaveCount(0);
 	await expect(planned.locator('summary')).toBeFocused();
+});
+
+test('lists an item below its minimum with no dinner planned, and Add all puts it on the list', async ({
+	page,
+	db,
+	person
+}) => {
+	addItem(db, person.householdId, 'Coffee', {
+		stock: { quantity: 2, unit: 'bags' },
+		minimum: { quantity: 1, unit: 'bag' }
+	});
+	addItem(db, person.householdId, 'Milk', {
+		stock: { quantity: 0.5, unit: 'gal' },
+		minimum: { quantity: 1, unit: 'gal' }
+	});
+	await open(page, '/groceries');
+	const planned = group(page, PLANNED);
+	await expect(planned.getByRole('listitem')).toHaveText([
+		/^\s*Milk\s*1 gal\s*0\.5 gal on hand, minimum 1 gal\s*$/
+	]);
+	await expect(page.getByText('Nothing on the list.')).toBeVisible();
+
+	await planned.getByRole('button', { name: 'Add all to the list' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Add all to the list' });
+	await expect(dialog).toContainText('Add 1 item to the list?');
+	await dialog.getByRole('button', { name: 'Add to the list' }).click();
+	await expect(planned.getByRole('status')).toHaveText('Added 1 item to the list.');
+	await expect(
+		group(page, 'No store').getByRole('button', { name: /^Milk\s*1 gal$/ })
+	).toBeVisible();
+	await open(page, '/groceries');
+	await expect(planned).toHaveCount(0);
+});
+
+test("adds a minimum to what dinners use, and asks about an item with one that isn't counted", async ({
+	page,
+	db,
+	person
+}) => {
+	addItem(db, person.householdId, 'Coffee', { minimum: { quantity: 2, unit: 'bags' } });
+	addItem(db, person.householdId, 'Flour', {
+		stock: { quantity: 1, unit: 'cup' },
+		minimum: { quantity: 2, unit: 'cups' }
+	});
+	planPancakes(db, person.householdId, [{ item: 'Flour', amount: 2, unit: 'cups' }]);
+	await open(page, '/groceries');
+	const planned = group(page, PLANNED);
+	await expect(row(page, 'Flour')).toHaveText(
+		/^\s*Flour\s*3 cups\s*1 cup on hand, dinners use 2 cups, minimum 2 cups\s*$/
+	);
+
+	await expect(row(page, 'Coffee')).toContainText('Not counted, minimum 2 bags');
+	for (const answer of ['None: Coffee', 'Always have: Coffee']) {
+		await expect(planned.getByRole('button', { name: answer })).toBeVisible();
+	}
+	const coffee = planned.getByRole('form', { name: 'Coffee on hand' });
+	await expect(coffee.getByLabel('Unit')).toHaveValue('bags');
+	await coffee.getByLabel('Amount').fill('1');
+	await coffee.getByRole('button', { name: 'Save' }).click();
+	await expect(planned.getByRole('status')).toHaveText('Coffee: 1 bag on hand.');
+	await expect(row(page, 'Coffee')).toHaveText(
+		/^\s*Coffee\s*1 bag\s*1 bag on hand, minimum 2 bags\s*$/
+	);
 });
 
 test('asks how units convert when that decides what to buy', async ({ page, db, person }) => {

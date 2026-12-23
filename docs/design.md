@@ -18,9 +18,9 @@ A phone-first website where households manage three connected things:
 - **Recipes:** ingredients, steps, notes, a photo and nutrition. Recipes scale to any
   number of servings, with unit conversion.
 - **Menu:** one dinner per day: cooking at home, eating out, bringing a dish, or
-  leftovers. Dinners are made of dishes from the recipe collection. Groceries shows what the
-  coming week's dinners need beyond what's on hand, and a button puts it on the grocery
-  list (6.8).
+  leftovers. Dinners are made of dishes from the recipe collection. Groceries shows what to buy
+  for the coming week's dinners and to keep items' minimums on hand, and a button puts it on the
+  grocery list (6.8).
 
 Several households use the site, and each sees only its own data. Sign-in is with
 Google and is invite-only.
@@ -47,7 +47,7 @@ Google and is invite-only.
 
 1. **"Always have" on an item.** Items like water or salt are left out of what planned
    dinners need (6.8). Without this, Meals would ask about water whenever a recipe uses it.
-   How much of them is on hand is never counted either (6.20).
+   How much of them is on hand is never counted either, so they have no minimum (6.20).
 2. **"Move to another date" on a dinner.** For "we didn't make Tuesday's dinner, let's
    do it Wednesday". A date's dinners move together (6.9); if the other date already has
    dinners, the two dates swap them. Move, beside the date at the top of the page, opens it (7).
@@ -438,7 +438,7 @@ src/lib/                  used by browser and server; no database access
   units.ts                known units, spellings, conversion, display ranges
   scaling.ts              scale one ingredient amount
   stock.ts                add to and take from what's on hand, in any unit (6.20), and tell what
-                          planned dinners are short of (6.8)
+                          planned dinners and minimums are short of (6.8)
   steps.ts                find numbers in steps that won't scale
   recipe-view.ts          times, servings, sections, nutrition and ratings on the recipe pages (7)
   photo-resize.ts         resize a photo in the browser before upload (2.3)
@@ -554,7 +554,9 @@ on its own, and at most one per email for a new household (MEA-112).
 `default_store_id` (the store it was last ordered or bought from; Q17), `always_have`
 (addition 2.2.1), `stock_quantity` (how much is on hand, 0 or more; empty while it's not counted,
 as it always is with `always_have`; 6.20), `stock_unit` (optional free text, as on a grocery line,
-and only with an amount; 6.20), `counted_through` (the last date whose dinners its count already
+and only with an amount; 6.20), `minimum_quantity` (the least to keep on hand, more than 0; empty
+for no minimum, as it is with `always_have`; 6.20, MEA-334), `minimum_unit` (optional free text, and
+only with a minimum; 6.20), `counted_through` (the last date whose dinners its count already
 covers; empty when it hasn't been counted since dinners began to come off; 6.20, MEA-332),
 `photo_key` (its image, optional, stored as a recipe's photo is and unique to the item; MEA-50,
 section 7, "Item images"), `standard_image_checked_at` (when it was checked for a standard image,
@@ -886,8 +888,8 @@ for any line leaving To Order.
   0.313 lb and leave 0.0005 lb behind when the party's part is checked off (MEA-92). What rounding
   leaves on hand of an item that's all used up, such as by three dinners of a third each, up to a
   millionth of its unit, is none left (6.20, MEA-332).
-- The grocery list, party lists, Grocery History, what's on hand on Items, what planned dinners
-  need (6.8) and a recipe's nutrition show numbers to 2 decimal places, without trailing zeros
+- The grocery list, party lists, Grocery History, what's on hand on Items, What you'll need
+  (6.8) and a recipe's nutrition show numbers to 2 decimal places, without trailing zeros
   (1.5, 0.33), and one above zero as at least 0.01, never 0 (MEA-92).
 - Known units (Q32b) and how much each holds:
 
@@ -905,8 +907,8 @@ for any line leaving To Order.
   "ounces", "lbs", "pounds" and so on). Anything else is a custom unit (clove, can,
   pinch, g).
 - Volume and weight are never converted into each other, but for what's on hand of an item with a
-  conversion of its own that says how they do (6.20, MEA-331), and what planned dinners need of it
-  (6.8).
+  conversion of its own that says how they do (6.20, MEA-331), and what planned dinners and its
+  minimum need of it (6.8).
 - An amount with no unit is a count ("3" eggs).
 
 ### 6.6 Scaling and display
@@ -961,13 +963,13 @@ contains a number. Numbers that are times or temperatures don't count: those fol
 minutes" (Q34, change 2.1.3). A whole number from 100 through 600 immediately after "oven to",
 "preheat to", "bake at" or "roast at" also counts as a temperature, regardless of case (MEA-212).
 
-### 6.8 What planned dinners need
+### 6.8 What you'll need
 
-Groceries shows what to buy for the dinners planned in the next 7 days (7, Grocery list). It's
-worked out from what's on hand (6.20) each time the page loads, so nobody goes through the recipes
-marking what they have (MEA-333). It takes the place of the pantry checklist, where they did (Q5,
-Q35). MEA-125 removed the checklist's code, and MEA-333 its tables. Grocery lines that its Need
-added stay on the list.
+Under What you'll need, Groceries shows what to buy for the dinners planned in the next 7 days, and
+to keep each item's minimum on hand (6.20, MEA-334; 7, Grocery list). It's worked out from what's on
+hand (6.20) each time the page loads, so nobody goes through the recipes marking what they have
+(MEA-333). It takes the place of the pantry checklist, where they did (Q5, Q35). MEA-125 removed the
+checklist's code, and MEA-333 its tables. Grocery lines that its Need added stay on the list.
 
 - It covers dinners from today through 6 days from today (Q5), in the household's time zone (2.3).
   Today's count, since what they use comes off what's on hand the day after (6.20).
@@ -976,23 +978,29 @@ added stay on the list.
   ingredient without an amount or an item marked Always have (2.2.1). An archived item counts like
   any other (6.10). An item on a party list made from one of the dinners is left out of what that
   dinner uses, since the list buys it (6.15).
-- An item is short by what the dinners use, less what's on hand and what's on the list for it. A
-  line counts while it's To Order or Ordered, except its parts for party lists, which the party uses
-  (6.15). An amount that waits for a conversion counts too, to add or to take off (6.20).
+- An item is short by what the dinners use and its minimum, less what's on hand and what's on the
+  list for it. A line counts while it's To Order or Ordered, except its parts for party lists, which
+  the party uses (6.15). An amount that waits for a conversion counts too, to add or to take off
+  (6.20).
+- So an item below its minimum is short with no dinner planned that uses it, and a staple used
+  outside recipes, such as milk or coffee, gets bought before it runs out (MEA-334). While an item
+  is archived its minimum doesn't count, since the household doesn't buy it anymore (6.10).
 - What it's short by is in the unit it's counted in and rounds up to a whole number of it, so
   0.37 gal shows as 1 gal. Units convert as what's on hand does, through the item's own conversions
   and with a unit and its plural as one (6.20). None left is the same in any unit, so then it's in
-  the first of these that everything the dinners use converts to: that unit, the unit the item was
-  last on the list in, and the recipes' own, picked as in 6.6.
-- **Not counted** isn't none. When the dinners use more of such an item than is on the list, Meals
-  asks how much is on hand. None and Always have take one tap. Any other amount is typed, with its
-  unit filled in, picked as for an item with none left. An answer counts the item as its sheet on
-  Items does (6.20). It's refused once the item has an amount or Always have, so one from a page
-  that's out of date never changes what someone else said or received since: "Eggs is set already:
-  6 on hand".
-- **Units that don't convert.** With 1 bag on hand and dinners that use 2 lb, Meals asks how they
-  convert, and keeps the answer as one of the item's conversions, as it does on Items (6.20), so it
-  asks once. It doesn't ask about what's on the list or waiting when there's enough without it.
+  the first of these that the minimum and everything the dinners use convert to: that unit, and the
+  unit the item was last on the list in. When they convert to neither, it's in the minimum's unit,
+  or for an item without one, the recipes' own, picked as in 6.6.
+- **Not counted** isn't none. When the dinners and the minimum need more of such an item than is on
+  the list, Meals asks how much is on hand. None and Always have take one tap. Any other amount is
+  typed, with its unit filled in, picked as for an item with none left. An answer counts the item as
+  its sheet on Items does (6.20). It's refused once the item has an amount or Always have, so one
+  from a page that's out of date never changes what someone else said or received since: "Eggs is
+  set already: 6 on hand".
+- **Units that don't convert.** With 1 bag on hand and dinners that use 2 lb, or a minimum of 2 lb,
+  Meals asks how they convert, and keeps the answer as one of the item's conversions, as it does on
+  Items (6.20), so it asks once. It doesn't ask about what's on the list or waiting when there's
+  enough without it.
 - **Add all** puts what's short on the list, and nothing goes on it otherwise, so a line someone
   deletes doesn't come back by itself. It asks first ("Add 3 items to the list?") and adds only the
   items it counted, as much of each as it's short by then. As with Add all to Groceries on a party
@@ -1083,14 +1091,14 @@ back, and when the device's connection comes back. The line goes once the page g
 the server, from a later return, a save or another page, and an earlier check that gives up
 afterward doesn't bring it back. A page that did reload doesn't reload again when the connection
 comes back. If two people change the same thing, the last save wins, but an item's sheet changes
-what's on hand only where it was changed there (6.20, MEA-330), and Groceries takes an answer about
-how much is on hand only while there's none (6.8).
+what's on hand and the minimum only where they were changed there (6.20, MEA-330), and Groceries
+takes an answer about how much is on hand only while there's none (6.8).
 
 A change on the Grocery list, Grocery History, Items, Household or a recipe that gets no answer from Meals, such as
 a line's circle tapped with one bar of signal, leaves the page as it is, with any open sheet and
 what was typed, and says "Couldn't reach Meals. Check your connection and try again." where that
 form shows its other messages: beside the line, in its sheet, under the add bar, in the store's
-group for Mark all, or by the item or button in For planned dinners (MEA-111). An error page from something in between, such as a proxy, counts as
+group for Mark all, or by the item or button in What you'll need (MEA-111). An error page from something in between, such as a proxy, counts as
 no answer. An unexpected error from Meals itself says "Something went wrong. Please try again."
 instead. Either way the page doesn't reload, since that needs the server too. Tried it goes back
 to what's saved, as the stars and Request still show it, so tapping it again tries again.
@@ -1254,10 +1262,10 @@ no categories (Q23).
   item the household made itself is never one, even with a standard item's name, and nor is one
   renamed, even only in case. It's unused while it's as the household got it: no line for it on
   the grocery list or in Grocery History, no store, which ordering or buying it gives it (6.3),
-  no notes, no amount on hand, conversions or Always have (6.20), and the photo the check gave it
-  (6.14), or no image before the check. So the photo doesn't count as a change, and nor do archiving
-  and restoring, but another image or none does. Items looks at the item as it is, so one taken off
-  the list before it was ordered, or with its notes cleared, is unused again.
+  no notes, no amount on hand, minimum, conversions or Always have (6.20), and the photo the check
+  gave it (6.14), or no image before the check. So the photo doesn't count as a change, and nor do
+  archiving and restoring, but another image or none does. Items looks at the item as it is, so one
+  taken off the list before it was ordered, or with its notes cleared, is unused again.
 
 ### 6.14 Standard images
 
@@ -1450,11 +1458,11 @@ assistant can connect, and nobody but the admin can connect one.
   or propose anything, and none of its proposals can be approved. To connect it again, the admin
   removes the connector in the assistant and adds it again.
 - **Reading.** The assistant's tools read every household: settings, members (name and email),
-  invites, stores, items with what's on hand, their conversions and what Items asks about them
-  (6.20), the grocery list and its history, recipes with their ingredients and ratings, the menu,
-  requests and party lists, each by the household's id, and the invites to start new households.
-  They read through the data layer, as the pages do, so they never give sign-in details: no
-  sessions, Google account IDs, tokens or secrets. Times are given in ISO 8601.
+  invites, stores, items with what's on hand, their minimums and conversions and what Items asks
+  about them (6.20), the grocery list and its history, recipes with their ingredients and ratings,
+  the menu, requests and party lists, each by the household's id, and the invites to start new
+  households. They read through the data layer, as the pages do, so they never give sign-in details:
+  no sessions, Google account IDs, tokens or secrets. Times are given in ISO 8601.
 - **Proposing.** `propose_changes` takes a summary and up to 50 changes, each to one household, of
   these kinds and no others: changing the household's settings; adding, renaming, archiving or
   restoring a store; adding an item to the catalog (New items, below), renaming an item or
@@ -1594,19 +1602,23 @@ apart at a glance when browsing Recipes and planning dinners (MEA-259).
 Items shows how much of each of the household's own items is on hand (MEA-329). It grows as the
 household shops (MEA-330), whatever units it shops in (MEA-331), and shrinks as it cooks (MEA-332).
 There's no counting day: an item isn't counted until someone says how much of it there is, as when
-Groceries asks because a planned dinner uses it (6.8), or it's received.
+Groceries asks because a planned dinner uses it or it has a minimum (6.8), or it's received.
 
 - Each of the household's own items has an amount on hand, is Not counted, as every item starts, or
   is one the household always has (2.2.1). An amount is 0 or more, with an optional unit of up to
   20 characters, as typed, like a grocery line's (Q16). 0 means there's none left, which isn't the
   same as Not counted.
-- An Always have item, such as water or salt, has no amount and is never asked about. Marking an
-  item Always have clears its amount, which nobody would keep up to date from then on, so an item
-  unmarked later is Not counted.
-- People set all of this on the item's sheet on Items (7), or by answering Groceries when it asks
-  (6.8). An amount can be at most 10,000.
-  Clearing the amount makes the item Not counted, and its unit goes with it. It all stays when the
-  item is renamed, archived or restored.
+- An item can have a minimum, the least to keep on hand, such as 1 gal of milk, whether or not it's
+  counted (MEA-334). Groceries adds it to what planned dinners use, and shows what to buy to keep it
+  (6.8). It's an amount above 0 with an optional unit, like what's on hand, but the unit is its own:
+  an item that's Not counted has none, and one at 0 takes the unit of what's received next.
+- An Always have item, such as water or salt, has no amount or minimum and is never asked about.
+  Marking an item Always have clears its amount, which nobody would keep up to date from then on,
+  and its minimum, so an item unmarked later is Not counted and has no minimum.
+- People set all of this on the item's sheet on Items (7). They can also answer Groceries when it
+  asks how much is on hand (6.8). An amount or a minimum can be at most 10,000.
+  Clearing the amount makes the item Not counted, clearing the minimum leaves it without one, and
+  the unit goes with it. It all stays when the item is renamed, archived or restored.
 - An amount shows with its unit to match (MEA-331). A common word unit takes the singular for 1 or
   less and the plural above 1, as in a recipe (6.6), and the plural for none: 2 cans, 1 can, 0 cans.
   So do two kinds of unit a recipe doesn't change: a known unit typed as a word, such as cup, and
@@ -1623,12 +1635,13 @@ Groceries asks because a planned dinner uses it (6.8), or it's received.
   (MEA-331). One the household always has stays that way.
 - An item can have conversions between its units, such as 1 cup = 4.25 oz for flour, or without a
   unit, which counts the item, 1 onion = 1 cup (MEA-331). They're only for what's on hand of that
-  item and what planned dinners need of it (6.8): recipes and the lists never use them. An amount
-  goes through as many of them as it takes, either way, together with what converts for every item
-  (6.5), so with that one, 5 lb of flour is 18.82 cups. One between units that convert already is
-  refused ("Meals already converts between those units"), so no amount converts two ways. To change
-  one, someone removes it and adds it again. Removing one leaves what's on hand as it is. They stay
-  when the item is renamed, archived, restored, counted again or marked Always have.
+  item and what planned dinners and its minimum need of it (6.8): recipes and the lists never use
+  them. An amount goes through as many of them as it takes, either way, together with what converts
+  for every item (6.5), so with that one, 5 lb of flour is 18.82 cups. One between units that
+  convert already is refused ("Meals already converts between those units"), so no amount converts
+  two ways. To change one, someone removes it and adds it again. Removing one leaves what's on hand
+  as it is. They stay when the item is renamed, archived, restored, counted again or marked Always
+  have.
 - An amount to add or take off waits while its unit doesn't convert to the one on hand (MEA-331),
   and what's on hand doesn't change. Nobody needs to be there when it comes: Items asks how the unit
   converts (7) for as long as it takes, about one unit of an item at a time, the one that has waited
@@ -1636,7 +1649,7 @@ Groceries asks because a planned dinner uses it (6.8), or it's received.
   makes every change that was waiting and now converts, in the order they came. An answer that still
   leaves the amount without a way to convert is refused, such as one from cups to grams about lb
   ("That doesn't say how to convert lb to cups"). Adding the conversion on the item's sheet, or on
-  Groceries when a planned dinner needs it (6.8), answers it too. An amount that does convert
+  Groceries when it asks under What you'll need (6.8), answers it too. An amount that does convert
   doesn't wait behind one that doesn't.
 - An amount also stops waiting once none of the item is left, when one to add brings its own unit
   and there's nothing to take one off; when its line is undone; when its dinner is cleared, or
@@ -1680,9 +1693,11 @@ Groceries asks because a planned dinner uses it (6.8), or it's received.
 - An item's sheet can be open since before its groceries were received, or a dinner came off, as the
   page doesn't update while it's open (6.11). So the sheet also sends what was on hand as it opened,
   and Save changes the amount only when the amount or its unit was changed in the sheet, and Always
-  have only when that was (MEA-330). An amount past 10,000 can be left as it is.
+  have only when that was (MEA-330). The minimum goes the same way (MEA-334). An amount past 10,000
+  can be left as it is.
 - A standard item the household hasn't used or changed (6.13) shows none of this, wherever it's
-  listed. Giving it an amount, a conversion or Always have makes it one of the household's own.
+  listed. Giving it an amount, a minimum, a conversion or Always have makes it one of the
+  household's own.
 
 ## 7. Screens
 
@@ -1714,7 +1729,7 @@ header does.
 | Household setup  | `/setup`                             | After signing in without a household: the households that invited them, each with Join, and for a new household, name, usual servings, starting at 4, and time zone, starting at the browser's and listed by city and zone name, such as "New York (Eastern Time)" (6.1, MEA-308). |
 | Grocery list     | `/groceries`                         | See below.                                                                                                                           |
 | Grocery History  | `/groceries/history`                 | "‹ Groceries", then received lines by date, newest first, with each line’s store and note, and Add again (see below), searchable by item. Show older, under the newest 100, adds the next 100 below them, keeping the reader's place and the search, and adds no Back step (MEA-137). |
-| Items            | `/groceries/items`                   | "‹ Groceries", then how units convert where Meals needs to know, and the catalog: rename, notes, what's on hand, conversions, image, archive and restore. Shows each item's image, what's on hand, default store and when and where it was last bought, the household's own items first and the standard items it hasn't used under More items (see below). Saving, archiving or restoring an item keeps the page's address, and with it the list's search and whether it shows archived items (MEA-131). A link to one item, such as from Reports, opens its sheet (see Reports below), under More items too. |
+| Items            | `/groceries/items`                   | "‹ Groceries", then how units convert where Meals needs to know, and the catalog: rename, notes, what's on hand, a minimum to keep, conversions, image, archive and restore. Shows each item's image, what's on hand, default store and when and where it was last bought, the household's own items first and the standard items it hasn't used under More items (see below). Saving, archiving or restoring an item keeps the page's address, and with it the list's search and whether it shows archived items (MEA-131). A link to one item, such as from Reports, opens its sheet (see Reports below), under More items too. |
 | Party lists      | `/groceries/parties`                 | "‹ Groceries", then New list and the household's party lists, each with how many of its things are bought (6.15). |
 | Party list       | `/groceries/parties/[id]`            | "‹ Party lists", the name with Edit, an add form, Add all to Groceries, and the things with their circles, amounts, and what's bought and on Groceries (6.15). A thing with more to put on Groceries has Add to Groceries at the end of its row, beside its name and amount rather than on a line of its own. It shows as "Add", and screen readers hear it as "Add to Groceries: Napkins". A long name or amount wraps beside it, also on a 320 px phone (MEA-296). Tapping a thing opens a sheet with its quantity, Save and Remove. When a thing's circle or Add to Groceries finds that someone else removed it, the list doesn't reload, so the row stays where it was, with its buttons dimmed, and says "This item has been removed by a user" until the list next reloads, as the Grocery list does (MEA-136, MEA-280). Its sheets say the same, and the list reloads behind them. |
 | Recipes          | `/recipes`                           | Search by name, filter by tags, sort by name or rating, or group by when each was last on the Menu (see below), photo thumbnails, total time, a "Recipe" badge under the name and details of recipes with ingredients or steps (2.1.1; MEA-298), the household's rating ("★ 4.5 (2)", which screen readers hear as "Rated 4.5 by 2 people", MEA-175) in the upper right of rated recipes, a "Tried" badge in the bottom right of tried recipes, Import and New recipe. |
@@ -1814,7 +1829,7 @@ below them.
 one, and what's used now and then is smaller or further down (MEA-313): on a 412 × 915 screen, a
 list with 3 lines without a store and a store with 5 to order and 2 ordered shows its first 7 lines
 whole. On a computer, too, it's one column. Printing includes every store, even collapsed groups,
-with boxes to tick, and leaves out the editing controls, ⋯, For planned dinners and the links. The
+with boxes to tick, and leaves out the editing controls, ⋯, What you'll need and the links. The
 store picker and line editor can create a store when saving the line. Items, Grocery History and
 Party lists, which open those screens, follow the list: after the last group, or after "Nothing on
 the list" when there's none. Items and Grocery History are in More too. Above them, while Items asks how units
@@ -1908,17 +1923,19 @@ reached, that someone else archived the store, with the list then as it is now (
 line someone else deleted, "This line is no longer on the list." (MEA-136). Received lines don't
 drag. With a keyboard or a screen reader, a line's sheet changes its store.
 
-**For planned dinners** is a group of its own after the last store's, with what the next 7 days'
-dinners need beyond what's on hand and on the list (6.8, MEA-333). It shows while they need
-something, and then to say what was just added or set. It's after the list so that no line moves
-under a tap as it changes. Its heading says how many items it has, it folds as a store's group does,
-and printing leaves it out, since nothing in it is on the list yet.
+**What you'll need** is a group of its own after the last store's, with what the next 7 days'
+dinners and items' minimums need beyond what's on hand and on the list (6.8, MEA-333). It was For
+planned dinners until it covered minimums (MEA-334). It shows while they need something, and then to
+say what was just added or set. It's after the list so that no line moves under a tap as it changes.
+Its heading says how many items it has, it folds as a store's group does, and printing leaves it
+out, since nothing in it is on the list yet.
 
 - First come the items to buy, each with its image or an empty square, its name, how much to buy, and
   what that goes by: "Milk 1 gal", and under it "0.5 gal on hand, dinners use 0.87 gal". What's on
   the list and what waits for a conversion come between those two: "1 bag on hand, 1 bag on the list,
-  dinners use 3 bags". **Add all to the list**, under the items, asks first and then says how many it
-  added ("Added 3 items to the list.").
+  dinners use 3 bags". An item's minimum comes last, and one that no dinner uses has only that:
+  "0.5 gal on hand, minimum 1 gal". **Add all to the list**, under the items, asks first and then
+  says how many it added ("Added 3 items to the list.").
 - "How much is on hand?" lists the items that aren't counted, each with **None**, **Always have**,
   and an amount and unit with Save, which go under the two buttons where there's no room beside them,
   as on a phone.
@@ -1975,10 +1992,14 @@ in the list (MEA-167). When it can't be saved, the form keeps what was typed and
 (6.11). A search asks only about the items it finds, and Archived items about archived ones.
 
 An item's sheet has its image (Item images, below), Name, Notes, Always have ("Never counted or
-asked about, like water or salt."), then On hand and Unit. An empty On hand reads "Not counted".
-On hand and Unit don't show while Always have is checked, and unchecking it before saving brings
-back what was typed in them. Save saves the whole sheet together, though what's on hand only where
-it was changed there, so groceries received since the sheet opened still count (6.20, MEA-330).
+asked about, like water or salt."), then On hand and Unit, and Minimum with a Unit of its own ("The
+least to keep on hand. When there's less, What you'll need on Groceries says how much to buy."). An
+empty On hand reads "Not counted", and an empty Minimum "No minimum". Until an item has a minimum,
+that Unit starts as On hand's and follows it as it's typed, so 1 for milk counted in gallons is 1
+gallon, not a count of 1 (MEA-334). None of these show while Always have is checked, and unchecking
+it before saving brings back what was typed in them. Save saves the whole sheet together, though
+what's on hand and the minimum only where they were changed there, so groceries received since the
+sheet opened still count (6.20, MEA-330).
 An amount that waits for a conversion shows under On hand, with a reminder that changing what's on
 hand drops it. Conversions, after Save and Archive, lists the item's conversions (6.20), each with
 Remove, and has a form to add one. Each is added or removed right away, apart from Save. The sheet
@@ -2773,7 +2794,7 @@ deploy are quick.
 ## 9. Build plan
 
 There are three phases (Q38). Each is its own pull request and goes live when merged. The pantry
-checklist in phases 2 and 3 has since made way for what planned dinners need (6.8).
+checklist in phases 2 and 3 has since made way for What you'll need (6.8).
 
 ### Phase 1: Foundation and Groceries
 

@@ -277,6 +277,8 @@ describe('standard items', () => {
 			alwaysHave: false,
 			stockQuantity: null,
 			stockUnit: null,
+			minimumQuantity: null,
+			minimumUnit: null,
 			countedThrough: null,
 			photoKey: null,
 			standardImageCheckedAt: null,

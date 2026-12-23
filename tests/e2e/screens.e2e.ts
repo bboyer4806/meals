@@ -70,6 +70,15 @@ test('screens', async ({ page, db, person }) => {
 	setStock.run(6, null, 0, person.householdId, 'Eggs');
 	setStock.run(null, null, 1, person.householdId, 'Paper towels');
 
+	// Two have a minimum, and there's less coffee than that (design 6.20, MEA-334).
+	db.prepare(
+		"update items set minimum_quantity = 1, minimum_unit = 'gal' where household_id = ? and name = 'Milk'"
+	).run(person.householdId);
+	addItem(db, person.householdId, 'Coffee', {
+		stock: { quantity: 0, unit: 'bag' },
+		minimum: { quantity: 1, unit: 'bag' }
+	});
+
 	// A planned dinner needs more eggs, and Meals asks about the rest (design 6.8, MEA-333).
 	addItem(db, person.householdId, 'Bacon', { stock: { quantity: 1, unit: 'pack' } });
 	const frittata = addRecipe(db, person.householdId, {
