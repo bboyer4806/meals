@@ -15,6 +15,7 @@ import {
 	itemConversions,
 	items,
 	stores,
+	takenAmounts,
 	waitingAmounts
 } from '../db/schema.ts';
 import { STANDARD_ITEMS } from '../standard-items.ts';
@@ -158,8 +159,9 @@ export function listConversions(householdId: number, itemId?: number): ItemConve
 
 /**
  * What's waiting for a conversion on the household's items, or on one of them, oldest first, each
- * with the received line it adds, if any (6.20). The release before MEA-331 leaves one behind when
- * it undoes its line, so a line's only counts while the line is received.
+ * with the received line it adds or the dinner that used it, if any (6.20). The release before
+ * MEA-331 leaves one behind when it undoes its line, so a line's only counts while the line is
+ * received.
  */
 export function listWaiting(householdId: number, itemId?: number) {
 	return db()
@@ -169,7 +171,8 @@ export function listWaiting(householdId: number, itemId?: number) {
 			itemArchivedAt: items.archivedAt,
 			quantity: waitingAmounts.quantity,
 			unit: waitingAmounts.unit,
-			needId: waitingAmounts.needId
+			needId: waitingAmounts.needId,
+			dinnerId: waitingAmounts.dinnerId
 		})
 		.from(waitingAmounts)
 		.innerJoin(items, eq(items.id, waitingAmounts.itemId))
@@ -349,6 +352,24 @@ function dropWaiting(householdId: number, itemId: number): void {
 }
 
 /**
+ * Has what's on hand of the item, as it's now counted, cover every dinner that has come off by now,
+ * so changing those doesn't change it (design 6.20, MEA-332).
+ */
+export function coverPastDinners(householdId: number, itemId: number): void {
+	db()
+		.delete(takenAmounts)
+		.where(and(eq(takenAmounts.itemId, itemId), eq(takenAmounts.householdId, householdId)))
+		.run();
+	const through = sql`(select ${households.dinnersUsedThrough} from ${households}
+		where ${households.id} = ${householdId})`;
+	db()
+		.update(items)
+		.set({ countedThrough: through })
+		.where(and(eq(items.id, itemId), eq(items.householdId, householdId)))
+		.run();
+}
+
+/**
  * Sets whether the household always has the item (design 6.20). One they always have isn't counted,
  * so it loses any amount it had.
  */
@@ -372,6 +393,7 @@ export function setItemStock(householdId: number, itemId: number, stock: Stock |
 	transaction(() => {
 		getItem(householdId, itemId);
 		dropWaiting(householdId, itemId);
+		coverPastDinners(householdId, itemId);
 		db()
 			.update(items)
 			.set({

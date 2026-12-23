@@ -1086,3 +1086,80 @@ describe('item-conversions', () => {
 		expect(rows('waiting_amounts')).toEqual([]);
 	});
 });
+
+// Migrations 0040 and 0041 keep which dinners have come off what's on hand, and what each took
+// (design 6.20, MEA-332).
+describe('dinner-stock', () => {
+	it('keeps every row, with nothing taken off yet, and lets the last version clear a dinner that took something', () => {
+		const sqlite = new Database(':memory:');
+		migrate(sqlite, foldersBefore('0040_dinner-stock'));
+		const run = (statement: string, ...values: unknown[]) =>
+			Number(sqlite.prepare(statement).run(...values).lastInsertRowid);
+		const household = run(
+			"insert into households (name, default_servings, time_zone, created_at) values ('H', 4, 'UTC', 0)"
+		);
+		const costco = run("insert into stores (household_id, name) values (?, 'Costco')", household);
+		const flour = run(
+			"insert into items (household_id, name, stock_quantity, stock_unit, created_at) values (?, 'Flour', 3, 'cups', 0)",
+			household
+		);
+		const received = run(
+			"insert into grocery_needs (household_id, item_id, quantity, unit, store_id, status, created_at, received_at) values (?, ?, 5, 'lb', ?, 'received', 0, 2)",
+			household,
+			flour,
+			costco
+		);
+		// As the last version leaves amounts waiting: a received line's, and one taken back off.
+		const waits = (quantity: number, needId: number | null) =>
+			run(
+				"insert into waiting_amounts (household_id, item_id, quantity, unit, need_id) values (?, ?, ?, 'lb', ?)",
+				household,
+				flour,
+				quantity,
+				needId
+			);
+		waits(5, received);
+		waits(-1, null);
+		const plan = () =>
+			run(
+				"insert into dinners (household_id, date, type, servings, created_at, updated_at) values (?, '2026-12-01', 'cook', 4, 0, 0)",
+				household
+			);
+		plan();
+		const rows = (table: string) =>
+			sqlite.prepare(`select * from ${table} order by id`).all() as Record<string, unknown>[];
+		const tables = ['households', 'items', 'grocery_needs', 'waiting_amounts', 'dinners'];
+		const before = tables.map(rows);
+
+		migrate(sqlite, 'drizzle');
+
+		// Later migrations may add columns, which these rows didn't have.
+		expect(tables.map(rows)).toMatchObject(before);
+		expect(rows('households')).toMatchObject([
+			{ dinners_used_from: null, dinners_used_through: null }
+		]);
+		expect(rows('items')).toMatchObject([{ counted_through: null }]);
+		expect(rows('waiting_amounts')).toMatchObject([{ dinner_id: null }, { dinner_id: null }]);
+		expect(rows('taken_amounts')).toEqual([]);
+
+		// The last version still leaves amounts waiting, and clears a dinner this version took off,
+		// which takes what the dinner has waiting and took with it.
+		waits(2, null);
+		const dinner = plan();
+		run(
+			"insert into waiting_amounts (household_id, item_id, quantity, unit, dinner_id) values (?, ?, -2, 'lb', ?)",
+			household,
+			flour,
+			dinner
+		);
+		run(
+			"insert into taken_amounts (household_id, dinner_id, item_id, quantity, unit) values (?, ?, ?, 1, 'cup')",
+			household,
+			dinner,
+			flour
+		);
+		run('delete from dinners where id = ?', dinner);
+		expect(rows('waiting_amounts').map((row) => row.quantity)).toEqual([5, -1, 2]);
+		expect(rows('taken_amounts')).toEqual([]);
+	});
+});

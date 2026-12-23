@@ -16,6 +16,8 @@ import { aiConnections, users } from '../db/schema.ts';
 import { photoPath } from '../photos.ts';
 import {
 	freshDb,
+	ingredient,
+	makeDinner,
 	makeDish,
 	makeHousehold,
 	makeStore,
@@ -194,6 +196,19 @@ describe('reading', () => {
 			{ name: 'Rice', stock: null, alwaysHave: false, ...nothing },
 			{ name: 'Salt', stock: null, alwaysHave: true, ...nothing }
 		]);
+	});
+
+	it("reads what past dinners left on hand, though nobody has opened Meals since (MEA-332)", async () => {
+		const { householdId } = two;
+		const flour = createItem(householdId, 'Flour', 0).id;
+		setItemStock(householdId, flour, { quantity: 5, unit: 'cups' });
+		const ingredients = [ingredient('Flour', 2, 'cup')];
+		const pancakes = makeDish(householdId, recipe('Pancakes', { servings: 4, ingredients }));
+		makeDinner(householdId, '2026-12-01', { servings: 4, dishes: [[pancakes, 'main']] });
+		const stockAt = async (now: number) =>
+			(await call('list_items', { householdId }, { ...context, now })).items[0].stock;
+		expect(await stockAt(Date.UTC(2026, 11, 1, 17))).toEqual({ quantity: 5, unit: 'cups' });
+		expect(await stockAt(Date.UTC(2026, 11, 2, 17))).toEqual({ quantity: 3, unit: 'cups' });
 	});
 
 	it('says what was wrong with what it was sent', async () => {

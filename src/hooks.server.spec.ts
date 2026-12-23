@@ -78,6 +78,15 @@ it('gives older households the standard items and default dishes, with their pho
 	expect(recipes()).toHaveLength(80);
 });
 
+it("has every household's dinners come off what's on hand from today, though nobody opens Meals", async () => {
+	openDb(join(dataDir, 'meals.db'));
+	const { householdId } = makeHousehold();
+	useEnv();
+	await init();
+	// 6.20.
+	expect(getHousehold(householdId).dinnersUsedFrom).not.toBeNull();
+});
+
 it("doesn't start without the standard images, as when they weren't packaged with the app", async () => {
 	useEnv();
 	const exists = vi.mocked(existsSync).getMockImplementation()!;

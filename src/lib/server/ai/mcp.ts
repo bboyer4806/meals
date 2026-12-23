@@ -1,6 +1,7 @@
 import { isHttpError } from '@sveltejs/kit';
 import { z } from 'zod';
 import { daysBetween, isDate } from '../../menu.ts';
+import { takeOffPastDinners } from '../data/dinner-stock.ts';
 import { getDinners } from '../data/dinners.ts';
 import { getDish, listDishes, listDishRatings } from '../data/dishes.ts';
 import { getHousehold, listHouseholds, listInvites, listMembers } from '../data/households.ts';
@@ -145,9 +146,12 @@ const TOOLS: Tool[] = [
 			"A household's catalog of items, active or archived: notes, image (photoKey, null for none), how much is on hand (stock, null when it isn't counted) or that the household always has it (alwaysHave), how its units convert where they don't for every item (conversions, no unit for a count), what isn't in stock yet because its unit doesn't convert to stock's (question: how much to add and to take off once someone says on Items how it converts, null for none), usual store and when and where each was last bought, and whether it's a standard item the household hasn't used or changed (unusedStandard), which Items lists under More items.",
 		readOnly: true,
 		input: inHousehold.extend({ archived: z.boolean().default(false), search }),
-		run: ({ householdId, archived, search }) => ({
-			items: listCatalog(household(householdId).id, archived, search)
-		})
+		run: ({ householdId, archived, search }, { now }) => {
+			const { id } = household(householdId);
+			// As the app does before it shows what's on hand (6.20).
+			takeOffPastDinners(id, now);
+			return { items: listCatalog(id, archived, search) };
+		}
 	}),
 	tool({
 		name: 'get_grocery_list',

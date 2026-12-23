@@ -1,4 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
+import { takeOffPastDinners } from '../data/dinner-stock.ts';
 import type { SessionUser } from './session.ts';
 
 export type HouseholdUser = SessionUser & { householdId: number };
@@ -13,9 +14,14 @@ export function requireUser(locals: App.Locals): SessionUser {
 	return locals.user;
 }
 
+/**
+ * The signed-in person with their household, whose past dinners have come off what's on hand, so
+ * nothing the request reads or changes comes before that (design 6.20).
+ */
 export function requireHousehold(locals: App.Locals): HouseholdUser {
 	const user = requireUser(locals);
 	if (user.householdId === null) redirect(303, '/setup');
+	takeOffPastDinners(user.householdId, Date.now());
 	return { ...user, householdId: user.householdId };
 }
 

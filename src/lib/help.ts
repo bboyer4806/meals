@@ -53,7 +53,7 @@ export const HELP: Record<HelpRouteId, Help> = {
 			"Common groceries you haven't put on the list or changed wait under More items. Tap it to see them, or search to find any item.",
 			'Each item shows how much is on hand, its usual store, and when and where it was last bought.',
 			'Tap an item to rename it or add notes, like a brand or size. Notes show under its name on the list.',
-			"On hand is how much you have. What you check off as received on the list is added to it. If you don't want an item counted, like water or salt, check Always have.",
+			"On hand is how much you have. What you check off as received on the list is added to it, and what a dinner's recipes use comes off the day after. If you don't want an item counted, like water or salt, check Always have.",
 			"If something comes in a unit Meals can't convert, like pounds of flour you count in cups, Items asks how they convert. Say it once, like 1 cup = 4.25 oz, and the amount is added. Tap the item to see its conversions or remove one.",
 			'To give an item an image, tap Add image to pick one, or paste its link and tap Get image. Then tap Save.',
 			"Archive an item you don't buy anymore. It stops being suggested, and recipes and history keep it. Show archived items to restore one.",
@@ -155,6 +155,7 @@ export const HELP: Record<HelpRouteId, Help> = {
 			'Set the servings (or the restaurant when eating out) and a note, then tap Save. Everything else saves as soon as you do it.',
 			"Add a dinner plans another for this day, up to 5, and asks for labels such as Kids and Adults. Tap Move at the top to move all of this day's dinners to another day. If that day has a dinner, the two days swap.",
 			"Requests are at the bottom. Add puts a requested dish or restaurant on this day, with its note, and moves the request to Completed requests on the Menu. Edit changes a request's name or note.",
+			"The day after, what the dinner's recipes use comes off what's on hand on Items. If you had something else, change or clear the dinner, and what's on hand changes to match.",
 			'Clear, under More actions, removes the dinner. ‹ Week of goes back to the week. Swipe left or right for the next or previous day.'
 		]
 	},

@@ -492,7 +492,7 @@ function addToStock(householdId: number, needId: number): void {
 	const own = roundQuantity(line.quantity - forParties);
 	forgetAdded(householdId, needId);
 	if (own > TOLERANCE) {
-		changeStock(householdId, line.itemId, { quantity: own, unit: line.unit }, needId);
+		changeStock(householdId, line.itemId, { quantity: own, unit: line.unit }, { needId });
 	}
 }
 
