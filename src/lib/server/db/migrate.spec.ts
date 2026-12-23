@@ -542,25 +542,13 @@ describe('never-reuse-ids', () => {
 				household
 			);
 		line();
-		const needed = line();
+		line();
 		request();
 		request();
 		invite('a@example.com');
 		invite('b@example.com');
-		// A pantry Need points at its line, so rebuilding the lines must keep it.
-		const checklist = run(
-			"insert into pantry_checklists (household_id, start_date, end_date, created_at) values (?, '2026-11-01', '2026-11-07', 0)",
-			household
-		);
-		run(
-			"insert into pantry_marks (household_id, checklist_id, item_id, state, need_id) values (?, ?, ?, 'need', ?)",
-			household,
-			checklist,
-			milk,
-			needed
-		);
 		const rows = () =>
-			['grocery_needs', 'dish_requests', 'invites', 'pantry_marks'].map((table) =>
+			['grocery_needs', 'dish_requests', 'invites'].map((table) =>
 				sqlite.prepare(`select * from ${table} order by id`).all()
 			);
 		const before = rows();
@@ -920,8 +908,8 @@ describe('item-stock', () => {
 			);
 		const milk = item('Milk', { key: 'milk-image' });
 		item('Salt', { alwaysHave: 1 });
-		// A grocery line, an ingredient, a party's item and a pantry mark point at an item.
-		const line = run(
+		// A grocery line, an ingredient and a party's item point at an item.
+		run(
 			"insert into grocery_needs (household_id, item_id, quantity, status, created_at) values (?, ?, 1, 'to_order', 0)",
 			household,
 			milk
@@ -946,19 +934,8 @@ describe('item-stock', () => {
 			party,
 			milk
 		);
-		const checklist = run(
-			"insert into pantry_checklists (household_id, start_date, end_date, created_at) values (?, '2026-11-01', '2026-11-07', 0)",
-			household
-		);
-		run(
-			"insert into pantry_marks (household_id, checklist_id, item_id, state, need_id) values (?, ?, ?, 'need', ?)",
-			household,
-			checklist,
-			milk,
-			line
-		);
 		const rows = () =>
-			['items', 'grocery_needs', 'dish_ingredients', 'party_items', 'pantry_marks'].map((table) =>
+			['items', 'grocery_needs', 'dish_ingredients', 'party_items'].map((table) =>
 				sqlite.prepare(`select * from ${table} order by id`).all()
 			);
 		const before = rows();
@@ -1161,5 +1138,104 @@ describe('dinner-stock', () => {
 		run('delete from dinners where id = ?', dinner);
 		expect(rows('waiting_amounts').map((row) => row.quantity)).toEqual([5, -1, 2]);
 		expect(rows('taken_amounts')).toEqual([]);
+	});
+});
+
+// Migration 0042 drops the pantry checklist's tables, which the last version doesn't use (design
+// 6.8, MEA-333).
+describe('drop-pantry-checklist', () => {
+	it('drops a check in progress, keeps the line its Need added, and lets the last version delete it', () => {
+		const sqlite = new Database(':memory:');
+		migrate(sqlite, foldersBefore('0042_drop-pantry-checklist'));
+		const run = (statement: string, ...values: unknown[]) =>
+			Number(sqlite.prepare(statement).run(...values).lastInsertRowid);
+		const household = run(
+			"insert into households (name, default_servings, time_zone, created_at) values ('H', 4, 'UTC', 0)"
+		);
+		const milk = run(
+			"insert into items (household_id, name, created_at) values (?, 'Milk', 0)",
+			household
+		);
+		const line = run(
+			"insert into grocery_needs (household_id, item_id, quantity, status, created_at) values (?, ?, 1, 'to_order', 0)",
+			household,
+			milk
+		);
+		const checklist = run(
+			"insert into pantry_checklists (household_id, start_date, end_date, created_at) values (?, '2026-11-01', '2026-11-07', 0)",
+			household
+		);
+		run(
+			"insert into pantry_marks (household_id, checklist_id, item_id, state, need_id) values (?, ?, ?, 'need', ?)",
+			household,
+			checklist,
+			milk,
+			line
+		);
+		const rows = () =>
+			['items', 'grocery_needs'].map((table) => sqlite.prepare(`select * from ${table}`).all());
+		const before = rows();
+
+		migrate(sqlite, 'drizzle');
+
+		const tables = sqlite.prepare("select name from sqlite_master where type = 'table'").pluck().all();
+		expect(tables.filter((name) => String(name).startsWith('pantry'))).toEqual([]);
+		// Later migrations may add columns, which these rows didn't have.
+		expect(rows()).toMatchObject(before);
+		run('delete from grocery_needs where id = ?', line);
+		run('delete from items where id = ?', milk);
+		expect(rows()).toEqual([[], []]);
+	});
+});
+
+// Migration 0043 adds party_list_dinners, which the last version doesn't use, and changes no other
+// table (design 6.15, MEA-333).
+describe('party-list-dinners', () => {
+	it('knows no dinner of the lists already made, and lets the last version delete a list or clear a dinner that has one', () => {
+		const sqlite = new Database(':memory:');
+		migrate(sqlite, foldersBefore('0043_party-list-dinners'));
+		const run = (statement: string, ...values: unknown[]) =>
+			Number(sqlite.prepare(statement).run(...values).lastInsertRowid);
+		const household = run(
+			"insert into households (name, default_servings, time_zone, created_at) values ('H', 4, 'UTC', 0)"
+		);
+		const list = (name: string) =>
+			run(
+				'insert into party_lists (household_id, name, created_at) values (?, ?, 0)',
+				household,
+				name
+			);
+		const plan = (date: string) =>
+			run(
+				"insert into dinners (household_id, date, type, servings, created_at, updated_at) values (?, ?, 'cook', 4, 0, 0)",
+				household,
+				date
+			);
+		const [birthday, picnic] = [list('Birthday'), list('Picnic')];
+		const [saturday, sunday] = [plan('2026-12-05'), plan('2026-12-06')];
+		const rows = (table: string) => sqlite.prepare(`select * from ${table} order by id`).all();
+		const before = { lists: rows('party_lists'), dinners: rows('dinners') };
+
+		migrate(sqlite, 'drizzle');
+
+		expect(rows('party_lists')).toMatchObject(before.lists);
+		expect(rows('dinners')).toMatchObject(before.dinners);
+		expect(rows('party_list_dinners')).toEqual([]);
+
+		const made = (listId: number, dinnerId: number) =>
+			run(
+				'insert into party_list_dinners (household_id, party_list_id, dinner_id) values (?, ?, ?)',
+				household,
+				listId,
+				dinnerId
+			);
+		made(birthday, saturday);
+		made(picnic, saturday);
+		made(picnic, sunday);
+		run('delete from party_lists where id = ?', birthday);
+		run('delete from dinners where id = ?', sunday);
+		expect(rows('party_list_dinners')).toMatchObject([
+			{ party_list_id: picnic, dinner_id: saturday }
+		]);
 	});
 });

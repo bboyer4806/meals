@@ -147,3 +147,20 @@ export function bestUnit(kind: UnitKind, base: number): KnownUnit {
 	if (base < GALLON.size) return CUP;
 	return GALLON;
 }
+
+/**
+ * A quantity worked out from others, in the unit whose range holds it for a volume or a weight, and
+ * otherwise in its own. It's rounded in that unit, dropping the floating point noise scaling, adding
+ * up and converting leave (6.5, MEA-321): rounded before converting, 1.1 + 2.2 cups would still come
+ * to 3.2999999999999994 cups.
+ */
+export function inBestUnit(
+	quantity: number,
+	unit: string | null
+): { quantity: number; unit: string | null } {
+	const known = unit === null ? undefined : knownUnit(unit);
+	if (known === undefined) return { quantity: roundQuantity(quantity), unit };
+	const base = toBase(quantity, known);
+	const best = bestUnit(known.kind, base);
+	return { quantity: roundQuantity(base / best.size), unit: best.code };
+}

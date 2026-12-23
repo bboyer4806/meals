@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	bestUnit,
 	conversionFactor,
+	inBestUnit,
 	KNOWN_UNITS,
 	knownUnit,
 	normalizeUnit,
@@ -211,5 +212,19 @@ describe('bestUnit', () => {
 		const picked = new Set<string>();
 		for (let base = 0.25; base < 2000; base += 0.25) picked.add(code('volume', base));
 		expect([...picked]).toEqual(['tsp', 'tbsp', 'cup', 'gallon']);
+	});
+});
+
+describe('inBestUnit', () => {
+	it('moves a volume or a weight to the unit whose range holds it, and keeps any other unit', () => {
+		expect(inBestUnit(4, 'tbsp')).toEqual({ quantity: 0.25, unit: 'cup' });
+		expect(inBestUnit(0.5, 'lb')).toEqual({ quantity: 8, unit: 'oz' });
+		expect(inBestUnit(40, 'cloves')).toEqual({ quantity: 40, unit: 'cloves' });
+		expect(inBestUnit(40, null)).toEqual({ quantity: 40, unit: null });
+	});
+
+	it('drops floating point noise in the unit it ends in (MEA-321)', () => {
+		expect(inBestUnit(1.1 + 2.2, 'cup')).toEqual({ quantity: 3.3, unit: 'cup' });
+		expect(inBestUnit(0.1 * 3, 'g')).toEqual({ quantity: 0.3, unit: 'g' });
 	});
 });

@@ -2,18 +2,25 @@ import { error } from '@sveltejs/kit';
 import { and, asc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import { scaleFactor } from '../../scaling.ts';
 import { normalizeName } from '../../text.ts';
-import { bestUnit, conversionFactor, knownUnit, roundQuantity, toBase } from '../../units.ts';
+import { conversionFactor, inBestUnit, roundQuantity } from '../../units.ts';
 import { db, transaction } from '../db/index.ts';
-import { groceryNeeds, items, partyAllocations, partyItems, partyLists } from '../db/schema.ts';
+import {
+	groceryNeeds,
+	items,
+	partyAllocations,
+	partyItems,
+	partyListDinners,
+	partyLists
+} from '../db/schema.ts';
 import { getDay } from './dinners.ts';
 import { getDish } from './dishes.ts';
-import { createItem, findItemByName, getItem, setDefaultStore } from './items.ts';
+import { createItem, findItemByName, setDefaultStore } from './items.ts';
 import {
 	getLine,
+	putOnList,
 	replacedByReceiving,
 	replacedWhenReceived,
 	shareFactor,
-	storeForNewLine,
 	storeForStatusChange,
 	TOLERANCE,
 	unreceiveLine,
@@ -249,10 +256,7 @@ type ScaledAmount = { amount: number | null; unit: string | null };
  * An item's amounts added up into one quantity and unit, or null when one has no amount or they
  * don't all convert to one unit: volume with volume, weight with weight, and a custom unit or a
  * count only with the same (6.5). A volume or weight is in the unit whose range holds the total
- * (6.6), as the pantry checklist's totals were (6.8), and a custom unit or a count keeps its unit.
- * The quantity is rounded to 9 decimal places in its final unit, dropping the floating point noise
- * scaling, adding up and converting leave (6.5, MEA-321): rounded before converting, 1.1 + 2.2
- * cups would still come to 3.2999999999999994 cups.
+ * (6.6), and a custom unit or a count keeps its unit.
  */
 function totalAmount(amounts: ScaledAmount[]): { quantity: number; unit: string | null } | null {
 	const first = amounts[0];
@@ -263,11 +267,7 @@ function totalAmount(amounts: ScaledAmount[]): { quantity: number; unit: string 
 		if (amount === null || factor === undefined) return null;
 		sum += amount * factor;
 	}
-	const known = first.unit === null ? undefined : knownUnit(first.unit);
-	if (known === undefined) return { quantity: roundQuantity(sum), unit: first.unit };
-	const base = toBase(sum, known);
-	const unit = bestUnit(known.kind, base);
-	return { quantity: roundQuantity(base / unit.size), unit: unit.code };
+	return inBestUnit(sum, first.unit);
 }
 
 /** A party list the household has, or a new one by this name, checked as partyListName checks it. */
@@ -327,6 +327,12 @@ export function addDinnerToPartyList(
 			'listId' in to
 				? requireList(householdId, to.listId)
 				: { id: createPartyList(householdId, to.name, now), name: to.name };
+		// The list buys what's on it for this dinner from now on (6.8, 6.20, MEA-333).
+		db()
+			.insert(partyListDinners)
+			.values({ householdId, partyListId: list.id, dinnerId })
+			.onConflictDoNothing()
+			.run();
 		const onList = new Set(
 			db()
 				.select({ itemId: partyItems.itemId })
@@ -422,54 +428,14 @@ function shareOf(allocation: Allocation): number {
 	return allocation.quantity * shareFactor(allocation.partyUnit, allocation.lineUnit);
 }
 
-/**
- * Puts some of a party item on Groceries: onto the oldest To Order line for its item in a unit that
- * its own converts to, or else onto a new line at the item's usual store (6.3, 6.15). Ordered lines
- * aren't changed, as an order was placed (2.3).
- */
+/** Puts some of a party item on Groceries (putOnList), as a part of its line that's for the party. */
 function allocate(
 	householdId: number,
 	thing: { id: number; itemId: number; unit: string | null },
 	quantity: number,
 	now: number
 ): void {
-	const line = db()
-		.select({ id: groceryNeeds.id, quantity: groceryNeeds.quantity, unit: groceryNeeds.unit })
-		.from(groceryNeeds)
-		.where(
-			and(
-				eq(groceryNeeds.householdId, householdId),
-				eq(groceryNeeds.itemId, thing.itemId),
-				eq(groceryNeeds.status, 'to_order')
-			)
-		)
-		.orderBy(asc(groceryNeeds.id))
-		.all()
-		.find((candidate) => conversionFactor(thing.unit, candidate.unit) !== undefined);
-	let needId: number;
-	if (line) {
-		db()
-			.update(groceryNeeds)
-			.set({ quantity: roundQuantity(line.quantity + quantity * shareFactor(thing.unit, line.unit)) })
-			.where(and(eq(groceryNeeds.id, line.id), eq(groceryNeeds.householdId, householdId)))
-			.run();
-		needId = line.id;
-	} else {
-		const item = getItem(householdId, thing.itemId);
-		needId = db()
-			.insert(groceryNeeds)
-			.values({
-				householdId,
-				itemId: thing.itemId,
-				quantity: roundQuantity(quantity),
-				unit: thing.unit,
-				storeId: storeForNewLine(householdId, item, 'usual'),
-				status: 'to_order',
-				createdAt: now
-			})
-			.returning({ id: groceryNeeds.id })
-			.get().id;
-	}
+	const needId = putOnList(householdId, thing.itemId, { quantity, unit: thing.unit }, now);
 	db().insert(partyAllocations).values({ householdId, partyItemId: thing.id, needId, quantity }).run();
 }
 

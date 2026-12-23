@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { COLLAPSED_COOKIE } from '#lib/groceries.ts';
 import { requireHousehold } from '#lib/server/auth/guards.ts';
 import { getHousehold } from '#lib/server/data/households.ts';
-import { listPickerItems } from '#lib/server/data/items.ts';
+import { getItem, getOnHand, listPickerItems } from '#lib/server/data/items.ts';
 import {
 	addNeed,
 	deleteLine,
@@ -22,11 +22,27 @@ import {
 	type LineChanges,
 	type GroceryLine
 } from '#lib/server/data/needs.ts';
+import {
+	addPlannedNeeds,
+	answerConversion,
+	answerOnHand,
+	listPlannedNeeds
+} from '#lib/server/data/planned-needs.ts';
 import { countQuestions } from '#lib/server/data/stock.ts';
 import { listStores, withNewStore } from '#lib/server/data/stores.ts';
 import { needsTour, recordTourSeen } from '#lib/server/data/tour.ts';
-import { attempt, id, idList, nameField, optionalText, parseForm, quantity } from '#lib/server/forms.ts';
+import {
+	attempt,
+	conversionForm,
+	id,
+	idList,
+	nameField,
+	optionalText,
+	parseForm,
+	quantity
+} from '#lib/server/forms.ts';
 import { assignStandardImages } from '#lib/server/standard-images.ts';
+import { showOnHand } from '#lib/stock.ts';
 
 type LineGroup = {
 	key: string;
@@ -57,7 +73,8 @@ export function load({ locals, cookies }) {
 	const user = requireHousehold(locals);
 	const household = getHousehold(user.householdId);
 	const stores = listStores(user.householdId);
-	const lines = listActiveLines(user.householdId, household.timeZone, Date.now());
+	const now = Date.now();
+	const lines = listActiveLines(user.householdId, household.timeZone, now);
 
 	// "No store" first, since those lines still need one; then each store by name.
 	const groups: LineGroup[] = [];
@@ -75,6 +92,8 @@ export function load({ locals, cookies }) {
 		collapsed: cookies.get(COLLAPSED_COOKIE)?.split('.') ?? [],
 		stores,
 		items: listPickerItems(user.householdId),
+		// What planned dinners need beyond what's on hand and on the list (design 6.8, MEA-333).
+		planned: listPlannedNeeds(user.householdId, household.timeZone, now),
 		// How many items Items asks about, which the list links to (design 6.20).
 		questions: countQuestions(user.householdId),
 		// The first-time tour lives here, since the layout can't have the action that ends it
@@ -143,6 +162,28 @@ const markAllSchema = z.object({
 		.max(1000, 'Too many items to mark at once. Mark some items individually, then try again.')
 		.pipe(idList)
 });
+
+/** How much is on hand of an item that isn't counted yet, 0 for none (design 6.8). */
+const onHandSchema = z.object({
+	id,
+	quantity: z
+		.string()
+		.trim()
+		.min(1, 'Enter how much is on hand')
+		.pipe(
+			z.coerce
+				.number<string>('Enter an amount of 0 or more')
+				.min(0, 'Enter an amount of 0 or more')
+				.max(10_000, 'Enter a smaller amount')
+		),
+	unit
+});
+
+/** What an answer about planned dinners made of its item, as Items says it. */
+function answered(householdId: number, itemId: number) {
+	const { name } = getItem(householdId, itemId);
+	return { action: 'planned', message: `${name}: ${showOnHand(getOnHand(householdId, itemId))}.` };
+}
 
 export const actions = {
 	add: async ({ locals, request }) => {
@@ -278,6 +319,53 @@ export const actions = {
 		const parsed = parseForm(z.object({ id }), await request.formData(), 'line');
 		if ('failure' in parsed) return parsed.failure;
 		return attempt('line', () => deleteLine(user.householdId, parsed.data.id));
+	},
+
+	// Add all sends the items its question counted, and adds only those (design 6.2, 6.8).
+	addPlanned: async ({ locals, request }) => {
+		const { householdId } = requireHousehold(locals);
+		const parsed = parseForm(z.object({ ids: idList }), await request.formData(), 'planned');
+		if ('failure' in parsed) return parsed.failure;
+		const { timeZone } = getHousehold(householdId);
+		const added = addPlannedNeeds(householdId, timeZone, parsed.data.ids, Date.now());
+		const message =
+			added === 0
+				? "Nothing was added, as there's enough of everything now."
+				: `Added ${added} ${added === 1 ? 'item' : 'items'} to the list.`;
+		return { action: 'planned', message };
+	},
+
+	onHand: async ({ locals, request }) => {
+		const { householdId } = requireHousehold(locals);
+		const parsed = parseForm(onHandSchema, await request.formData(), 'planned');
+		if ('failure' in parsed) return parsed.failure;
+		const { id: itemId, ...stock } = parsed.data;
+		return attempt('planned', () => {
+			answerOnHand(householdId, itemId, stock);
+			return answered(householdId, itemId);
+		});
+	},
+
+	alwaysHave: async ({ locals, request }) => {
+		const { householdId } = requireHousehold(locals);
+		const parsed = parseForm(z.object({ id }), await request.formData(), 'planned');
+		if ('failure' in parsed) return parsed.failure;
+		return attempt('planned', () => {
+			answerOnHand(householdId, parsed.data.id, 'always');
+			return answered(householdId, parsed.data.id);
+		});
+	},
+
+	convertPlanned: async ({ locals, request }) => {
+		const { householdId } = requireHousehold(locals);
+		const parsed = parseForm(conversionForm, await request.formData(), 'planned');
+		if ('failure' in parsed) return parsed.failure;
+		const { id: itemId, ...conversion } = parsed.data;
+		const { timeZone } = getHousehold(householdId);
+		return attempt('planned', () => {
+			answerConversion(householdId, timeZone, itemId, conversion, Date.now());
+			return answered(householdId, itemId);
+		});
 	},
 
 	// Done, Skip or Escape ends the tour for good (design 7, "Tour").

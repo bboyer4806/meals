@@ -18,9 +18,9 @@ A phone-first website where households manage three connected things:
 - **Recipes:** ingredients, steps, notes, a photo and nutrition. Recipes scale to any
   number of servings, with unit conversion.
 - **Menu:** one dinner per day: cooking at home, eating out, bringing a dish, or
-  leftovers. Dinners are made of dishes from the recipe collection. A pantry checklist
-  built from the coming week's dinners shows what's needed, and anything missing goes
-  onto the grocery list (hidden for now; 6.8).
+  leftovers. Dinners are made of dishes from the recipe collection. Groceries shows what the
+  coming week's dinners need beyond what's on hand, and a button puts it on the grocery
+  list (6.8).
 
 Several households use the site, and each sees only its own data. Sign-in is with
 Google and is invite-only.
@@ -35,19 +35,19 @@ Google and is invite-only.
    steps are labeled "Recipe"; a photo, tags, times or notes alone don't count. Until
    MEA-298, dishes with neither were labeled "No recipe" instead, which was most of the list
    once every household started with 80 dishes by name only (6.18).
-2. **Checklist totals are shown in one unit.** The Q32c example said "1 cup + 2 tbsp".
-   Totals use the same display rule as scaled amounts ("1 1/8 cups"), and each line
-   lists the amount for each recipe underneath ("1 cup for Pound cake, Tue" and
-   "2 tbsp for Pan sauce, Thu"), so the breakdown is still visible.
+2. **What dinners use is totaled in one unit.** The Q32c example said "1 cup + 2 tbsp".
+   A total is in the unit a scaled amount would be in (6.6), as a decimal like what's on
+   hand: "1.13 cups". Until MEA-333 it was the pantry checklist's, with the amount for each
+   recipe listed under it (6.8).
 3. **Step warnings skip times and temperatures.** Q34 flags scaled steps that contain
    numbers. Without an exception, "Bake 25 to 30 minutes at 350°F" would be flagged in
    almost every recipe, and a warning that is always on gets ignored.
 
 ### 2.2 Additions (all kept)
 
-1. **"Always have" on an item.** Items like water or salt are left off pantry
-   checklists (6.8). Without this, water shows up on every checklist. How much of them is
-   on hand is never counted or asked about either (6.20).
+1. **"Always have" on an item.** Items like water or salt are left out of what planned
+   dinners need (6.8). Without this, Meals would ask about water whenever a recipe uses it.
+   How much of them is on hand is never counted either (6.20).
 2. **"Move to another date" on a dinner.** For "we didn't make Tuesday's dinner, let's
    do it Wednesday". A date's dinners move together (6.9); if the other date already has
    dinners, the two dates swap them. Move, beside the date at the top of the page, opens it (7).
@@ -74,8 +74,8 @@ Grocery list:
 
 Households and accounts:
 
-- A household has a time zone, so "today" is right for the menu, the checklist and
-  "received today". It's filled from the browser at setup and can be changed.
+- A household has a time zone, so "today" is right for the menu, what planned dinners need
+  and "received today". It's filled from the browser at setup and can be changed.
 - After the first sign-in for a new household, a setup page asks for the household
   name, usual servings and time zone.
 - Members can remove other members but not themselves. This prevents someone locking
@@ -109,8 +109,8 @@ Backups:
 | Q1    | Item catalog           | One catalog per household, used by the grocery list and by recipe ingredients. Typing suggests existing items first.                            |
 | Q2    | Dishes and recipes     | One record. Recipe details are optional.                                                                                                         |
 | Q3    | Reusing dinners        | No saved meals. You copy a past dinner instead.                                                                                                  |
-| Q4    | Missing ingredient     | Added to the grocery list with quantity 1 and the recipe amount in the note.                                                                    |
-| Q5    | Pantry checklist       | Built from a range of menu dates (default: the next 7 days), or from one recipe. The same ingredient is combined across recipes.                |
+| Q4    | Missing ingredient     | Was added to the grocery list as 1, with the recipe amount in the note. Since MEA-333, as how much dinners are short of (6.8).                  |
+| Q5    | Pantry checklist       | Was built from menu dates or a recipe. Since MEA-333, Groceries shows what the next 7 days' dinners need beyond what's on hand (6.8).           |
 | Q6    | Inventory              | None at first. Since MEA-329, Items shows how much of each of the household's items is on hand. Shopping adds to it and cooking uses it (6.20).  |
 | Q7    | Users                  | Multiple households, each seeing only its own data.                                                                                              |
 | Q8    | Sign-in                | Google.                                                                                                                                          |
@@ -143,10 +143,10 @@ Backups:
 | Q31b  | Nutrition fields       | Calories, protein, carbs and fat per serving, entered by hand.                                                                                   |
 | Q32   | Scaled amounts         | Kitchen fractions, converted to friendlier units within volume or within weight.                                                                 |
 | Q32b  | Units                  | A list of known US units, plus custom units that scale but don't convert.                                                                        |
-| Q32c  | Checklist combining    | Amounts in different units are combined using conversion.                                                                                        |
+| Q32c  | Combining amounts      | Amounts in different units are combined using conversion.                                                                                        |
 | Q33   | Odd amounts            | No amount means no scaling. Counts show the exact fraction.                                                                                      |
 | Q34   | Amounts in steps       | Scaled steps that contain numbers get a warning.                                                                                                 |
-| Q35   | Checklist state        | Saved and shared within the household.                                                                                                           |
+| Q35   | Checklist state        | Was saved and shared within the household. Nothing is checked off since MEA-333 (6.8).                                                           |
 | Q36   | Cooking                | A cooking view and a print layout.                                                                                                               |
 | Q37   | Importing from a URL   | A later phase.                                                                                                                                   |
 | Q37b  | Existing data          | None. Starting fresh.                                                                                                                            |
@@ -437,7 +437,8 @@ src/lib/                  used by browser and server; no database access
   recipe-merge.ts         review and apply what Import from a link changes on Edit recipe (7)
   units.ts                known units, spellings, conversion, display ranges
   scaling.ts              scale one ingredient amount
-  stock.ts                add to and take from what's on hand, in any unit (6.20)
+  stock.ts                add to and take from what's on hand, in any unit (6.20), and tell what
+                          planned dinners are short of (6.8)
   steps.ts                find numbers in steps that won't scale
   recipe-view.ts          times, servings, sections, nutrition and ratings on the recipe pages (7)
   photo-resize.ts         resize a photo in the browser before upload (2.3)
@@ -468,8 +469,8 @@ src/lib/server/
   origin.ts               refuse forms sent from other sites (4.5)
   body-size.ts            refuse request bodies over 64 KB, but for forms that send files (4.5)
   data/                   one module per area: households, stores, items, stock, needs,
-                          party-lists, dishes, dinners, dinner-stock, requests, reports, tour,
-                          whats-new.
+                          party-lists, dishes, dinners, dinner-stock, planned-needs, requests,
+                          reports, tour, whats-new.
                           Operations on household-owned data take householdId first.
                           Operations for the setup page (6.1), where a person creates or joins
                           a household, and on a person's tour and What's new state (7) take the
@@ -600,6 +601,10 @@ list itself rather than received on Groceries, in its unit), `created_at` (6.15)
 line's). It's received when its line is. Its id gives the order it was added to Groceries.
 Removing the party item or deleting the line deletes it (6.15).
 
+**party_list_dinners** (the dinners a party list was made from, with Add to party list):
+`party_list_id`, `dinner_id` (unique per list). Deleting the list or clearing the dinner deletes
+it. Lists made before MEA-333 have none (6.15).
+
 **dishes** (dishes and recipes are one table; Q2): `name` (unique per household,
 ignoring case), `servings` (at least 1), `prep_minutes`, `cook_minutes`, `steps` (text,
 one step per line), `notes`, `source` (a URL or a book), `photo_key`, `calories`,
@@ -638,13 +643,6 @@ hand or by adding it to a date; empty while it's active; MEA-245), `asked_by` (w
 as it was when it was completed, so the history still names them after they're removed; empty
 while it's active) (6.12).
 
-**pantry_checklists:** at most one per household (Q35). Either `start_date` and
-`end_date` (from the menu), or `dish_id` and `servings` (from one recipe). `created_at`.
-
-**pantry_marks:** `checklist_id`, `item_id` (unique per checklist), `state` (`have` or
-`need`), `need_id` (the grocery line that a Need created; deleting that line also clears
-the mark).
-
 **ai_connections** (an AI assistant's connection; 6.17): `client_id` (random, unique, the OAuth
 client it registered as), `secret_hash` (SHA-256 of its client secret; empty for a client without
 one), `platform` (`chatgpt` or `claude`, from its redirect addresses), `redirect_uris`,
@@ -662,14 +660,14 @@ with an image, also has the key of the image stored for it), `status` (`pending`
 (24 hours later), `decided_at`.
 
 How they connect: a household has users, invites, stores, items, grocery lines, party lists,
-dishes, dinners, requests and at most one checklist. A request points at the member who asked (a
-completed one only until they're removed) and, for a dish, its recipe. A rating points at a
-dish and, until they're removed, the member who rated it. A grocery line points at an item and
-a store. A party list has party items, which point at items, and a party item's allocations
-point at grocery lines. An ingredient points at a dish and an item. A dinner has dishes through
-`dinner_dishes`. A mark points at a checklist, an item and sometimes a grocery line. The AI
-tables belong to no household: a connection points at the admin who allowed it, and its tokens
-and proposals at it, so revoking it deletes them too.
+dishes, dinners and requests. A request points at the member who asked (a completed one only until
+they're removed) and, for a dish, its recipe. A rating points at a dish and, until they're removed,
+the member who rated it. A grocery line points at an item and a store. A party list has party
+items, which point at items, and a party item's allocations point at grocery lines. It's joined to
+the dinners it was made from through `party_list_dinners`. An ingredient points at a dish and an
+item. A dinner has dishes through `dinner_dishes`. The AI tables belong to no household: a
+connection points at the admin who allowed it, and its tokens and proposals at it, so revoking it
+deletes them too.
 
 ## 6. Rules
 
@@ -888,9 +886,9 @@ for any line leaving To Order.
   0.313 lb and leave 0.0005 lb behind when the party's part is checked off (MEA-92). What rounding
   leaves on hand of an item that's all used up, such as by three dinners of a third each, up to a
   millionth of its unit, is none left (6.20, MEA-332).
-- The grocery list, party lists, Grocery History, what's on hand on Items and a recipe's nutrition
-  show numbers to 2 decimal places, without trailing zeros (1.5, 0.33), and one above zero as at
-  least 0.01, never 0 (MEA-92).
+- The grocery list, party lists, Grocery History, what's on hand on Items, what planned dinners
+  need (6.8) and a recipe's nutrition show numbers to 2 decimal places, without trailing zeros
+  (1.5, 0.33), and one above zero as at least 0.01, never 0 (MEA-92).
 - Known units (Q32b) and how much each holds:
 
   | Volume | Holds   | Weight | Holds |
@@ -907,7 +905,8 @@ for any line leaving To Order.
   "ounces", "lbs", "pounds" and so on). Anything else is a custom unit (clove, can,
   pinch, g).
 - Volume and weight are never converted into each other, but for what's on hand of an item with a
-  conversion of its own that says how they do (6.20, MEA-331).
+  conversion of its own that says how they do (6.20, MEA-331), and what planned dinners need of it
+  (6.8).
 - An amount with no unit is a count ("3" eggs).
 
 ### 6.6 Scaling and display
@@ -937,8 +936,8 @@ for any line leaving To Order.
   says "egg". Any other name shows as stored: a count above 1 (2 Eggs), an amount with a unit
   (1 cup Eggs), no amount (Eggs), and an item with no singular listed, such as Asparagus, or
   Kidney Beans, which come by the can, not the bean. The item keeps its name everywhere else.
-- Checklist totals (section 6.8) always use the ranges above, because a total can combine
-  several recipes. The per-recipe amounts listed under a total follow the rules above.
+- What planned dinners use of an item (6.8) is always in the unit whose range holds it, also at the
+  recipes' own servings, because it can combine several recipes.
 
 | Entered          | Scale  | Shown      |
 | ---------------- | ------ | ---------- |
@@ -962,35 +961,43 @@ contains a number. Numbers that are times or temperatures don't count: those fol
 minutes" (Q34, change 2.1.3). A whole number from 100 through 600 immediately after "oven to",
 "preheat to", "bake at" or "roast at" also counts as a temperature, regardless of case (MEA-212).
 
-### 6.8 Pantry checklist
+### 6.8 What planned dinners need
 
-**Hidden for now.** The pantry check is too much functionality for the value it gives right
-now, so nothing leads to it: no "Check pantry" on the menu or a recipe, no link in the More
-menu, and `/pantry` and its actions are not found. Its code and tests were removed (MEA-125)
-and will be rebuilt if the check comes back. Its tables stay, so a household's check in
-progress stays stored, and grocery lines that Need added stay on the list. Items shows Always
-have (addition 2.2.1) again since MEA-329, for what's on hand (6.20). The rest of this section
-describes it as built.
+Groceries shows what to buy for the dinners planned in the next 7 days (7, Grocery list). It's
+worked out from what's on hand (6.20) each time the page loads, so nobody goes through the recipes
+marking what they have (MEA-333). It takes the place of the pantry checklist, where they did (Q5,
+Q35). MEA-125 removed the checklist's code, and MEA-333 its tables. Grocery lines that its Need
+added stay on the list.
 
-- A household has at most one checklist. It's shared by the household's members, and its
-  check marks are saved (Q35).
-- It's started from the menu with a date range (default: today through 6 days from
-  today; Q5), or from a recipe at the servings shown. Starting a new one replaces the
-  current one, after confirmation if anything is checked. "Start over" clears the marks.
-- The lines are worked out from the current menu and recipes each time the checklist
-  opens, so menu changes show up. Marks are stored per item.
-- There's one line per item. Each line shows a total for each kind of amount: volume,
-  weight, each custom unit, counts, and "no amount" (Q32c). Under the totals, the amount
-  for each dish and day.
-- Items marked Always have are left out (addition 2.2.1).
-- Items with a To Order or Ordered line show "On list" with the status, and need no
-  action.
-- Every other line has **Have** and **Need**. Need adds a grocery line right away (Q4):
-  quantity 1, the item's default store, and a note such as "1 1/8 cups for Pound cake
-  (Tue), Pan sauce (Thu)". Undoing Need deletes that line if it's still To Order.
-- Dishes in the range with no ingredients are listed at the bottom ("Rolls, Tue") so they
-  aren't forgotten.
-- Eating out and Leftovers dinners add nothing.
+- It covers dinners from today through 6 days from today (Q5), in the household's time zone (2.3).
+  Today's count, since what they use comes off what's on hand the day after (6.20).
+- What the dinners use of an item is added up across their recipes, at each dinner's servings (6.6).
+  As when dinners come off what's on hand, Eating out and Leftovers use nothing, and neither does an
+  ingredient without an amount or an item marked Always have (2.2.1). An archived item counts like
+  any other (6.10). An item on a party list made from one of the dinners is left out of what that
+  dinner uses, since the list buys it (6.15).
+- An item is short by what the dinners use, less what's on hand and what's on the list for it. A
+  line counts while it's To Order or Ordered, except its parts for party lists, which the party uses
+  (6.15). An amount that waits for a conversion counts too, to add or to take off (6.20).
+- What it's short by is in the unit it's counted in and rounds up to a whole number of it, so
+  0.37 gal shows as 1 gal. Units convert as what's on hand does, through the item's own conversions
+  and with a unit and its plural as one (6.20). None left is the same in any unit, so then it's in
+  the first of these that everything the dinners use converts to: that unit, the unit the item was
+  last on the list in, and the recipes' own, picked as in 6.6.
+- **Not counted** isn't none. When the dinners use more of such an item than is on the list, Meals
+  asks how much is on hand. None and Always have take one tap. Any other amount is typed, with its
+  unit filled in, picked as for an item with none left. An answer counts the item as its sheet on
+  Items does (6.20). It's refused once the item has an amount or Always have, so one from a page
+  that's out of date never changes what someone else said or received since: "Eggs is set already:
+  6 on hand".
+- **Units that don't convert.** With 1 bag on hand and dinners that use 2 lb, Meals asks how they
+  convert, and keeps the answer as one of the item's conversions, as it does on Items (6.20), so it
+  asks once. It doesn't ask about what's on the list or waiting when there's enough without it.
+- **Add all** puts what's short on the list, and nothing goes on it otherwise, so a line someone
+  deletes doesn't come back by itself. It asks first ("Add 3 items to the list?") and adds only the
+  items it counted, as much of each as it's short by then. As with Add all to Groceries on a party
+  list (6.15), an item joins its oldest To Order line in a unit that converts, or goes on a new line
+  at its usual store (Q18), and never joins an Ordered line. What's on the list is no longer short.
 
 ### 6.9 Dinners and reuse
 
@@ -1076,13 +1083,14 @@ back, and when the device's connection comes back. The line goes once the page g
 the server, from a later return, a save or another page, and an earlier check that gives up
 afterward doesn't bring it back. A page that did reload doesn't reload again when the connection
 comes back. If two people change the same thing, the last save wins, but an item's sheet changes
-what's on hand only where it was changed there (6.20, MEA-330).
+what's on hand only where it was changed there (6.20, MEA-330), and Groceries takes an answer about
+how much is on hand only while there's none (6.8).
 
 A change on the Grocery list, Grocery History, Items, Household or a recipe that gets no answer from Meals, such as
 a line's circle tapped with one bar of signal, leaves the page as it is, with any open sheet and
 what was typed, and says "Couldn't reach Meals. Check your connection and try again." where that
-form shows its other messages: beside the line, in its sheet, under the add bar, or in the store's
-group for Mark all (MEA-111). An error page from something in between, such as a proxy, counts as
+form shows its other messages: beside the line, in its sheet, under the add bar, in the store's
+group for Mark all, or by the item or button in For planned dinners (MEA-111). An error page from something in between, such as a proxy, counts as
 no answer. An unexpected error from Meals itself says "Something went wrong. Please try again."
 instead. Either way the page doesn't reload, since that needs the server too. Tried it goes back
 to what's saved, as the stars and Request still show it, so tapping it again tries again.
@@ -1327,6 +1335,13 @@ shows on both.
   which list, with a link to it ("Added 5 things to Party Sat Dec 6."), names the things on it as 1
   ("Salt is on the list as 1. Set how much the party needs there."), and names the items that were
   already on it and the archived ones, which are restored on Items.
+- Meals keeps which dinners a list was made from (MEA-333). The list buys what's on it, so what such
+  a dinner uses of those items isn't part of what planned dinners need (6.8), and doesn't come off
+  what's on hand once its date passes (6.20). It goes by item, whatever the amounts, and by what's
+  on the list at the time, so once a thing is removed from the list, or the list is deleted, the
+  dinner uses it like any other dinner does. A dinner moved to another date stays with its list, and
+  a copy of it has none. A list made before MEA-333 doesn't have its dinner until the dinner is added
+  to it again.
 - **Add to Groceries** on a thing puts what it still needs on the grocery list: its quantity, less
   what's bought and what's on the grocery list for it already, so adding it again adds nothing.
   **Add all to Groceries** asks first ("Add 3 items to Groceries?"), adds what each thing it
@@ -1439,8 +1454,7 @@ assistant can connect, and nobody but the admin can connect one.
   (6.20), the grocery list and its history, recipes with their ingredients and ratings, the menu,
   requests and party lists, each by the household's id, and the invites to start new households.
   They read through the data layer, as the pages do, so they never give sign-in details: no
-  sessions, Google account IDs, tokens or secrets. The pantry check is hidden (6.8), so its data
-  isn't read. Times are given in ISO 8601.
+  sessions, Google account IDs, tokens or secrets. Times are given in ISO 8601.
 - **Proposing.** `propose_changes` takes a summary and up to 50 changes, each to one household, of
   these kinds and no others: changing the household's settings; adding, renaming, archiving or
   restoring a store; adding an item to the catalog (New items, below), renaming an item or
@@ -1579,8 +1593,8 @@ apart at a glance when browsing Recipes and planning dinners (MEA-259).
 
 Items shows how much of each of the household's own items is on hand (MEA-329). It grows as the
 household shops (MEA-330), whatever units it shops in (MEA-331), and shrinks as it cooks (MEA-332).
-There's no counting day: an item isn't counted until someone says how much of it there is, or it's
-received.
+There's no counting day: an item isn't counted until someone says how much of it there is, as when
+Groceries asks because a planned dinner uses it (6.8), or it's received.
 
 - Each of the household's own items has an amount on hand, is Not counted, as every item starts, or
   is one the household always has (2.2.1). An amount is 0 or more, with an optional unit of up to
@@ -1589,7 +1603,8 @@ received.
 - An Always have item, such as water or salt, has no amount and is never asked about. Marking an
   item Always have clears its amount, which nobody would keep up to date from then on, so an item
   unmarked later is Not counted.
-- People set all of this on the item's sheet on Items (7), where an amount can be at most 10,000.
+- People set all of this on the item's sheet on Items (7), or by answering Groceries when it asks
+  (6.8). An amount can be at most 10,000.
   Clearing the amount makes the item Not counted, and its unit goes with it. It all stays when the
   item is renamed, archived or restored.
 - An amount shows with its unit to match (MEA-331). A common word unit takes the singular for 1 or
@@ -1608,20 +1623,21 @@ received.
   (MEA-331). One the household always has stays that way.
 - An item can have conversions between its units, such as 1 cup = 4.25 oz for flour, or without a
   unit, which counts the item, 1 onion = 1 cup (MEA-331). They're only for what's on hand of that
-  item: recipes and the lists never use them. An amount goes through as many of them as it takes,
-  either way, together with what converts for every item (6.5), so with that one, 5 lb of flour is
-  18.82 cups. One between units that convert already is refused ("Meals already converts between
-  those units"), so no amount converts two ways. To change one, someone removes it and adds it
-  again. Removing one leaves what's on hand as it is. They stay when the item is renamed, archived,
-  restored, counted again or marked Always have.
+  item and what planned dinners need of it (6.8): recipes and the lists never use them. An amount
+  goes through as many of them as it takes, either way, together with what converts for every item
+  (6.5), so with that one, 5 lb of flour is 18.82 cups. One between units that convert already is
+  refused ("Meals already converts between those units"), so no amount converts two ways. To change
+  one, someone removes it and adds it again. Removing one leaves what's on hand as it is. They stay
+  when the item is renamed, archived, restored, counted again or marked Always have.
 - An amount to add or take off waits while its unit doesn't convert to the one on hand (MEA-331),
   and what's on hand doesn't change. Nobody needs to be there when it comes: Items asks how the unit
   converts (7) for as long as it takes, about one unit of an item at a time, the one that has waited
   longest first. The answer is kept as one of the item's conversions, so Meals asks once, and it
   makes every change that was waiting and now converts, in the order they came. An answer that still
   leaves the amount without a way to convert is refused, such as one from cups to grams about lb
-  ("That doesn't say how to convert lb to cups"). Adding the conversion on the item's sheet answers
-  it too. An amount that does convert doesn't wait behind one that doesn't.
+  ("That doesn't say how to convert lb to cups"). Adding the conversion on the item's sheet, or on
+  Groceries when a planned dinner needs it (6.8), answers it too. An amount that does convert
+  doesn't wait behind one that doesn't.
 - An amount also stops waiting once none of the item is left, when one to add brings its own unit
   and there's nothing to take one off; when its line is undone; when its dinner is cleared, or
   changed to use less (MEA-332); and when someone changes the amount on hand, clears it or marks the
@@ -1643,17 +1659,17 @@ received.
   so nobody sees or changes an amount that a past dinner has yet to come off. That's done for the
   one household, so a failure in it never affects another. Only Cooking at home and Bringing a dish
   dinners have dishes (6.9), so Eating out and Leftovers take nothing off. Neither does an
-  ingredient without an amount, or an item that's Not counted or Always have. The amount never goes
-  below 0, and one in a unit that doesn't convert waits, as above. A party planned as a dinner (6.9)
-  takes its ingredients off like any other, though what was bought for its party list was never
-  added.
+  ingredient without an amount, an item that's Not counted or Always have, or one on a party list
+  made from the dinner, as what's bought for that is never added (6.15, MEA-333). The amount never
+  goes below 0, and one in a unit that doesn't convert waits, as above.
 - Changing a dinner whose date has passed changes what's on hand to match: its dishes, its servings
   or its type, copying another onto it, clearing it or moving it. What it uses more of comes off,
   and what it uses less of goes back. The dinner keeps what it took, so no more goes back than came
   off: when it used 6 cups and there were 3, clearing it puts back 3. A dinner planned on a date
   that has passed, or moved there, takes its ingredients off at once. One moved to a date still to
   come puts back what it took until that date passes. Changing a recipe changes nothing on hand by
-  itself, and a later change to a past dinner goes by the recipe as it is then.
+  itself, and neither does putting a past dinner on a party list, or changing or deleting its list
+  (MEA-333). A later change to a past dinner goes by the recipe and the list as they are then.
 - Counting an item settles it (MEA-332): the count already reflects what the dinners before it used,
   so changing one of those doesn't change that item. They're the dinners whose dates had passed when
   it was counted, so that day's own still comes off the day after. Groceries that start the count of
@@ -1709,7 +1725,6 @@ header does.
 | Menu             | `/menu`                              | See below.                                                                                                                           |
 | Dinner           | `/menu/[date]`                       | See below.                                                                                                                           |
 | Completed requests | `/menu/completed`                  | "‹ Menu", which goes to this week, then the completed requests newest first (6.12), or "No completed requests yet.", each with its dish, linked to its recipe, or "Eating out" and the restaurant's name, then its note and "Asked by", each on a line of its own, then "Completed" and the date, such as "Completed Sat, Nov 7" (with the year when it isn't this year), and no buttons. The link under the Menu's Requests opens it (MEA-316). |
-| Pantry checklist | `/pantry`                            | Section 6.8. Hidden for now: nothing leads to it, and the page is not found.                                                         |
 | Reports          | `/reports`                           | See below.                                                                                                                           |
 | Household        | `/household`                         | Name, usual servings and time zone, listed as on setup (6.1, MEA-308), where what's typed stays until Save, also when the page's data reloads (6.11, MEA-130), and each Save says "Saved.", which screen readers hear every time (MEA-172); members; invites; stores, where the store name or Add keeps focus once a store is added, for the next one (MEA-167). |
 | What's new       | `/whats-new`                         | See below.                                                                                                                           |
@@ -1791,18 +1806,18 @@ try again." for any other error, as a form says (6.11). Below it, an error Meals
 isn't valid. Start connecting again from ChatGPT or Claude.", and an unexpected error shows its
 Error ID (4.5). Neither a 404 nor an unexpected error shows SvelteKit's own message, which would
 repeat the heading ("Not found") or be technical ("Internal Error"). An address that matches no
-page, such as `/nope` or the hidden `/pantry`, a screen outside the app, such as Connect an
-assistant, and an error loading the header itself get the same words on a plain page without the
-header and tabs, with Back to Meals below them.
+page, such as `/nope`, a screen outside the app, such as Connect an assistant, and an error loading
+the header itself get the same words on a plain page without the header and tabs, with Back to Meals
+below them.
 
 **Grocery list.** On a phone, its first screen holds the lines still to get and a quick way to add
 one, and what's used now and then is smaller or further down (MEA-313): on a 412 × 915 screen, a
 list with 3 lines without a store and a store with 5 to order and 2 ordered shows its first 7 lines
 whole. On a computer, too, it's one column. Printing includes every store, even collapsed groups,
-with boxes to tick, and leaves out the editing controls, ⋯ and the links. The store picker and
-line editor can create a store when saving the line. Items, Grocery History and Party lists, which
-open those screens, follow the list: after the last store's group, or after "Nothing on the list"
-when it's empty. Items and Grocery History are in More too. Above them, while Items asks how units
+with boxes to tick, and leaves out the editing controls, ⋯, For planned dinners and the links. The
+store picker and line editor can create a store when saving the line. Items, Grocery History and
+Party lists, which open those screens, follow the list: after the last group, or after "Nothing on
+the list" when there's none. Items and Grocery History are in More too. Above them, while Items asks how units
 convert (6.20), "Answer 2 questions about what's on hand" opens Items. It counts the active items
 asked about. It's after the list too, since receiving a line can bring it, and the lines don't move
 under the next tap (MEA-331). An add bar at the top: until something
@@ -1892,6 +1907,30 @@ the line stays in its group and says why beside it, as its circle does: that Mea
 reached, that someone else archived the store, with the list then as it is now (6.11), or for a
 line someone else deleted, "This line is no longer on the list." (MEA-136). Received lines don't
 drag. With a keyboard or a screen reader, a line's sheet changes its store.
+
+**For planned dinners** is a group of its own after the last store's, with what the next 7 days'
+dinners need beyond what's on hand and on the list (6.8, MEA-333). It shows while they need
+something, and then to say what was just added or set. It's after the list so that no line moves
+under a tap as it changes. Its heading says how many items it has, it folds as a store's group does,
+and printing leaves it out, since nothing in it is on the list yet.
+
+- First come the items to buy, each with its image or an empty square, its name, how much to buy, and
+  what that goes by: "Milk 1 gal", and under it "0.5 gal on hand, dinners use 0.87 gal". What's on
+  the list and what waits for a conversion come between those two: "1 bag on hand, 1 bag on the list,
+  dinners use 3 bags". **Add all to the list**, under the items, asks first and then says how many it
+  added ("Added 3 items to the list.").
+- "How much is on hand?" lists the items that aren't counted, each with **None**, **Always have**,
+  and an amount and unit with Save, which go under the two buttons where there's no room beside them,
+  as on a phone.
+- "How do these convert?" lists the items whose units need a conversion, each with the form that asks
+  it on Items (below).
+
+An answer shows right away. The item joins the ones to buy, or goes when there's enough of it, and
+under the group's heading it says what was set, as Items does: "Eggs: 0 on hand." An answer that
+isn't taken says why beside its item, and what was typed stays (6.11). Focus goes on to the next
+question of the same kind (MEA-167): to its None after None or Always have, so a phone doesn't open
+its keyboard, and to its amount after an amount is saved. After the last one, and after Add all, it
+goes to the group's heading.
 
 **Grocery History.** Each line shows its item's image, its name and amount, keeping the amount's
 number and unit together, as "1 bunch", then its store under the name and its note under that, so
@@ -2170,9 +2209,8 @@ rated", since the card's heading already says Ratings. Tapping a star updates it
 while nobody has rated there's no Everyone. Showing who rated is an exception to section 12, for
 this list only; the Recipes list still shows only the household's average.
 **Print** and **Archive** share the last row, after a line. Print shows for a recipe with
-ingredients or steps, and Archive, which asks first, on a recipe that isn't archived ("Check
-pantry" is hidden for now; 6.8). Print uses a print layout of this page at the current servings:
-the whole photo, the name, tags, times, "Serves 6" in the servings control's place, ingredients,
+ingredients or steps, and Archive, which asks first, on a recipe that isn't archived. Print uses a
+print layout of this page at the current servings: the whole photo, the name, tags, times, "Serves 6" in the servings control's place, ingredients,
 steps, notes, source and nutrition. It leaves out "‹ Recipes", Edit, Archived and Restore, the line
 under the name, Cook and Request, the Ratings card, and Print and Archive.
 
@@ -2406,7 +2444,7 @@ and it says "Someone cleared or moved that day's dinners, so nothing moved." unt
 until an arrow, This week or a swipe opens a week (MEA-147). Both days dim as soon as one is dropped
 on the other and stay dimmed until the week shows them swapped, or says nothing moved; until then no
 day can be dragged, so dragging one again on a slow connection doesn't send the move
-twice (MEA-148). ("Check pantry" is hidden for now; 6.8.) Under the week, on every week,
+twice (MEA-148). Under the week, on every week,
 **Requests** lists the active dish and restaurant requests together, oldest first (6.12), or "No
 requests yet.", with **+ Request** beside its heading (MEA-302, replacing "Request a dish" and
 "Request a restaurant" under the list). Each request is a compact row: a square image, as a
@@ -2687,8 +2725,8 @@ stays on Admin, with the message in the Email section.
 Warmer and food-themed (Q39), following the phone's light or dark setting:
 
 - Colors: a warm cream background, dark brown text, tomato red for main actions, herb
-  green for Received and Have, and mustard for Ordered. Final values are checked for
-  contrast (WCAG AA) in both light and dark.
+  green for Received, and mustard for Ordered. Final values are checked for contrast
+  (WCAG AA) in both light and dark.
 - Type: Fraunces, a soft serif, for headings, and Nunito, a rounded sans serif, for
   everything else. Both are self-hosted. Text grows with the browser's font size setting
   (MEA-173).
@@ -2734,7 +2772,8 @@ deploy are quick.
 
 ## 9. Build plan
 
-There are three phases (Q38). Each is its own pull request and goes live when merged.
+There are three phases (Q38). Each is its own pull request and goes live when merged. The pantry
+checklist in phases 2 and 3 has since made way for what planned dinners need (6.8).
 
 ### Phase 1: Foundation and Groceries
 
@@ -2825,14 +2864,14 @@ ingredients.
 | Problem                                                          | Handling                                                                                                                                            |
 | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | "Milk" and "milk" become two items                               | Suggestions come first, and names are unique ignoring case. Variants like "2% milk" can still be created; merging items is in section 12.          |
-| A recipe amount isn't something you can buy                      | Quantity 1, with the recipe amount in the note (Q4).                                                                                                |
+| A recipe amount isn't something you can buy                      | It's rounded up to a whole number of the item's unit, so 0.37 gal shows as 1 gal (6.8).                                                             |
 | The same ingredient is in several recipes in different units     | Combined by converting within volume or within weight. Other units are listed side by side (Q32c).                                                 |
 | A one-off trip changes an item's default store                   | The next order corrects it (Q17).                                                                                                                   |
 | A mis-tap in the store                                           | Received today stays visible; tap again to undo (2.2.3).                                                                                            |
 | An order arrives short or missing                                | Got fewer and Didn't come (Q20).                                                                                                                    |
 | Two people add the same item                                     | Duplicate warning (Q22).                                                                                                                            |
 | Deleting a dish would break past dinners                         | Archive instead (E3).                                                                                                                               |
-| Water shows up on every checklist                                | Always have (2.2.1).                                                                                                                                |
+| Meals asks about water whenever a recipe uses it                 | Always have (2.2.1).                                                                                                                                |
 | Steps mention amounts that don't scale                           | A warning on those steps (Q34).                                                                                                                     |
 | 1 1/2 eggs                                                       | Shown as a fraction; you decide (Q33).                                                                                                              |
 | Large phone photos                                               | Resized on the phone before upload.                                                                                                                 |
@@ -2855,7 +2894,7 @@ ingredients.
 - Metric units in the known list.
 - Planning a party beyond its shopping: tasks, invitations, guests or headcount, a party apart from
   a dinner, repeating party dates, budgets and costs (MEA-247). A party's dinner puts its
-  ingredients on a party list (6.15, MEA-268), but no dinner puts them straight on the grocery list.
+  ingredients on a party list (6.15, MEA-268).
 - AI assistants other than ChatGPT and Claude; assistants proposing changes to party lists,
   ratings, members or invites, adding requests, or removing an image without giving another; and
   assistants searching for, making or uploading an image rather than giving its link (6.17).

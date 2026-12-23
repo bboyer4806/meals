@@ -1,4 +1,18 @@
-import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
+import {
+	and,
+	asc,
+	eq,
+	gt,
+	gte,
+	inArray,
+	isNotNull,
+	isNull,
+	lte,
+	notExists,
+	or,
+	sql,
+	type SQL
+} from 'drizzle-orm';
 import { dateIn } from '../../dates.ts';
 import { addDays } from '../../menu.ts';
 import { scaleFactor } from '../../scaling.ts';
@@ -12,6 +26,8 @@ import {
 	dishIngredients,
 	households,
 	items,
+	partyItems,
+	partyListDinners,
 	takenAmounts,
 	waitingAmounts
 } from '../db/schema.ts';
@@ -108,6 +124,50 @@ export function changeDinners<T>(householdId: number, dates: string[], change: (
 	});
 }
 
+/** What a dinner uses for one of its recipes' ingredients. */
+export type DinnerUse = Stock & { dinnerId: number; itemId: number };
+
+/**
+ * What the dinners that `where` picks use, as their recipes say now, at their servings (6.6), from
+ * the earliest dinner on. An ingredient without an amount uses none, as nothing says how much, and
+ * neither does one on a party list made from its dinner, since the list buys that (6.15, MEA-333).
+ */
+export function dinnerUses(where: SQL | undefined): DinnerUse[] {
+	const onItsPartyList = db()
+		.select({ id: partyItems.id })
+		.from(partyListDinners)
+		.innerJoin(partyItems, eq(partyItems.partyListId, partyListDinners.partyListId))
+		.where(
+			and(
+				eq(partyListDinners.dinnerId, dinners.id),
+				eq(partyItems.itemId, dishIngredients.itemId)
+			)
+		);
+	return db()
+		.select({
+			dinnerId: dinners.id,
+			servings: dinners.servings,
+			dishServings: dishes.servings,
+			itemId: dishIngredients.itemId,
+			amount: sql<number>`${dishIngredients.amount}`,
+			unit: dishIngredients.unit
+		})
+		.from(dinners)
+		.innerJoin(dinnerDishes, eq(dinnerDishes.dinnerId, dinners.id))
+		.innerJoin(dishes, eq(dishes.id, dinnerDishes.dishId))
+		.innerJoin(dishIngredients, eq(dishIngredients.dishId, dishes.id))
+		.innerJoin(items, eq(items.id, dishIngredients.itemId))
+		.where(and(where, isNotNull(dishIngredients.amount), notExists(onItsPartyList)))
+		.orderBy(asc(dinners.date), asc(dinners.id))
+		.all()
+		.map(({ dinnerId, itemId, servings, dishServings, amount, unit }) => ({
+			dinnerId,
+			itemId,
+			quantity: amount * scaleFactor(servings, dishServings),
+			unit
+		}));
+}
+
 /** What a dinner whose date has passed uses of an item, in one of its recipes' units. */
 type Use = {
 	dinnerId: number;
@@ -148,27 +208,8 @@ function pastUses(householdId: number, dates: string[]): Map<string, Use> {
 		all.set(key, use);
 	};
 
-	const ingredients = db()
-		.select({
-			dinnerId: dinners.id,
-			servings: dinners.servings,
-			dishServings: dishes.servings,
-			itemId: dishIngredients.itemId,
-			amount: sql<number>`${dishIngredients.amount}`,
-			unit: dishIngredients.unit
-		})
-		.from(dinners)
-		.innerJoin(dinnerDishes, eq(dinnerDishes.dinnerId, dinners.id))
-		.innerJoin(dishes, eq(dishes.id, dinnerDishes.dishId))
-		.innerJoin(dishIngredients, eq(dishIngredients.dishId, dishes.id))
-		.innerJoin(items, eq(items.id, dishIngredients.itemId))
-		.where(and(past, isNotNull(dishIngredients.amount)))
-		// When there isn't enough for all of them, the earliest takes what there is.
-		.orderBy(asc(dinners.date), asc(dinners.id))
-		.all();
-	for (const row of ingredients) {
-		add(row, 'uses', row.amount * scaleFactor(row.servings, row.dishServings));
-	}
+	// When there isn't enough for all of them, the earliest takes what there is.
+	for (const use of dinnerUses(past)) add(use, 'uses', use.quantity);
 
 	const kept = (table: typeof takenAmounts | typeof waitingAmounts) =>
 		db()

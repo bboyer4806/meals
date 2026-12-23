@@ -5,7 +5,7 @@ import { requireHousehold } from '#lib/server/auth/guards.ts';
 import { getHousehold } from '#lib/server/data/households.ts';
 import { getItem, getOnHand, listCatalog, setItemArchived } from '#lib/server/data/items.ts';
 import { addConversion, answerQuestion, removeConversion } from '#lib/server/data/stock.ts';
-import { attempt, id, optionalText, parseForm, quantity } from '#lib/server/forms.ts';
+import { attempt, conversionForm, id, parseForm } from '#lib/server/forms.ts';
 import { saveItem } from '#lib/server/item-form.ts';
 import { fetchImage, NO_IMAGE } from '#lib/server/photos.ts';
 import { showOnHand } from '#lib/stock.ts';
@@ -56,15 +56,6 @@ const imageForm = z.object({
 		.pipe(
 			z.url({ protocol: /^https?$/, error: 'Enter a link that starts with http:// or https://' })
 		)
-});
-
-// How two of an item's units convert (design 6.20). A unit left out is a count of the item.
-const conversionForm = z.object({
-	id,
-	quantity,
-	unit: optionalText(20),
-	equalsQuantity: quantity,
-	equalsUnit: optionalText(20)
 });
 
 export const actions = {

@@ -603,71 +603,30 @@ export const takenAmounts = sqliteTable(
 	]
 );
 
-// At most one per household, shared by its members (Q35). It comes from one recipe at some
-// servings, or from a range of menu dates.
-export const pantryChecklists = sqliteTable(
-	'pantry_checklists',
-	{
-		id: integer('id').primaryKey(),
-		householdId: integer('household_id')
-			.notNull()
-			.unique()
-			.references(() => households.id),
-		dishId: integer('dish_id'),
-		servings: integer('servings'),
-		startDate: text('start_date'),
-		endDate: text('end_date'),
-		createdAt: integer('created_at').notNull()
-	},
-	(t) => [
-		unique('pantry_checklists_household_id').on(t.householdId, t.id),
-		foreignKey({
-			columns: [t.householdId, t.dishId],
-			foreignColumns: [dishes.householdId, dishes.id]
-		}),
-		check(
-			'pantry_checklists_source',
-			sql`(${t.dishId} is not null and ${t.servings} is not null and ${t.startDate} is null and ${t.endDate} is null)
-				or (${t.dishId} is null and ${t.servings} is null and ${t.startDate} is not null and ${t.endDate} is not null)`
-		),
-		check('pantry_checklists_servings', sql`${t.servings} >= 1`),
-		check('pantry_checklists_dates', sql`${t.startDate} <= ${t.endDate}`)
-	]
-);
-
-export const PANTRY_MARK_STATES = ['have', 'need'] as const;
-export type PantryMarkState = (typeof PANTRY_MARK_STATES)[number];
-
-export const pantryMarks = sqliteTable(
-	'pantry_marks',
+// The dinners a party list was made from, which Add to party list records (6.15, MEA-333). The list
+// buys what's on it, so what these dinners use of that counts neither toward what planned dinners
+// need (6.8) nor off what's on hand (6.20). Deleting the list or clearing the dinner deletes it.
+export const partyListDinners = sqliteTable(
+	'party_list_dinners',
 	{
 		id: integer('id').primaryKey(),
 		householdId: integer('household_id')
 			.notNull()
 			.references(() => households.id),
-		checklistId: integer('checklist_id').notNull(),
-		itemId: integer('item_id').notNull(),
-		state: text('state', { enum: PANTRY_MARK_STATES }).notNull(),
-		// The grocery line that Need created. Deleting that line deletes the mark.
-		needId: integer('need_id')
+		partyListId: integer('party_list_id').notNull(),
+		dinnerId: integer('dinner_id').notNull()
 	},
 	(t) => [
 		foreignKey({
-			columns: [t.householdId, t.checklistId],
-			foreignColumns: [pantryChecklists.householdId, pantryChecklists.id]
+			columns: [t.householdId, t.partyListId],
+			foreignColumns: [partyLists.householdId, partyLists.id]
 		}).onDelete('cascade'),
 		foreignKey({
-			columns: [t.householdId, t.itemId],
-			foreignColumns: [items.householdId, items.id]
-		}),
-		foreignKey({
-			columns: [t.householdId, t.needId],
-			foreignColumns: [groceryNeeds.householdId, groceryNeeds.id]
+			columns: [t.householdId, t.dinnerId],
+			foreignColumns: [dinners.householdId, dinners.id]
 		}).onDelete('cascade'),
-		uniqueIndex('pantry_marks_checklist_item').on(t.checklistId, t.itemId),
-		index('pantry_marks_need').on(t.needId),
-		check('pantry_marks_state', sql`${t.state} in ('have', 'need')`),
-		check('pantry_marks_need_line', sql`(${t.state} = 'need') = (${t.needId} is not null)`)
+		uniqueIndex('party_list_dinners_list_dinner').on(t.partyListId, t.dinnerId),
+		index('party_list_dinners_dinner').on(t.dinnerId)
 	]
 );
 

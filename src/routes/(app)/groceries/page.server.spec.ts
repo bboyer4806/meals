@@ -1,8 +1,23 @@
 import { fail, isHttpError } from '@sveltejs/kit';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { setItemStock } from '#lib/server/data/items.ts';
+import { dateIn } from '#lib/dates.ts';
+import {
+	createItem,
+	getOnHand,
+	listConversions,
+	setDefaultStore,
+	setItemStock
+} from '#lib/server/data/items.ts';
 import { addNeed, getLine, listActiveLines, markOrdered } from '#lib/server/data/needs.ts';
-import { freshDb, makeHousehold, makeStore } from '#lib/server/testing.ts';
+import {
+	freshDb,
+	ingredient,
+	makeDinner,
+	makeDish,
+	makeHousehold,
+	makeStore,
+	recipe
+} from '#lib/server/testing.ts';
 import { actions, load } from './+page.server.ts';
 
 const TZ = 'America/Chicago';
@@ -27,6 +42,13 @@ function run(action: ActionName, fields: Record<string, string>) {
 	const user = { id: userId, householdId, email: 'pat@example.com', name: 'Pat', isAdmin: false };
 	const event = { locals: { user }, request };
 	return actions[action](event as unknown as Parameters<(typeof actions)[ActionName]>[0]);
+}
+
+/** Loads the Grocery list as the household's member. */
+function open() {
+	const user = { id: userId, householdId, email: 'pat@example.com', name: 'Pat', isAdmin: false };
+	const event = { locals: { user }, cookies: { get: () => undefined } };
+	return load(event as unknown as Parameters<typeof load>[0]);
 }
 
 /** Puts 2 gal of the item on the household's list, at Aldi unless it's another household's. */
@@ -178,13 +200,6 @@ describe("a store's Mark all", () => {
 // What was received in a unit that doesn't convert to what's on hand waits for an answer on Items,
 // which the list links to (design 6.20, MEA-331).
 describe("questions about what's on hand", () => {
-	/** Loads the Grocery list as the household's member. */
-	function open() {
-		const user = { id: userId, householdId, email: 'pat@example.com', name: 'Pat', isAdmin: false };
-		const event = { locals: { user }, cookies: { get: () => undefined } };
-		return load(event as unknown as Parameters<typeof load>[0]);
-	}
-
 	it('counts them once groceries are received, until undone', async () => {
 		const milk = addLine(householdId, 'Milk');
 		setItemStock(householdId, getLine(householdId, milk).itemId, { quantity: 1, unit: 'jug' });
@@ -193,5 +208,102 @@ describe("questions about what's on hand", () => {
 		expect(open().questions).toBe(1);
 		await run('undoReceive', { id: String(milk) });
 		expect(open().questions).toBe(0);
+	});
+});
+
+// What planned dinners need has a group of its own (design 6.8 and 7, Grocery list; MEA-333).
+describe('what planned dinners need', () => {
+	let flour: number;
+
+	beforeEach(() => {
+		flour = createItem(householdId, 'Flour', 0).id;
+		const ingredients = [ingredient('Flour', 2, 'cup')];
+		const pancakes = makeDish(householdId, recipe('Pancakes', { ingredients }));
+		makeDinner(householdId, dateIn(Date.now(), TZ), { dishes: [[pancakes, 'main']] });
+	});
+
+	const onHand = () => getOnHand(householdId, flour);
+
+	it('is on the page, and off it once Add all puts it on the list', async () => {
+		setDefaultStore(householdId, flour, aldi);
+		setItemStock(householdId, flour, { quantity: 0, unit: 'cups' });
+		const planned = () => open().planned.map(({ itemId, shortfall }) => ({ itemId, shortfall }));
+		expect(planned()).toEqual([
+			{ itemId: flour, shortfall: { kind: 'buy', quantity: 2, unit: 'cups' } }
+		]);
+		expect(await run('addPlanned', { ids: String(flour) })).toEqual({
+			action: 'planned',
+			message: 'Added 1 item to the list.'
+		});
+		expect(listActiveLines(householdId, TZ, Date.now())).toMatchObject([
+			{ itemId: flour, quantity: 2, unit: 'cups', storeId: aldi, status: 'to_order' }
+		]);
+		expect(planned()).toEqual([]);
+		// Sent again, as from a page that's out of date, it adds nothing.
+		expect(await run('addPlanned', { ids: String(flour) })).toEqual({
+			action: 'planned',
+			message: "Nothing was added, as there's enough of everything now."
+		});
+	});
+
+	it('takes an amount, none or Always have for how much is on hand', async () => {
+		const id = String(flour);
+		expect(await run('onHand', { id, quantity: '1.5', unit: ' cups ' })).toEqual({
+			action: 'planned',
+			message: 'Flour: 1.5 cups on hand.'
+		});
+		expect(onHand()).toEqual({ alwaysHave: false, stock: { quantity: 1.5, unit: 'cups' } });
+
+		setItemStock(householdId, flour, null);
+		expect(await run('onHand', { id, quantity: '0', unit: '' })).toMatchObject({
+			message: 'Flour: 0 on hand.'
+		});
+		expect(onHand()).toEqual({ alwaysHave: false, stock: { quantity: 0, unit: null } });
+
+		setItemStock(householdId, flour, null);
+		expect(await run('alwaysHave', { id })).toEqual({
+			action: 'planned',
+			message: 'Flour: Always have.'
+		});
+		expect(onHand()).toEqual({ alwaysHave: true, stock: null });
+	});
+
+	it('refuses an amount on hand that is missing, below 0 or too large, and changes nothing', async () => {
+		for (const [quantity, error] of [
+			['', 'Enter how much is on hand'],
+			[' ', 'Enter how much is on hand'],
+			['some', 'Enter an amount of 0 or more'],
+			['-1', 'Enter an amount of 0 or more'],
+			['10001', 'Enter a smaller amount']
+		] as const) {
+			const result = await run('onHand', { id: String(flour), quantity, unit: 'cup' });
+			expect(result, quantity).toMatchObject({ status: 400, data: { action: 'planned', error } });
+		}
+		expect(onHand()).toEqual({ alwaysHave: false, stock: null });
+	});
+
+	it('says why an answer was not taken', async () => {
+		setItemStock(householdId, flour, { quantity: 1, unit: 'bag' });
+		const id = String(flour);
+		const stale = { action: 'planned', error: 'Flour is set already: 1 bag on hand' };
+		expect(await run('onHand', { id, quantity: '0', unit: 'cup' })).toMatchObject({ data: stale });
+		expect(await run('alwaysHave', { id })).toMatchObject({ data: stale });
+		const inPounds = { id, quantity: '1', unit: 'bag', equalsQuantity: '5', equalsUnit: 'lb' };
+		expect(await run('convertPlanned', inPounds)).toMatchObject({
+			status: 400,
+			data: { action: 'planned', error: "That doesn't say how to convert cups to bags" }
+		});
+		expect(listConversions(householdId, flour)).toEqual([]);
+	});
+
+	it('takes how units convert', async () => {
+		setItemStock(householdId, flour, { quantity: 1, unit: 'bag' });
+		const bag = { quantity: '1', unit: 'bag', equalsQuantity: '18', equalsUnit: 'cup' };
+		expect(open().planned).toHaveLength(1);
+		expect(await run('convertPlanned', { id: String(flour), ...bag })).toEqual({
+			action: 'planned',
+			message: 'Flour: 1 bag on hand.'
+		});
+		expect(open().planned).toEqual([]);
 	});
 });
