@@ -378,4 +378,50 @@ describe('proposing', () => {
 			rmSync(dataDir, { recursive: true, force: true });
 		}
 	});
+
+	it('proposes taking off what was used outside dinners, which list_items shows once approved (MEA-335)', async () => {
+		const answer = (await request('tools/list')) as { result: { tools: Record<string, unknown>[] } };
+		const propose = answer.result.tools.find((tool) => tool.name === 'propose_changes')!;
+		expect(propose.description).toContain('take_off_stock takes what was used outside dinners');
+		expect(propose.description).toContain('set_stock_to_zero is for an item that’s all gone');
+		for (const operation of ['take_off_stock', 'set_stock_to_zero']) {
+			expect(JSON.stringify(propose.inputSchema)).toContain(`"const":"${operation}"`);
+		}
+
+		const { householdId } = two;
+		const milk = createItem(householdId, 'Milk', 0).id;
+		setItemStock(householdId, milk, { quantity: 1, unit: 'gal' });
+		const bread = createItem(householdId, 'Bread', 0).id;
+		const stocks = async () => {
+			const { items } = await call('list_items', { householdId });
+			return items.map(({ name, stock }: { name: string; stock: unknown }) => [name, stock]);
+		};
+		const takeOff = { operation: 'take_off_stock', householdId, quantity: 2 };
+		expect(
+			await call('propose_changes', { summary: 'Toast', changes: [{ ...takeOff, itemId: bread, unit: 'slices' }] })
+		).toEqual({
+			error: "Change 1 (take_off_stock): Bread isn't counted, so there's nothing to take off. If it's all gone, send set_stock_to_zero."
+		});
+		const { proposalId, changes } = await call('propose_changes', {
+			summary: 'Spilled milk, and the last of the bread',
+			changes: [
+				{ ...takeOff, itemId: milk, unit: 'cups' },
+				{ operation: 'set_stock_to_zero', householdId, itemId: bread }
+			]
+		});
+		expect(changes).toMatchObject([
+			{ householdId, record: `Item ${milk}`, proposed: [{ name: 'Take off', value: '2 cups' }] },
+			{ householdId, record: `Item ${bread}`, proposed: [{ name: 'On hand', value: '0' }] }
+		]);
+		expect(await stocks()).toEqual([
+			['Bread', null],
+			['Milk', { quantity: 1, unit: 'gal' }]
+		]);
+
+		approveProposal(proposalId, getProposal(proposalId, 0).hash, 0);
+		expect(await stocks()).toEqual([
+			['Bread', { quantity: 0, unit: null }],
+			['Milk', { quantity: 0.875, unit: 'gal' }]
+		]);
+	});
 });

@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { revokeConnection } from '../auth/oauth.ts';
 import { loadConfig } from '../config.ts';
+import { takeOffPastDinners } from '../data/dinner-stock.ts';
 import { getDish, setDishPhoto } from '../data/dishes.ts';
 import { getHousehold } from '../data/households.ts';
 import {
@@ -14,9 +15,10 @@ import {
 	getItem,
 	listCatalog,
 	setItemArchived,
-	setItemPhoto
+	setItemPhoto,
+	setItemStock
 } from '../data/items.ts';
-import { addNeed, getLine, listActiveLines, updateLine } from '../data/needs.ts';
+import { addNeed, getLine, listActiveLines, markReceived, updateLine } from '../data/needs.ts';
 import { createStore, listStores } from '../data/stores.ts';
 import { db } from '../db/index.ts';
 import { aiConnections, aiProposals, dishes, groceryNeeds } from '../db/schema.ts';
@@ -25,8 +27,10 @@ import {
 	expectHttpError,
 	freshDb,
 	ingredient,
+	makeDinner,
 	makeDish,
 	makeHousehold,
+	makeStore,
 	recipe,
 	servePages,
 	TEST_ENV
@@ -247,6 +251,101 @@ describe('approving (design 6.17)', () => {
 		revokeConnection(connectionId);
 		expectHttpError(() => getProposal(proposal.id, 0), 404);
 		expectHttpError(() => approveProposal(proposal.id, proposal.hash, 0), 404);
+	});
+});
+
+describe("what's on hand (MEA-335)", () => {
+	let milk: number;
+	let store: number;
+
+	beforeEach(() => {
+		milk = createItem(two, 'Milk', 0).id;
+		setItemStock(two, milk, { quantity: 1, unit: 'gal' });
+		store = makeStore(two, 'Aldi');
+	});
+
+	const takeOffQuart = () => ({
+		operation: 'take_off_stock',
+		householdId: two,
+		itemId: milk,
+		quantity: 1,
+		unit: 'quart'
+	});
+	const setToZero = () => ({ operation: 'set_stock_to_zero', householdId: two, itemId: milk });
+
+	/** What Items shows is on hand of the milk, and what it asks about it. */
+	function milkOnHand() {
+		const { stock, question } = listCatalog(two, false, 'Milk')[0]!;
+		return { stock, question };
+	}
+
+	function receive(quantity: number, unit: string) {
+		addNeed(two, { itemName: 'Milk', quantity, unit, store, resolution: 'none' }, 0);
+		const line = lines(two).find(({ status }) => status === 'to_order')!;
+		markReceived(two, line.id, undefined, 0);
+	}
+
+	it('comes off once approved, only then and only once', async () => {
+		const some = await propose([takeOffQuart()]);
+		expect(milkOnHand().stock).toEqual({ quantity: 1, unit: 'gal' });
+		expect(approveProposal(some.id, some.hash, 1000)).toEqual({
+			kind: 'approved',
+			householdIds: [two]
+		});
+		expectHttpError(() => approveProposal(some.id, some.hash, 1000), 400);
+		expect(milkOnHand().stock).toEqual({ quantity: 0.75, unit: 'gal' });
+
+		const all = await propose([setToZero()]);
+		expect(milkOnHand().stock).toEqual({ quantity: 0.75, unit: 'gal' });
+		approveProposal(all.id, all.hash, 1000);
+		expect(milkOnHand().stock).toEqual({ quantity: 0, unit: 'gal' });
+	});
+
+	it('stays as it is when rejected', async () => {
+		const proposal = await propose([takeOffQuart(), setToZero()]);
+		rejectProposal(proposal.id, proposal.hash, 1000);
+		expect(milkOnHand().stock).toEqual({ quantity: 1, unit: 'gal' });
+	});
+
+	it('fails when groceries were received after it was proposed, keeping them', async () => {
+		for (const change of [takeOffQuart(), setToZero()]) {
+			// Cartons don't convert to gallons, so they wait to be added.
+			for (const unit of ['gal', 'cartons']) {
+				const proposal = await propose([change]);
+				receive(2, unit);
+				const received = milkOnHand();
+				expect(approveProposal(proposal.id, proposal.hash, 1000)).toEqual({
+					kind: 'failed',
+					error: `Change 1 (${change.operation}): Item ${milk} changed after this was proposed.`
+				});
+				expect(milkOnHand()).toEqual(received);
+			}
+		}
+		expect(milkOnHand()).toEqual({
+			stock: { quantity: 5, unit: 'gal' },
+			question: { unit: 'cartons', adds: 4, takes: 0 }
+		});
+	});
+
+	it("fails when a dinner's date passed after it was proposed, though nobody opened Meals", async () => {
+		// The evening of December 1 in Chicago, and the next morning.
+		const [evening, morning] = [Date.UTC(2026, 11, 2, 2), Date.UTC(2026, 11, 2, 14)];
+		takeOffPastDinners(two, evening);
+		const pudding = makeDish(two, recipe('Pudding', { ingredients: [ingredient('Milk', 1, 'quart')] }));
+		makeDinner(two, '2026-12-01', { dishes: [[pudding, 'dessert']] });
+		for (const change of [takeOffQuart(), setToZero()]) {
+			const proposal = await propose([change], evening);
+			expect(approveProposal(proposal.id, proposal.hash, morning)).toMatchObject({
+				kind: 'failed',
+				error: expect.stringContaining(`Item ${milk} changed after this was proposed.`)
+			});
+		}
+
+		// Proposed again, it comes off what the dinner left.
+		const again = await propose([takeOffQuart()], morning);
+		expect(again.changes[0]!.current).toContainEqual({ name: 'On hand', value: '0.75 gal' });
+		expect(approveProposal(again.id, again.hash, morning)).toMatchObject({ kind: 'approved' });
+		expect(milkOnHand().stock).toEqual({ quantity: 0.5, unit: 'gal' });
 	});
 });
 

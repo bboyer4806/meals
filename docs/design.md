@@ -1466,7 +1466,8 @@ assistant can connect, and nobody but the admin can connect one.
 - **Proposing.** `propose_changes` takes a summary and up to 50 changes, each to one household, of
   these kinds and no others: changing the household's settings; adding, renaming, archiving or
   restoring a store; adding an item to the catalog (New items, below), renaming an item or
-  changing its notes, archiving or restoring it; adding a grocery line, changing one (amount,
+  changing its notes, archiving or restoring it; taking some of an item off what's on hand, or
+  setting that to 0 (What's on hand, below); adding a grocery line, changing one (amount,
   store and note) or deleting one; adding a recipe, changing one
   (every field but the photo, which stays) or archiving or restoring one; giving a recipe or an
   item an image (Images, below); planning a date or changing a dinner (type, label, restaurant,
@@ -1510,6 +1511,22 @@ assistant can connect, and nobody but the admin can connect one.
   item with that image and nothing else: no grocery line, recipe or grocery history. From then on
   it's an ordinary item, on Items and in the add bar's suggestions, and `list_items` lists it with
   its image's `photoKey`. `create_item` never changes, replaces or restores an item that's there.
+- **What's on hand** (MEA-335). Dinners come off what's on hand by themselves (6.20). For what else
+  was used, such as by a snack, a lunch or a spill, the admin tells the assistant, as in "we
+  finished the milk", and approves what it proposes. `take_off_stock` takes an amount off, checked
+  as a grocery line's is, with its unit or none for a count. More than there is leaves none, and an
+  amount in a unit that doesn't convert waits until someone says on Items how it does, as a
+  dinner's would, which the proposal says. It's refused for an item with nothing to take it off: one
+  that's Not counted ("Coffee isn't counted, so there's nothing to take off. If it's all gone, send
+  set_stock_to_zero.") or has none left ("Coffee has none left, so there's nothing to take off.").
+  `set_stock_to_zero` is for an item that's all gone, also one that's Not counted. It's a count, as
+  one on the item's sheet is, so what was waiting goes and past dinners are settled. Both are
+  refused for an item the household always has ("Salt is marked Always have, so what's on hand isn't
+  counted."). The proposal shows how much is on hand, with what waits for a conversion. The
+  household's past dinners come off first, both when it's proposed and when it's approved, even if
+  nobody there has opened Meals since. Approving fails when what's on hand has changed since it was
+  proposed, such as by groceries received, in any unit, or a dinner whose date passed, so it only
+  ever comes off the amount the admin saw.
 - **Images that aren't used** are deleted, so a proposal never leaves its images behind. An image
   stored for a proposal goes once nothing can give it to a record: when proposing is refused, when
   the proposal is rejected or fails, a minute after it expires (when the app next starts, or the
@@ -1600,9 +1617,10 @@ apart at a glance when browsing Recipes and planning dinners (MEA-259).
 ### 6.20 What's on hand
 
 Items shows how much of each of the household's own items is on hand (MEA-329). It grows as the
-household shops (MEA-330), whatever units it shops in (MEA-331), and shrinks as it cooks (MEA-332).
-There's no counting day: an item isn't counted until someone says how much of it there is, as when
-Groceries asks because a planned dinner uses it or it has a minimum (6.8), or it's received.
+household shops (MEA-330), whatever units it shops in (MEA-331), and shrinks as it cooks (MEA-332)
+and as the admin tells an assistant what else was used (MEA-335, 6.17). There's no counting day: an
+item isn't counted until someone says how much of it there is, as when Groceries asks because a
+planned dinner uses it or it has a minimum (6.8), or it's received.
 
 - Each of the household's own items has an amount on hand, is Not counted, as every item starts, or
   is one the household always has (2.2.1). An amount is 0 or more, with an optional unit of up to
@@ -1668,9 +1686,10 @@ Groceries asks because a planned dinner uses it or it has a minimum (6.8), or it
   didn't convert.
 - A dinner's ingredients come off once its date passes (MEA-332), when the next day starts in the
   household's time zone (2.3), at the dinner's servings (6.6). Nobody has to do anything: every page
-  and save in the household, and an assistant reading its items (6.17), first takes off what's due,
-  so nobody sees or changes an amount that a past dinner has yet to come off. That's done for the
-  one household, so a failure in it never affects another. Only Cooking at home and Bringing a dish
+  and save in the household first takes off what's due. So does an assistant reading its items, and
+  a change to what's on hand that one proposes, both then and when it's approved (6.17). So nobody
+  sees or changes an amount that a past dinner has yet to come off. That's done for the one
+  household, so a failure in it never affects another. Only Cooking at home and Bringing a dish
   dinners have dishes (6.9), so Eating out and Leftovers take nothing off. Neither does an
   ingredient without an amount, an item that's Not counted or Always have, or one on a party list
   made from the dinner, as what's bought for that is never added (6.15, MEA-333). The amount never

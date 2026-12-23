@@ -690,6 +690,76 @@ test('shows the admin the new items a proposal would add with their images, whic
 	}
 });
 
+// What's on hand (MEA-335).
+
+/** An access token for the connection, which Meals keeps only as its hash (design 6.17). */
+function addAccessToken(db: Database.Database, connectionId: number): string {
+	const token = randomBytes(32).toString('base64url');
+	db.prepare(
+		"insert into ai_tokens (id, connection_id, kind, expires_at) values (?, ?, 'access', ?)"
+	).run(
+		createHash('sha256').update(token).digest('hex'),
+		connectionId,
+		Date.now() + 60 * 60 * 1000
+	);
+	return token;
+}
+
+test("takes what Claude says was used off what's on hand, once the admin approves", async ({
+	page,
+	db,
+	context,
+	baseURL,
+	request
+}) => {
+	const admin = adminId(db);
+	await signInAs(db, context, baseURL, admin);
+	const { householdId, userId } = addPerson(db);
+	const milk = addItem(db, householdId, 'Milk', { stock: { quantity: 1, unit: 'gal' } });
+	const bread = addItem(db, householdId, 'Bread');
+	const claude = mcp(request, addAccessToken(db, addConnection(db, admin)));
+
+	const proposal = await claude.call('propose_changes', {
+		summary: 'Spilled milk, and the last of the bread',
+		changes: [
+			{ operation: 'take_off_stock', householdId, itemId: milk, quantity: 1, unit: 'quart' },
+			{ operation: 'set_stock_to_zero', householdId, itemId: bread }
+		]
+	});
+	await open(page, new URL(proposal.url).pathname);
+	const change = (title: string) => page.getByRole('listitem').filter({ hasText: title });
+	const spill = change("Take some of an item off what's on hand");
+	await expect(spill).toContainText(`(household ${householdId}) · Item ${milk}`);
+	await expect(spill.getByRole('definition')).toHaveText(['Milk', '1 gal', '1 quart']);
+	const finished = change("Set what's on hand of an item to zero");
+	await expect(finished).toContainText(`(household ${householdId}) · Item ${bread}`);
+	await expect(finished.getByRole('definition')).toHaveText(['Bread', 'Not counted', '0']);
+	const stocks = () =>
+		db
+			.prepare(
+				'select name, stock_quantity as quantity, stock_unit as unit from items where household_id = ? order by name'
+			)
+			.all(householdId);
+	expect(stocks()).toEqual([
+		{ name: 'Bread', quantity: null, unit: null },
+		{ name: 'Milk', quantity: 1, unit: 'gal' }
+	]);
+
+	await page.getByRole('button', { name: 'Approve' }).click();
+	await expect(page.getByRole('status')).toContainText('The changes were made.');
+	expect(stocks()).toEqual([
+		{ name: 'Bread', quantity: 0, unit: null },
+		{ name: 'Milk', quantity: 0.75, unit: 'gal' }
+	]);
+
+	// The household sees it on Items.
+	await context.clearCookies();
+	await signInAs(db, context, baseURL, userId);
+	await open(page, '/groceries/items');
+	await expect(page.getByRole('button', { name: /^Milk/ })).toContainText('0.75 gal on hand');
+	await expect(page.getByRole('button', { name: /^Bread/ })).toContainText('0 on hand');
+});
+
 test('tells assistants how to connect', async ({ request, baseURL }) => {
 	const unauthorized = await request.post('/mcp', { data: { jsonrpc: '2.0', id: 1, method: 'ping' } });
 	expect(unauthorized.status()).toBe(401);
