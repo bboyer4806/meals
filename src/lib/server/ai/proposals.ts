@@ -143,10 +143,10 @@ async function prepareAll(changes: ChangeInput[]): Promise<Change[]> {
 }
 
 /** Looks every change up in the database as it is before any of them is made. */
-function planAll(changes: Change[]): PlannedChange[] {
+function planAll(changes: Change[], now: number): PlannedChange[] {
 	return changes.map((change, index) => {
 		try {
-			return planChange(change);
+			return planChange(change, now);
 		} catch (e) {
 			throw changeFailed(index, change, e);
 		}
@@ -175,7 +175,7 @@ function preview({ apply: _, ...shown }: PlannedChange): ChangePreview {
 function tryChanges(changes: Change[], now: number): ChangePreview[] {
 	try {
 		transaction(() => {
-			const planned = planAll(changes);
+			const planned = planAll(changes, now);
 			applyAll(changes, planned, now);
 			throw new Undo(planned.map(preview));
 		});
@@ -374,7 +374,7 @@ export function approveProposal(proposalId: number, hash: string, now: number): 
 		approved = transaction(() => {
 			const content = pendingContent(proposalId, hash, now);
 			const changes = content.changes.map(({ change }) => change);
-			const planned = planAll(changes);
+			const planned = planAll(changes, now);
 			for (const [index, plan] of planned.entries()) {
 				const shown = content.changes[index]!.preview;
 				const same =

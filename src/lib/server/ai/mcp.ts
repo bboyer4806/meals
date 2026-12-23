@@ -265,10 +265,14 @@ const TOOLS: Tool[] = [
 			'plans a date or changes a dinner with exactly the dishes listed, by recipe name; a new name',
 			'adds a recipe with no details. create_item adds an item to a household’s catalog only, not',
 			'to the grocery list, with its notes and an image, or null for either; no item may already',
-			'have its name, archived ones included. set_recipe_image and set_item_image give an existing',
-			'recipe or item an image, and replace must be true to replace one it has. Each image is an',
-			'https link to the image itself, not the page it’s on, which Meals downloads and resizes now,',
-			'so the admin sees the image that approving gives. Up to 10 images at a time.'
+			'have its name, archived ones included. take_off_stock takes what was used outside dinners,',
+			'such as by a snack, a lunch or a spill, off what’s on hand of an item, and',
+			'set_stock_to_zero is for an item that’s all gone, counted or not. What dinners on the menu',
+			'use comes off by itself once their date has passed, so leave that out. set_recipe_image and',
+			'set_item_image give an existing recipe or item an image, and replace must be true to',
+			'replace one it has. Each image is an https link to the image itself, not the page it’s on,',
+			'which Meals downloads and resizes now, so the admin sees the image that approving gives. Up',
+			'to 10 images at a time.'
 		].join(' '),
 		readOnly: false,
 		input: proposalInput,

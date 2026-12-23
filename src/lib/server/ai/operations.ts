@@ -15,7 +15,16 @@ import {
 	type DishRole
 } from '../../menu.ts';
 import { MAX_SERVINGS } from '../../recipe-view.ts';
+import {
+	addUp,
+	showStock,
+	showWaiting,
+	stockFactor,
+	type Stock,
+	type StockChange
+} from '../../stock.ts';
 import { formatQuantity, joinAnd, normalizeName } from '../../text.ts';
+import { takeOffPastDinners } from '../data/dinner-stock.ts';
 import {
 	addDinnerDish,
 	clearDinner,
@@ -40,13 +49,18 @@ import { getHousehold, updateHousehold } from '../data/households.ts';
 import {
 	addItem,
 	getItem,
+	getOnHand,
+	listConversions,
+	listWaiting,
 	setItemArchived,
 	setItemPhoto,
+	setItemStock,
 	updateItem,
 	type ItemNameResult
 } from '../data/items.ts';
 import { addNeed, deleteLine, getLine, updateLine, type GroceryLine } from '../data/needs.ts';
 import { completeRequest, listRequests, removeRequest } from '../data/requests.ts';
+import { changeStock } from '../data/stock.ts';
 import {
 	createStore,
 	getStore,
@@ -337,6 +351,106 @@ function planSetItemArchived(change: z.output<typeof setItemArchivedChange>): Pl
 		...itemFields(change.householdId, change.itemId),
 		proposed: [status(change.archived)],
 		apply: (now) => setItemArchived(change.householdId, change.itemId, change.archived, now)
+	};
+}
+
+// What's on hand (MEA-335), for what's used outside dinners, which come off by themselves (6.20).
+
+/** What's on hand, with what waits for a conversion after it: "5 lb, 6 cups to take off". */
+function onHandText(stock: Stock | null, waiting: StockChange[]): string {
+	const adds = addUp(waiting.filter(({ quantity }) => quantity > 0));
+	const takes = addUp(
+		waiting
+			.filter(({ quantity }) => quantity < 0)
+			.map(({ quantity, unit }) => ({ quantity: -quantity, unit }))
+	);
+	return [
+		stock === null ? 'Not counted' : showStock(stock),
+		...adds.map(({ quantity, unit }) => showWaiting({ unit, adds: quantity, takes: 0 })),
+		...takes.map(({ quantity, unit }) => showWaiting({ unit, adds: 0, takes: quantity }))
+	].join(', ');
+}
+
+/**
+ * An item with what's on hand of it, once the household's past dinners have come off. What waits
+ * for a conversion is part of that, so approving fails when groceries were received since, even in
+ * a unit that doesn't convert. Refused for an item they always have, which is never counted.
+ */
+function itemOnHand(householdId: number, id: number, now: number) {
+	const { name } = lookUp(`Item ${id}`, () => getItem(householdId, id));
+	takeOffPastDinners(householdId, now);
+	const { alwaysHave, stock } = getOnHand(householdId, id);
+	if (alwaysHave) error(400, `${name} is marked Always have, so what's on hand isn't counted.`);
+	return {
+		name,
+		stock,
+		record: `Item ${id}`,
+		current: [
+			{ name: 'Name', value: name },
+			{ name: 'On hand', value: onHandText(stock, listWaiting(householdId, id)) }
+		]
+	};
+}
+
+const takeOffStockChange = z.object({
+	operation: z.literal('take_off_stock'),
+	householdId,
+	itemId,
+	quantity: quantity.describe('How much was used'),
+	unit: nullableText(20).describe(
+		"Such as cups, oz or cans, or null for a count. An amount whose unit doesn't convert to stock's waits until someone says on Items how it converts."
+	)
+});
+
+function planTakeOffStock(change: z.output<typeof takeOffStockChange>, now: number): PlannedChange {
+	const { householdId, itemId, quantity, unit } = change;
+	const household = inHousehold(householdId);
+	const { name, stock, record, current } = itemOnHand(householdId, itemId, now);
+	if (stock === null) {
+		error(
+			400,
+			`${name} isn't counted, so there's nothing to take off. If it's all gone, send set_stock_to_zero.`
+		);
+	}
+	if (stock.quantity === 0) error(400, `${name} has none left, so there's nothing to take off.`);
+	const converts = stockFactor(unit, stock.unit, listConversions(householdId, itemId)) !== undefined;
+	const amount = showStock({ quantity, unit });
+	return {
+		title: "Take some of an item off what's on hand",
+		...household,
+		record,
+		current,
+		proposed: [
+			{
+				name: 'Take off',
+				value: converts ? amount : `${amount}, once someone says on Items how it converts`
+			}
+		],
+		apply: () => changeStock(householdId, itemId, { quantity: -quantity, unit })
+	};
+}
+
+const setStockToZeroChange = z.object({
+	operation: z.literal('set_stock_to_zero'),
+	householdId,
+	itemId
+});
+
+function planSetStockToZero(
+	change: z.output<typeof setStockToZeroChange>,
+	now: number
+): PlannedChange {
+	const { householdId, itemId } = change;
+	const household = inHousehold(householdId);
+	const { stock, record, current } = itemOnHand(householdId, itemId, now);
+	const none = { quantity: 0, unit: stock?.unit ?? null };
+	return {
+		title: "Set what's on hand of an item to zero",
+		...household,
+		record,
+		current,
+		proposed: [{ name: 'On hand', value: showStock(none) }],
+		apply: () => setItemStock(householdId, itemId, none)
 	};
 }
 
@@ -981,6 +1095,8 @@ export const changeSchema = z.discriminatedUnion('operation', [
 	createItemChange,
 	updateItemChange,
 	setItemArchivedChange,
+	takeOffStockChange,
+	setStockToZeroChange,
 	addGroceryLineChange,
 	updateGroceryLineChange,
 	deleteGroceryLineChange,
@@ -1041,9 +1157,10 @@ export async function prepareChange(change: ChangeInput): Promise<Change> {
 
 /**
  * Looks the change up in the database as it is now. Not found (404) when a record it names isn't
- * there, and refused (400) when it can't be made as asked.
+ * there, and refused (400) when it can't be made as asked. One to what's on hand first takes off
+ * what past dinners used (6.20), so this goes in the transaction that makes the change or undoes it.
  */
-export function planChange(change: Change): PlannedChange {
+export function planChange(change: Change, now: number): PlannedChange {
 	switch (change.operation) {
 		case 'update_household':
 			return planUpdateHousehold(change);
@@ -1059,6 +1176,10 @@ export function planChange(change: Change): PlannedChange {
 			return planUpdateItem(change);
 		case 'set_item_archived':
 			return planSetItemArchived(change);
+		case 'take_off_stock':
+			return planTakeOffStock(change, now);
+		case 'set_stock_to_zero':
+			return planSetStockToZero(change, now);
 		case 'add_grocery_line':
 			return planAddGroceryLine(change);
 		case 'update_grocery_line':

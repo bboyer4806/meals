@@ -1,15 +1,19 @@
 import { isHttpError } from '@sveltejs/kit';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { getDay } from '../data/dinners.ts';
+import { takeOffPastDinners } from '../data/dinner-stock.ts';
+import { clearDinner, getDay } from '../data/dinners.ts';
 import { findDishByName, getDish } from '../data/dishes.ts';
 import { getHousehold } from '../data/households.ts';
 import {
 	createItem,
 	findItemByName,
 	getItem,
+	getOnHand,
 	listCatalog,
+	setAlwaysHave,
 	setItemArchived,
-	setItemPhoto
+	setItemPhoto,
+	setItemStock
 } from '../data/items.ts';
 import { addNeed, getLine, listActiveLines, markReceived } from '../data/needs.ts';
 import {
@@ -18,6 +22,7 @@ import {
 	listCompletedRequests,
 	listRequests
 } from '../data/requests.ts';
+import { addConversion, changeStock } from '../data/stock.ts';
 import { getStore, listStores } from '../data/stores.ts';
 import { db, transaction } from '../db/index.ts';
 import { dishes, groceryNeeds } from '../db/schema.ts';
@@ -38,17 +43,17 @@ beforeEach(freshDb);
 // The image an image change's link led to, as proposing stores it (prepareChange).
 const STORED = 'abcdef0123456789abcdef0123456789';
 
-function plan(input: unknown) {
+function plan(input: unknown, now: number) {
 	const change = changeSchema.parse(input);
 	if (change.operation === 'create_item') {
-		return planChange({ ...change, photoKey: change.imageUrl === null ? null : STORED });
+		return planChange({ ...change, photoKey: change.imageUrl === null ? null : STORED }, now);
 	}
-	return planChange('imageUrl' in change ? { ...change, photoKey: STORED } : change);
+	return planChange('imageUrl' in change ? { ...change, photoKey: STORED } : change, now);
 }
 
 /** Looks the change up and makes it, as approving a proposal does. */
 function make(input: unknown, now = 1000) {
-	const planned = plan(input);
+	const planned = plan(input, now);
 	transaction(() => planned.apply(now));
 	return planned;
 }
@@ -260,6 +265,162 @@ describe('new items (MEA-279)', () => {
 		expect(problems(withoutImage)).toHaveLength(1);
 		// What proposing stores for its image is Meals's own, never the assistant's.
 		expect(changeSchema.parse({ ...kiwis({ imageUrl: LINK }), photoKey: STORED })).not.toHaveProperty('photoKey');
+	});
+});
+
+describe("what's on hand (MEA-335)", () => {
+	let householdId: number;
+	let milk: number;
+
+	beforeEach(() => {
+		({ householdId } = makeHousehold());
+		milk = createItem(householdId, 'Milk', 0).id;
+		setItemStock(householdId, milk, { quantity: 1, unit: 'gal' });
+	});
+
+	const takeOff = (quantity: number, unit: string | null, fields: object = {}) => ({
+		operation: 'take_off_stock',
+		householdId,
+		itemId: milk,
+		quantity,
+		unit,
+		...fields
+	});
+	const setToZero = (fields: object = {}) => ({
+		operation: 'set_stock_to_zero',
+		householdId,
+		itemId: milk,
+		...fields
+	});
+
+	/** The item as Items lists it. */
+	function listed(itemId: number) {
+		return listCatalog(householdId, false, '').find((item) => item.id === itemId)!;
+	}
+
+	it('takes off what was used, in a unit that converts, and changes nothing else', () => {
+		const before = listed(milk);
+		expect(make(takeOff(2, ' cups '))).toMatchObject({
+			title: "Take some of an item off what's on hand",
+			householdId,
+			householdName: getHousehold(householdId).name,
+			record: `Item ${milk}`,
+			current: [
+				{ name: 'Name', value: 'Milk' },
+				{ name: 'On hand', value: '1 gal' }
+			],
+			proposed: [{ name: 'Take off', value: '2 cups' }]
+		});
+		expect(listed(milk)).toEqual({ ...before, stock: { quantity: 0.875, unit: 'gal' } });
+	});
+
+	it('leaves none when more was used than is on hand', () => {
+		make(takeOff(2, 'gal'));
+		expect(listed(milk).stock).toEqual({ quantity: 0, unit: 'gal' });
+	});
+
+	it("sets what's on hand to 0, also of an item that isn't counted yet", () => {
+		const before = listed(milk);
+		expect(make(setToZero())).toMatchObject({
+			title: "Set what's on hand of an item to zero",
+			record: `Item ${milk}`,
+			current: [
+				{ name: 'Name', value: 'Milk' },
+				{ name: 'On hand', value: '1 gal' }
+			],
+			proposed: [{ name: 'On hand', value: '0 gal' }]
+		});
+		expect(listed(milk)).toEqual({ ...before, stock: { quantity: 0, unit: 'gal' } });
+
+		const coffee = createItem(householdId, 'Coffee', 0).id;
+		expect(make(setToZero({ itemId: coffee }))).toMatchObject({
+			current: [
+				{ name: 'Name', value: 'Coffee' },
+				{ name: 'On hand', value: 'Not counted' }
+			],
+			proposed: [{ name: 'On hand', value: '0' }]
+		});
+		expect(listed(coffee).stock).toEqual({ quantity: 0, unit: null });
+	});
+
+	it("says when an amount has to wait, as its unit doesn't convert, for Items to ask how it does", () => {
+		const flour = createItem(householdId, 'Flour', 0).id;
+		setItemStock(householdId, flour, { quantity: 5, unit: 'lb' });
+		expect(make(takeOff(3, 'cup', { itemId: flour })).proposed).toEqual([
+			{ name: 'Take off', value: '3 cups, once someone says on Items how it converts' }
+		]);
+		expect(listed(flour)).toMatchObject({
+			stock: { quantity: 5, unit: 'lb' },
+			question: { unit: 'cup', adds: 0, takes: 3 }
+		});
+
+		addConversion(householdId, flour, { quantity: 1, unit: 'cup', equalsQuantity: 4, equalsUnit: 'oz' });
+		expect(listed(flour).stock).toEqual({ quantity: 4.25, unit: 'lb' });
+		expect(make(takeOff(1, 'cup', { itemId: flour })).proposed).toEqual([
+			{ name: 'Take off', value: '1 cup' }
+		]);
+		expect(listed(flour).stock).toEqual({ quantity: 4, unit: 'lb' });
+	});
+
+	it("shows what's waiting for a conversion, which setting it to 0 drops, as a count on Items does", () => {
+		changeStock(householdId, milk, { quantity: 2, unit: 'cartons' });
+		changeStock(householdId, milk, { quantity: -1, unit: 'bottle' });
+		changeStock(householdId, milk, { quantity: 1, unit: 'carton' });
+		expect(make(setToZero()).current).toContainEqual({
+			name: 'On hand',
+			value: '1 gal, 3 cartons to add, 1 bottle to take off'
+		});
+		expect(listed(milk)).toMatchObject({ stock: { quantity: 0, unit: 'gal' }, question: null });
+	});
+
+	it('goes by what past dinners left, though nobody has opened Meals since, and 0 settles them', () => {
+		const [day1, day3] = [Date.UTC(2026, 11, 1, 18), Date.UTC(2026, 11, 3, 18)];
+		takeOffPastDinners(householdId, day1);
+		const pudding = makeDish(householdId, recipe('Pudding', { ingredients: [ingredient('Milk', 1, 'quart')] }));
+		const dinnerId = makeDinner(householdId, '2026-12-02', { dishes: [[pudding, 'dessert']] });
+		expect(make(takeOff(1, 'quart'), day3).current).toContainEqual({ name: 'On hand', value: '0.75 gal' });
+		expect(listed(milk).stock).toEqual({ quantity: 0.5, unit: 'gal' });
+
+		// It's a count, so what that dinner took doesn't come back.
+		make(setToZero(), day3);
+		clearDinner(householdId, '2026-12-02', dinnerId, day3);
+		expect(listed(milk).stock).toEqual({ quantity: 0, unit: 'gal' });
+	});
+
+	it('refuses an item with no amount to take any off, saying why', () => {
+		const coffee = createItem(householdId, 'Coffee', 0).id;
+		expect(refusal(takeOff(1, 'bag', { itemId: coffee }))).toBe(
+			"Coffee isn't counted, so there's nothing to take off. If it's all gone, send set_stock_to_zero."
+		);
+		expect(listed(coffee)).toMatchObject({ stock: null, question: null });
+		make(setToZero({ itemId: coffee }));
+		expect(refusal(takeOff(1, 'bag', { itemId: coffee }))).toBe(
+			"Coffee has none left, so there's nothing to take off."
+		);
+
+		const salt = createItem(householdId, 'Salt', 0).id;
+		setAlwaysHave(householdId, salt, true);
+		for (const change of [takeOff(1, 'tsp', { itemId: salt }), setToZero({ itemId: salt })]) {
+			expect(refusal(change)).toBe("Salt is marked Always have, so what's on hand isn't counted.");
+		}
+		expect(getOnHand(householdId, salt)).toEqual({ alwaysHave: true, stock: null });
+	});
+
+	it("checks the amount as a grocery line's, needing a unit or null", () => {
+		expect(problems(takeOff(0, 'cups'))).toEqual(['Enter a quantity above 0']);
+		expect(problems(takeOff(10_001, null))).toEqual(['Enter a smaller quantity']);
+		expect(problems(takeOff(1, 'u'.repeat(21)))).toEqual(['Keep it under 20 characters']);
+		const { unit: _, ...withoutUnit } = takeOff(1, null);
+		expect(problems(withoutUnit)).toHaveLength(1);
+	});
+
+	it("never reaches another household's items", () => {
+		const other = makeHousehold().householdId;
+		for (const change of [takeOff(1, 'cup'), setToZero()]) {
+			expect(refusal({ ...change, householdId: other })).toBe(`Item ${milk} wasn't found`);
+			expect(refusal({ ...change, householdId: 999 })).toBe("Household 999 wasn't found");
+		}
+		expect(listed(milk).stock).toEqual({ quantity: 1, unit: 'gal' });
 	});
 });
 
