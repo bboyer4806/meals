@@ -1,7 +1,10 @@
 import { isHttpError } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { DishRole } from '../../menu.ts';
 import type { Conversion, Stock } from '../../stock.ts';
+import { db } from '../db/index.ts';
+import { items } from '../db/schema.ts';
 import {
 	expectHttpError,
 	freshDb,
@@ -20,6 +23,7 @@ import {
 	setAlwaysHave,
 	setDefaultStore,
 	setItemArchived,
+	setItemMinimum,
 	setItemStock
 } from './items.ts';
 import {
@@ -158,6 +162,7 @@ describe('what planned dinners need', () => {
 				itemPhotoKey: null,
 				alwaysHave: false,
 				stock: { quantity: 1, unit: 'cup' },
+				minimum: null,
 				uses: [{ quantity: 4.5, unit: 'cup' }],
 				onList: [{ quantity: 1, unit: 'cup' }],
 				question: null,
@@ -257,6 +262,96 @@ describe('what planned dinners need', () => {
 	});
 });
 
+describe('a minimum to keep on hand (MEA-334)', () => {
+	let milk: number;
+
+	beforeEach(() => {
+		milk = createItem(householdId, 'Milk', 0).id;
+		setItemMinimum(householdId, milk, { quantity: 1, unit: 'gal' });
+	});
+
+	it('adds to what planned dinners use', () => {
+		count(flour, 1, 'cup');
+		setItemMinimum(householdId, flour, { quantity: 8, unit: 'tbsp' });
+		plan(TODAY, [pancakes]);
+		// 2 cups and half a cup, less the one on hand, round up to 2.
+		expect(toBuy()).toEqual([['Flour', 2, 'cups']]);
+		expect(need(flour)).toMatchObject({
+			uses: [{ quantity: 2, unit: 'cup' }],
+			minimum: { quantity: 8, unit: 'tbsp' }
+		});
+	});
+
+	it('is short with no dinner planned, and goes on the list only with Add all', () => {
+		count(milk, 0.5, 'gal');
+		expect(needs()).toEqual([
+			{
+				itemId: milk,
+				itemName: 'Milk',
+				itemPhotoKey: null,
+				alwaysHave: false,
+				stock: { quantity: 0.5, unit: 'gal' },
+				minimum: { quantity: 1, unit: 'gal' },
+				uses: [],
+				onList: [],
+				question: null,
+				shortfall: { kind: 'buy', quantity: 1, unit: 'gal' }
+			}
+		]);
+		expect(lines()).toEqual([]);
+		expect(addAll()).toBe(1);
+		expect(lines()).toEqual([['Milk', 1, 'gal', null, 'to_order']]);
+		expect(needs()).toEqual([]);
+		count(milk, 1, 'gal');
+		deleteLine(householdId, listToOrderLines(householdId)[0]!.id);
+		expect(needs()).toEqual([]);
+	});
+
+	it("asks how much is on hand of an item that isn't counted, as of one a dinner uses", () => {
+		expect(need(milk)).toMatchObject({ stock: null, shortfall: { kind: 'count', unit: 'gal' } });
+		answerOnHand(householdId, milk, { quantity: 2, unit: 'cup' });
+		// A gallon is 16 cups.
+		expect(toBuy()).toEqual([['Milk', 14, 'cups']]);
+	});
+
+	it('asks how its unit converts, and counts it once that is answered', () => {
+		count(milk, 3, 'cartons');
+		expect(need(milk)?.shortfall).toEqual({
+			kind: 'convert',
+			question: { unit: 'gal', adds: 0, takes: 1 },
+			unit: 'cartons'
+		});
+		const carton = { quantity: 1, unit: 'carton', equalsQuantity: 1, equalsUnit: 'quart' };
+		answerConversion(householdId, TZ, milk, carton, NOW);
+		expect(toBuy()).toEqual([['Milk', 1, 'carton']]);
+	});
+
+	it("doesn't count while the item is archived, when only what dinners use of it does", () => {
+		const cocoa = makeDish(householdId, recipe('Cocoa', { ingredients: [ingredient('Milk', 1, 'pint')] }));
+		count(milk, 0, 'gal');
+		setItemArchived(householdId, milk, true, NOW);
+		expect(needs()).toEqual([]);
+		plan(TODAY, [cocoa], 32);
+		expect(need(milk)).toMatchObject({
+			minimum: null,
+			shortfall: { kind: 'buy', quantity: 1, unit: 'gal' }
+		});
+		setItemArchived(householdId, milk, false, NOW);
+		expect(toBuy()).toEqual([['Milk', 2, 'gal']]);
+	});
+
+	it('is nothing for an item the last version marks as one they always have, which keeps it (4.4)', () => {
+		db().update(items).set({ alwaysHave: true }).where(eq(items.id, milk)).run();
+		expect(needs()).toEqual([]);
+	});
+
+	it("is the household's own", () => {
+		const other = makeHousehold(TZ).householdId;
+		expect(listPlannedNeeds(other, TZ, NOW)).toEqual([]);
+		expect(addPlannedNeeds(other, TZ, [milk], NOW)).toBe(0);
+	});
+});
+
 describe('Add all', () => {
 	let milk: number;
 
@@ -341,6 +436,7 @@ describe('an answer about how much is on hand', () => {
 		expect(toBuy()).toEqual([['Flour', 2, 'cups']]);
 
 		setItemStock(householdId, flour, null);
+		setItemMinimum(householdId, flour, { quantity: 5, unit: 'lb' });
 		answerOnHand(householdId, flour, 'always');
 		expect(onHand()).toEqual({ alwaysHave: true, stock: null });
 		expect(needs()).toEqual([]);

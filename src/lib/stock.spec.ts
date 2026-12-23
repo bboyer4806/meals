@@ -391,13 +391,85 @@ describe('shortfall', () => {
 		});
 		expect(shortfall(counted(3, 'cups'), changes, [conversion('1 bag = 10 cups')])).toBeNull();
 	});
+
+	describe('with a minimum to keep on hand (MEA-334)', () => {
+		const minimum = (quantity: number, unit: string | null) => ({ quantity, unit });
+
+		it('is what dinners use and the minimum, beyond what is on hand', () => {
+			// 14 cups are 0.875 gal, so 0.875 + 1 - 0.5.
+			expect(
+				shortfall(counted(0.5, 'gal'), [uses(14, 'cup')], [], null, minimum(1, 'gal'))
+			).toEqual({ kind: 'buy', quantity: 2, unit: 'gal' });
+			expect(shortfall(counted(3, 'gal'), [uses(14, 'cup')], [], null, minimum(1, 'gal'))).toBeNull();
+		});
+
+		it('needs no dinner, and is nothing once the minimum is on hand or coming', () => {
+			expect(shortfall(counted(3, null), [], [], null, minimum(12, null))).toEqual({
+				kind: 'buy',
+				quantity: 9,
+				unit: null
+			});
+			expect(shortfall(counted(12, null), [], [], null, minimum(12, null))).toBeNull();
+			expect(shortfall(counted(1, 'bag'), [coming(1, 'bag')], [], null, minimum(2, 'bags'))).toBeNull();
+		});
+
+		it("asks how much is on hand of an item that isn't counted, unless what's coming is enough", () => {
+			expect(shortfall(notCounted, [], [], null, minimum(1, 'gal'))).toEqual({
+				kind: 'count',
+				unit: 'gal'
+			});
+			expect(shortfall(notCounted, [coming(4, 'quart')], [], null, minimum(1, 'gal'))).toBeNull();
+		});
+
+		it('is nothing for an item the household always has', () => {
+			expect(shortfall(alwaysHave, [], [], null, minimum(1, 'box'))).toBeNull();
+		});
+
+		it("goes by the minimum's unit as typed with none on hand when no other converts", () => {
+			const short = (lastUnit: string | null, changes = [uses(1, 'pint')]) =>
+				shortfall(counted(0, null), changes, [], lastUnit, minimum(2, 'quart'));
+			// 2.5 quarts, not the 10 cups that recipes would call it.
+			expect(short(null)).toEqual({ kind: 'buy', quantity: 3, unit: 'quarts' });
+			// The unit it was last on the list in comes first.
+			expect(short('gal')).toEqual({ kind: 'buy', quantity: 1, unit: 'gal' });
+			expect(short(null, [])).toEqual({ kind: 'buy', quantity: 2, unit: 'quarts' });
+		});
+
+		it("asks how units convert when the minimum's doesn't convert to what's on hand or used", () => {
+			expect(shortfall(counted(3, 'lb'), [], [], null, minimum(1, 'bag'))).toEqual({
+				kind: 'convert',
+				question: { unit: 'bag', adds: 0, takes: 1 },
+				unit: 'lb'
+			});
+			const bag = [conversion('1 bag = 5 lb')];
+			expect(shortfall(counted(3, 'lb'), [], bag, null, minimum(1, 'bag'))).toEqual({
+				kind: 'buy',
+				quantity: 2,
+				unit: 'lb'
+			});
+			expect(shortfall(counted(0, 'bag'), [uses(2, 'cup')], [], 'bag', minimum(1, 'bag'))).toEqual({
+				kind: 'convert',
+				question: { unit: 'cup', adds: 0, takes: 2 },
+				unit: 'bag'
+			});
+		});
+
+		it("asks about the minimum before what's coming, which may not matter once that's known", () => {
+			const changes = [coming(1, 'box')];
+			expect(shortfall(counted(3, 'lb'), changes, [], null, minimum(1, 'bag'))).toMatchObject({
+				question: { unit: 'bag' }
+			});
+			const bag = [conversion('1 bag = 2 lb')];
+			expect(shortfall(counted(3, 'lb'), changes, bag, null, minimum(1, 'bag'))).toBeNull();
+		});
+	});
 });
 
 describe('showNeed', () => {
 	const uses = [{ quantity: 2, unit: 'cup' }];
 
 	it("says what's on hand and what dinners use", () => {
-		const nothingElse = { onList: [], question: null, uses };
+		const nothingElse = { onList: [], question: null, uses, minimum: null };
 		expect(showNeed({ ...counted(1, 'bag'), ...nothingElse })).toBe('1 bag on hand, dinners use 2 cups');
 		expect(showNeed({ ...notCounted, ...nothingElse })).toBe('Not counted, dinners use 2 cups');
 	});
@@ -410,10 +482,19 @@ describe('showNeed', () => {
 				{ quantity: 2, unit: 'lb' }
 			],
 			question: { unit: 'box', adds: 1, takes: 0 },
-			uses: [...uses, { quantity: 3, unit: null }]
+			uses: [...uses, { quantity: 3, unit: null }],
+			minimum: null
 		};
 		expect(showNeed(need)).toBe(
 			'1 cup on hand, 1 bag and 2 lb on the list, 1 box to add, dinners use 2 cups and 3'
 		);
+	});
+
+	it('says the minimum after what dinners use, or without them when none use it (MEA-334)', () => {
+		const need = { onList: [], question: null, minimum: { quantity: 2, unit: 'bag' } };
+		expect(showNeed({ ...counted(1, 'bag'), ...need, uses })).toBe(
+			'1 bag on hand, dinners use 2 cups, minimum 2 bags'
+		);
+		expect(showNeed({ ...notCounted, ...need, uses: [] })).toBe('Not counted, minimum 2 bags');
 	});
 });

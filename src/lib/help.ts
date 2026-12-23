@@ -34,7 +34,7 @@ export const HELP: Record<HelpRouteId, Help> = {
 			'Tap the circle next to a line when you have it. Tapped by mistake? Tap it again under Received today.',
 			"Tap a line to change it, mark it ordered, say it didn't come or you got fewer, or delete it. Changing its name renames the item everywhere, in recipes too.",
 			'Ordering online? Tap ⋯ beside a store to mark all its items ordered, then tap it again to mark them received when they arrive.',
-			"For planned dinners, after your stores, shows what the next 7 days' dinners need beyond what's on hand and on the list. Tap Add all to the list to put it there. If Meals asks how much you have of something, tap None or Always have, or enter the amount."
+			"What you'll need, after your stores, shows what the next 7 days' dinners and the minimums you set on Items need beyond what's on hand and on the list. Tap Add all to the list to put it there. If Meals asks how much you have of something, tap None or Always have, or enter the amount."
 		]
 	},
 	'/(app)/groceries/history': {
@@ -55,6 +55,7 @@ export const HELP: Record<HelpRouteId, Help> = {
 			'Each item shows how much is on hand, its usual store, and when and where it was last bought.',
 			'Tap an item to rename it or add notes, like a brand or size. Notes show under its name on the list.',
 			"On hand is how much you have. What you check off as received on the list is added to it, and what a dinner's recipes use comes off the day after. If you don't want an item counted, like water or salt, check Always have.",
+			"Minimum is the least you want on hand, like a gallon of milk. When there's less, What you'll need on Groceries says how much to buy.",
 			"If something comes in a unit Meals can't convert, like pounds of flour you count in cups, Items asks how they convert. Say it once, like 1 cup = 4.25 oz, and the amount is added. Tap the item to see its conversions or remove one.",
 			'To give an item an image, tap Add image to pick one, or paste its link and tap Get image. Then tap Save.',
 			"Archive an item you don't buy anymore. It stops being suggested, and recipes and history keep it. Show archived items to restore one.",

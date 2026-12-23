@@ -8,8 +8,9 @@
 	import ConversionForm from './ConversionForm.svelte';
 	import ItemThumb from './ItemThumb.svelte';
 
-	// What planned dinners need, in its group on Groceries (design 6.8 and 7, Grocery list; MEA-333):
-	// what to buy, with Add all, then what Meals asks to tell the rest.
+	// What planned dinners and items' minimums need, in What you'll need on Groceries (design 6.8 and
+	// 7, Grocery list; MEA-333, MEA-334): what to buy, with Add all, then what Meals asks to tell the
+	// rest.
 	let {
 		needs,
 		headingId
@@ -83,7 +84,9 @@
 </script>
 
 {#if toBuy.length > 0}
-	<p class="muted">What dinners in the next 7 days need beyond what's on hand and on the list.</p>
+	<p class="muted">
+		What dinners in the next 7 days and your minimums need beyond what's on hand and on the list.
+	</p>
 	<ul>
 		{#each toBuy as { need, amount } (need.itemId)}
 			<li class="line">
@@ -114,7 +117,9 @@
 
 {#if toCount.length > 0}
 	<h3>How much is on hand?</h3>
-	<p class="muted">Dinners in the next 7 days use these, and Meals doesn't count them yet.</p>
+	<p class="muted">
+		Dinners in the next 7 days or your minimums need these, and Meals doesn't count them yet.
+	</p>
 	<ul>
 		{#each toCount as { need, unit } (need.itemId)}
 			{@const disabled = sending.has(need.itemId)}

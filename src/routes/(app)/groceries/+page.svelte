@@ -429,7 +429,7 @@
 
 	const collapsed = new SvelteSet(untrack(() => data.collapsed));
 
-	/** The key of the group with what planned dinners need, which collapses as a store's does. */
+	/** The key of What you'll need, which collapses as a store's group does. */
 	const PLANNED = 'dinners';
 
 	/** Keeps the collapsed groups in their cookie for a year, or deletes it when no group is. */
@@ -631,15 +631,15 @@
 	</div>
 {/each}
 
-<!-- What planned dinners need isn't on the list yet (design 6.8, MEA-333). It comes after the list,
-     so no line on it moves under a tap as this changes, and it isn't printed. It stays to say what
-     was added once that's all of it. -->
+<!-- What planned dinners and items' minimums need isn't on the list yet (design 6.8, MEA-333,
+     MEA-334). It comes after the list, so no line on it moves under a tap as this changes, and it
+     isn't printed. It stays to say what was added once that's all of it. -->
 {#if data.planned.length > 0 || form?.action === 'planned'}
 	{@const open = !collapsed.has(PLANNED)}
 	<div class="group card no-print">
 		<details {open} ontoggle={(event) => toggle(PLANNED, event.currentTarget.open)}>
 			<summary class="no-actions" id={headingId(PLANNED)}>
-				<h2>For planned dinners</h2>
+				<h2>What you'll need</h2>
 				<span class="muted">{data.planned.length}<span class="visually-hidden"> {itemWord(data.planned.length)}</span></span>
 			</summary>
 			<p role="status">{#key form}{form?.action === 'planned' ? form.message : ''}{/key}</p>
@@ -1001,7 +1001,7 @@
 		list-style: none;
 	}
 
-	/* What planned dinners need has no ⋯, so its heading fits on a line on a 320 px phone. */
+	/* What you'll need has no ⋯, so its heading fits on a line on a 320 px phone. */
 	summary.no-actions {
 		padding-right: 0;
 	}

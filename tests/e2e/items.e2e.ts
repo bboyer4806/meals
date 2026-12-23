@@ -642,6 +642,8 @@ test('folds the standard items the household has never used under More items', a
 
 const onHand = (page: Page) => sheet(page).getByLabel('On hand');
 const onHandUnit = (page: Page) => sheet(page).getByLabel('Unit', { exact: true });
+const minimum = (page: Page) => sheet(page).getByLabel('Minimum', { exact: true });
+const minimumUnit = (page: Page) => sheet(page).getByLabel('Minimum unit');
 const alwaysHave = (page: Page) => sheet(page).getByLabel('Always have');
 
 /** Saves the open sheet, which closes it. */
@@ -712,8 +714,76 @@ test("sets how much of an item is on hand, changes it, and goes back to Not coun
 	await expect(onHandUnit(page)).toHaveValue('');
 });
 
-test("marks an item Always have in place of an amount on hand", async ({ page, db, person }) => {
-	addItem(db, person.householdId, 'Salt', { stock: { quantity: 1, unit: 'box' } });
+// The least of an item to keep on hand (design 6.20, MEA-334).
+test('sets a minimum to keep on hand, changes it, and clears it', async ({ page, db, person }) => {
+	addItem(db, person.householdId, 'Milk', { stock: { quantity: 2, unit: 'gal' } });
+	const milk = itemRow(page, 'Milk');
+	const kept = () =>
+		db
+			.prepare('select minimum_quantity, minimum_unit from items where household_id = ?')
+			.raw()
+			.get(person.householdId);
+	await open(page, '/groceries/items');
+	await milk.click();
+	await expect(minimum(page)).toHaveValue('');
+	await expect(minimum(page)).toHaveAccessibleDescription(/^The least to keep on hand\./);
+	await expect(minimumUnit(page)).toHaveValue('gal');
+	await minimum(page).fill('1');
+	await saveSheet(page);
+	expect(kept()).toEqual([1, 'gal']);
+	await expect(milk).toHaveText('Milk 2 gal on hand');
+
+	await milk.click();
+	await expect(minimum(page)).toHaveValue('1');
+	await expect(minimumUnit(page)).toHaveValue('gal');
+	await minimum(page).fill('3');
+	await minimumUnit(page).fill('quarts');
+	await saveSheet(page);
+	expect(kept()).toEqual([3, 'quarts']);
+
+	// Clearing the amount is enough. The unit goes with it.
+	await milk.click();
+	await minimum(page).fill('');
+	await saveSheet(page);
+	expect(kept()).toEqual([null, null]);
+	await expect(milk).toHaveText('Milk 2 gal on hand');
+});
+
+test("has a new minimum's unit follow what's on hand's until it's typed", async ({
+	page,
+	db,
+	person
+}) => {
+	addItem(db, person.householdId, 'Coffee');
+	addItem(db, person.householdId, 'Milk', { minimum: { quantity: 2, unit: 'quarts' } });
+	await open(page, '/groceries/items');
+	await itemRow(page, 'Coffee').click();
+	await expect(minimumUnit(page)).toHaveValue('');
+	await onHandUnit(page).fill('bag');
+	await expect(minimumUnit(page)).toHaveValue('bag');
+	await minimumUnit(page).fill('box');
+	await onHandUnit(page).fill('bags');
+	await expect(minimumUnit(page)).toHaveValue('box');
+
+	// Opened again, it starts over, and a minimum already set keeps its own unit.
+	await sheet(page).getByRole('button', { name: 'Close' }).click();
+	await itemRow(page, 'Coffee').click();
+	await expect(minimumUnit(page)).toHaveValue('');
+	await sheet(page).getByRole('button', { name: 'Close' }).click();
+	await itemRow(page, 'Milk').click();
+	await onHandUnit(page).fill('gal');
+	await expect(minimumUnit(page)).toHaveValue('quarts');
+});
+
+test("marks an item Always have in place of an amount on hand and a minimum", async ({
+	page,
+	db,
+	person
+}) => {
+	addItem(db, person.householdId, 'Salt', {
+		stock: { quantity: 1, unit: 'box' },
+		minimum: { quantity: 2, unit: 'boxes' }
+	});
 	const salt = itemRow(page, 'Salt');
 	await open(page, '/groceries/items');
 	await salt.click();
@@ -725,8 +795,11 @@ test("marks an item Always have in place of an amount on hand", async ({ page, d
 	await alwaysHave(page).check();
 	await expect(onHand(page)).toBeHidden();
 	await expect(onHandUnit(page)).toBeHidden();
+	await expect(minimum(page)).toBeHidden();
+	await expect(minimumUnit(page)).toBeHidden();
 	await alwaysHave(page).uncheck();
 	await expect(onHand(page)).toHaveValue('-3');
+	await expect(minimum(page)).toHaveValue('2');
 	await alwaysHave(page).check();
 	await saveSheet(page);
 	await expect(salt).toHaveText('Salt Always have');
@@ -743,6 +816,7 @@ test("marks an item Always have in place of an amount on hand", async ({ page, d
 	await salt.click();
 	await alwaysHave(page).uncheck();
 	await expect(onHand(page)).toHaveValue('');
+	await expect(minimum(page)).toHaveValue('');
 	await saveSheet(page);
 	await expect(salt).toHaveText('Salt Not counted Kosher');
 });

@@ -101,8 +101,12 @@ test("saves an item's image over 64 KB", async ({ page, db, person, baseURL }) =
 			openedAlwaysHave: '',
 			openedStockQuantity: '',
 			openedStockUnit: '',
+			openedMinimumQuantity: '',
+			openedMinimumUnit: '',
 			stockQuantity: '',
 			stockUnit: '',
+			minimumQuantity: '',
+			minimumUnit: '',
 			photo: { name: 'photo.jpg', mimeType: 'image/jpeg', buffer: photo },
 			thumb: { name: 'thumb.jpg', mimeType: 'image/jpeg', buffer: thumb }
 		},

@@ -21,15 +21,26 @@
 	let editKey = $state(0);
 	let sheetError = $state('');
 	let alwaysHave = $state(false);
+	/** What's on hand's unit as typed in the sheet, or null until it's typed. */
+	let typedUnit = $state<string | null>(null);
 	let image = $state<ImageChoice>({ kind: 'keep' });
 	let preparingImage = $state(false);
 	let conversionError = $state('');
+
+	/**
+	 * The unit the sheet has for the item's minimum, until one is typed: its own, or while it has no
+	 * minimum, what's on hand's, as an amount without a unit would be a count (design 6.20).
+	 */
+	const minimumUnit = $derived(
+		editing?.minimum ? editing.minimum.unit : (typedUnit ?? editing?.stock?.unit ?? null)
+	);
 
 	function edit(item: Item) {
 		editing = item;
 		editKey += 1;
 		sheetError = '';
 		alwaysHave = item.alwaysHave;
+		typedUnit = null;
 		image = { kind: 'keep' };
 		preparingImage = false;
 		conversionError = '';
@@ -233,11 +244,17 @@
 			>
 				{#if sheetError}<p class="error" role="alert">{sheetError}</p>{/if}
 				<input type="hidden" name="id" value={editing.id} />
-				<!-- What's on hand as the sheet opened, so Save changes it only where it was changed here,
-				     and keeps groceries received since (design 6.20, MEA-330). -->
+				<!-- What's on hand and the minimum as the sheet opened, so Save changes them only where
+				     they were changed here, and keeps groceries received since (design 6.20, MEA-330). -->
 				<input type="hidden" name="openedAlwaysHave" value={editing.alwaysHave ? 'on' : ''} />
 				<input type="hidden" name="openedStockQuantity" value={editing.stock?.quantity ?? ''} />
 				<input type="hidden" name="openedStockUnit" value={editing.stock?.unit ?? ''} />
+				<input
+					type="hidden"
+					name="openedMinimumQuantity"
+					value={editing.minimum?.quantity ?? ''}
+				/>
+				<input type="hidden" name="openedMinimumUnit" value={editing.minimum?.unit ?? ''} />
 				<div class="field">
 					<label for="item-name">Name</label>
 					<input id="item-name" name="name" required maxlength="80" value={editing.name} />
@@ -266,10 +283,11 @@
 						Never counted or asked about, like water or salt.
 					</p>
 				</div>
-				<!-- While Always have is checked, the amount isn't shown or sent, and what's typed in it
-				     is kept for when it's unchecked (design 6.20). Receiving groceries can take the amount
-				     past the most that can be typed, and it can stay there (MEA-330). As default values, both
-				     follow a change a conversion added below makes, unless something was typed (MEA-331). -->
+				<!-- While Always have is checked, the amounts aren't shown or sent, and what's typed in
+				     them is kept for when it's unchecked (design 6.20). Receiving groceries can take the
+				     amount on hand past the most that can be typed, and it can stay there (MEA-330). As
+				     default values, they follow a change a conversion added below makes, unless something was
+				     typed (MEA-331). -->
 				<fieldset disabled={alwaysHave} hidden={alwaysHave}>
 					<div class="row field">
 						<div class="grow">
@@ -293,6 +311,7 @@
 								name="stockUnit"
 								maxlength="20"
 								defaultValue={editing.stock?.unit ?? ''}
+								oninput={(event) => (typedUnit = event.currentTarget.value)}
 							/>
 						</div>
 					</div>
@@ -302,6 +321,39 @@
 							here drops that.
 						</p>
 					{/if}
+					<div class="field">
+						<div class="row">
+							<div class="grow">
+								<label for="item-minimum">Minimum</label>
+								<input
+									id="item-minimum"
+									name="minimumQuantity"
+									type="number"
+									inputmode="decimal"
+									step="any"
+									min="0"
+									max="10000"
+									placeholder="No minimum"
+									aria-describedby="minimum-help"
+									defaultValue={editing.minimum?.quantity ?? ''}
+								/>
+							</div>
+							<div class="grow">
+								<label for="item-minimum-unit">Unit</label>
+								<input
+									id="item-minimum-unit"
+									name="minimumUnit"
+									aria-label="Minimum unit"
+									maxlength="20"
+									defaultValue={minimumUnit ?? ''}
+								/>
+							</div>
+						</div>
+						<p class="muted small help" id="minimum-help">
+							The least to keep on hand. When there's less, What you'll need on Groceries says how
+							much to buy.
+						</p>
+					</div>
 				</fieldset>
 				<div class="row">
 					<button class="primary" disabled={preparingImage}>Save</button>
@@ -484,6 +536,11 @@
 
 	.help {
 		margin: 0;
+	}
+
+	/* Fields leave no room under them, as the checkbox's line does. */
+	.row + .help {
+		margin-top: 0.25rem;
 	}
 
 	fieldset {

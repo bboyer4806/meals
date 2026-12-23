@@ -92,7 +92,8 @@ export function load({ locals, cookies }) {
 		collapsed: cookies.get(COLLAPSED_COOKIE)?.split('.') ?? [],
 		stores,
 		items: listPickerItems(user.householdId),
-		// What planned dinners need beyond what's on hand and on the list (design 6.8, MEA-333).
+		// What planned dinners and items' minimums need beyond what's on hand and on the list (design
+		// 6.8, MEA-333, MEA-334).
 		planned: listPlannedNeeds(user.householdId, household.timeZone, now),
 		// How many items Items asks about, which the list links to (design 6.20).
 		questions: countQuestions(user.householdId),
@@ -179,7 +180,7 @@ const onHandSchema = z.object({
 	unit
 });
 
-/** What an answer about planned dinners made of its item, as Items says it. */
+/** What an answer in What you'll need made of its item, as Items says it. */
 function answered(householdId: number, itemId: number) {
 	const { name } = getItem(householdId, itemId);
 	return { action: 'planned', message: `${name}: ${showOnHand(getOnHand(householdId, itemId))}.` };

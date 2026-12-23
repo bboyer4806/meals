@@ -129,7 +129,10 @@ export function listPickerItems(householdId: number): PickerItem[] {
 		.all();
 }
 
-/** An amount and its unit as stock. Without an amount the item isn't counted, whatever the unit. */
+/**
+ * An amount and its unit as stock. Without an amount the item isn't counted, or has no minimum,
+ * whatever the unit.
+ */
 export function toStock(quantity: number | null, unit: string | null): Stock | null {
 	return quantity === null ? null : { quantity, unit };
 }
@@ -191,6 +194,8 @@ export function listWaiting(householdId: number, itemId?: number) {
 }
 
 export type CatalogItem = OnHand & {
+	/** The least to keep on hand (6.20), or null for no minimum. */
+	minimum: Stock | null;
 	id: number;
 	name: string;
 	notes: string | null;
@@ -236,6 +241,8 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 			alwaysHave: items.alwaysHave,
 			stockQuantity: items.stockQuantity,
 			stockUnit: items.stockUnit,
+			minimumQuantity: items.minimumQuantity,
+			minimumUnit: items.minimumUnit,
 			archivedAt: items.archivedAt,
 			defaultStoreName: stores.name,
 			defaultStoreArchivedAt: stores.archivedAt,
@@ -245,12 +252,12 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 				order by n.received_at desc, n.id desc limit 1)`,
 			// Made with the household's standard items, and as it got it (design 6.13): never on
 			// the grocery list, ordered or bought, no store, notes or Always have, not counted and
-			// without conversions (6.20), and the image the standard image check gave it, or none
-			// before the check (6.14). Never NULL, which Drizzle wouldn't map. Its name and
+			// without a minimum or conversions (6.20), and the image the standard image check gave it,
+			// or none before the check (6.14). Never NULL, which Drizzle wouldn't map. Its name and
 			// conversions are checked below.
 			asGot: sql<boolean>`${items.createdAt} is ${households.standardItemsAddedAt}
 				and ${items.notes} is null and ${items.defaultStoreId} is null and not ${items.alwaysHave}
-				and ${items.stockQuantity} is null
+				and ${items.stockQuantity} is null and ${items.minimumQuantity} is null
 				and ((${items.standardImageCheckedAt} is null and ${items.photoKey} is null)
 					or (${items.photoKey} is not null and ${items.photoKey} is ${items.standardPhotoKey}))
 				and not exists (select 1 from ${groceryNeeds} where ${groceryNeeds.itemId} = ${items.id})`.mapWith(
@@ -269,12 +276,13 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 			)
 		)
 		.all()
-		.map(({ asGot, stockQuantity, stockUnit, ...item }) => {
+		.map(({ asGot, stockQuantity, stockUnit, minimumQuantity, minimumUnit, ...item }) => {
 			const stock = toStock(stockQuantity, stockUnit);
 			const own = conversions.get(item.id) ?? [];
 			return {
 				...item,
 				stock,
+				minimum: toStock(minimumQuantity, minimumUnit),
 				// A standard item renamed, even only in case, is the household's own (6.13).
 				unusedStandard: asGot && STANDARD_NAMES.has(item.name) && own.length === 0,
 				conversions: own,
@@ -372,8 +380,8 @@ export function coverPastDinners(householdId: number, itemId: number): void {
 }
 
 /**
- * Sets whether the household always has the item (design 6.20). One they always have isn't counted,
- * so it loses any amount it had.
+ * Sets whether the household always has the item (design 6.20). One they always have isn't counted
+ * and has no minimum, so it loses any amount it had of either.
  */
 export function setAlwaysHave(householdId: number, itemId: number, alwaysHave: boolean): void {
 	transaction(() => {
@@ -381,7 +389,17 @@ export function setAlwaysHave(householdId: number, itemId: number, alwaysHave: b
 		dropWaiting(householdId, itemId);
 		db()
 			.update(items)
-			.set(alwaysHave ? { alwaysHave, stockQuantity: null, stockUnit: null } : { alwaysHave })
+			.set(
+				alwaysHave
+					? {
+							alwaysHave,
+							stockQuantity: null,
+							stockUnit: null,
+							minimumQuantity: null,
+							minimumUnit: null
+						}
+					: { alwaysHave }
+			)
 			.where(and(eq(items.id, itemId), eq(items.householdId, householdId)))
 			.run();
 	});
@@ -406,6 +424,23 @@ export function setItemStock(householdId: number, itemId: number, stock: Stock |
 			.where(and(eq(items.id, itemId), eq(items.householdId, householdId)))
 			.run();
 	});
+}
+
+/**
+ * Sets the least of the item to keep on hand, or for null, that it has no minimum. One with a minimum
+ * is no longer one they always have (design 6.20, MEA-334).
+ */
+export function setItemMinimum(householdId: number, itemId: number, minimum: Stock | null): void {
+	getItem(householdId, itemId);
+	db()
+		.update(items)
+		.set(
+			minimum === null
+				? { minimumQuantity: null, minimumUnit: null }
+				: { alwaysHave: false, minimumQuantity: minimum.quantity, minimumUnit: minimum.unit }
+		)
+		.where(and(eq(items.id, itemId), eq(items.householdId, householdId)))
+		.run();
 }
 
 /**

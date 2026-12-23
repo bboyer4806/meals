@@ -3,14 +3,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isHttpError } from '@sveltejs/kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OnHand } from '../stock.ts';
+import type { OnHand, Stock } from '../stock.ts';
 import { loadConfig } from './config.ts';
 import {
 	createItem,
 	getItem,
 	getOnHand,
+	listCatalog,
 	setAlwaysHave,
 	setItemArchived,
+	setItemMinimum,
 	setItemPhoto,
 	setItemStock
 } from './data/items.ts';
@@ -59,9 +61,17 @@ function onHandFields({ alwaysHave, stock }: OnHand): Record<string, string> {
 	return { stockQuantity: String(stock?.quantity ?? ''), stockUnit: stock?.unit ?? '' };
 }
 
+/** The fields that show the item's minimum in the sheet. */
+function minimumFields(minimum: Stock | null): Record<string, string> {
+	return {
+		minimumQuantity: String(minimum?.quantity ?? ''),
+		minimumUnit: minimum?.unit ?? ''
+	};
+}
+
 /**
- * The sheet's form for an item: its name, its notes, what was on hand as it opened, just now unless
- * given, what it says is on hand, the same unless given, and anything else it sends.
+ * The sheet's form for an item: its name, its notes, what was on hand as it opened and its minimum,
+ * just now unless given, what it says they are, the same unless given, and anything else it sends.
  */
 function formData(
 	fields: {
@@ -70,6 +80,8 @@ function formData(
 		notes?: string;
 		opened?: OnHand;
 		onHand?: Record<string, string>;
+		openedMinimum?: Stock | null;
+		minimum?: Record<string, string>;
 	} = {},
 	extra: Record<string, string | File> = {}
 ): FormData {
@@ -81,8 +93,14 @@ function formData(
 	form.set('openedAlwaysHave', opened.alwaysHave ? 'on' : '');
 	form.set('openedStockQuantity', String(opened.stock?.quantity ?? ''));
 	form.set('openedStockUnit', opened.stock?.unit ?? '');
+	const openedMinimum = fields.openedMinimum === undefined ? minimumOf() : fields.openedMinimum;
+	form.set('openedMinimumQuantity', String(openedMinimum?.quantity ?? ''));
+	form.set('openedMinimumUnit', openedMinimum?.unit ?? '');
 	const onHand = fields.onHand ?? onHandFields(opened);
-	for (const [name, value] of Object.entries({ ...onHand, ...extra })) form.set(name, value);
+	// Not sent while Always have is checked, as what's on hand isn't.
+	const minimum = onHand.alwaysHave ? {} : (fields.minimum ?? minimumFields(openedMinimum));
+	const sent = { ...onHand, ...minimum, ...extra };
+	for (const [name, value] of Object.entries(sent)) form.set(name, value);
 	return form;
 }
 
@@ -114,6 +132,11 @@ function imageOf(itemId = milk): string | null {
 /** What's on hand of Milk, whatever it's called now. */
 function onHandOf(): OnHand {
 	return getOnHand(householdId, milk);
+}
+
+/** The least of Milk to keep on hand. */
+function minimumOf(): Stock | null {
+	return listCatalog(householdId, false, '').find((item) => item.id === milk)!.minimum;
 }
 
 describe('saveItem', () => {
@@ -237,6 +260,96 @@ describe('saveItem', () => {
 			data: { action: 'item', error: 'This page is out of date. Reload it, then save again.' }
 		});
 		expect(onHandOf().stock).toEqual({ quantity: 2, unit: 'gal' });
+		expect(getItem(householdId, milk).name).toBe('Milk');
+	});
+
+	// The least to keep on hand (design 6.20, MEA-334).
+	it("saves a minimum, whether or not what's on hand is counted, and clears it", async () => {
+		await save({ minimum: { minimumQuantity: ' 1.5 ', minimumUnit: ' gal ' } });
+		expect(minimumOf()).toEqual({ quantity: 1.5, unit: 'gal' });
+		expect(onHandOf()).toEqual({ alwaysHave: false, stock: null });
+		const stock = { quantity: 3, unit: 'quarts' };
+		const both = { onHand: { stockQuantity: '3', stockUnit: 'quarts' } };
+		await save({ ...both, minimum: { minimumQuantity: '2', minimumUnit: '' } });
+		expect(minimumOf()).toEqual({ quantity: 2, unit: null });
+		expect(onHandOf().stock).toEqual(stock);
+		// None without an amount, whatever unit is left beside it.
+		await save({ minimum: { minimumQuantity: ' ', minimumUnit: 'gal' } });
+		expect(minimumOf()).toBeNull();
+		expect(onHandOf().stock).toEqual(stock);
+	});
+
+	it('clears the minimum with Always have, which has none', async () => {
+		await save({ minimum: { minimumQuantity: '1', minimumUnit: 'gal' } });
+		expect(minimumOf()).not.toBeNull();
+		await save({ onHand: { alwaysHave: 'on' } });
+		expect(onHandOf()).toEqual({ alwaysHave: true, stock: null });
+		expect(minimumOf()).toBeNull();
+		await save({ onHand: onHandFields({ alwaysHave: false, stock: null }) });
+		expect(minimumOf()).toBeNull();
+	});
+
+	it("refuses a minimum or a unit that can't be one, changing nothing", async () => {
+		await save({ minimum: { minimumQuantity: '10000', minimumUnit: 'x'.repeat(20) } });
+		const saved = minimumOf();
+		const none = 'Enter a minimum above 0, or leave it empty';
+		for (const [minimumQuantity, minimumUnit, error] of [
+			['0', '', none],
+			['-1', '', none],
+			['some', '', none],
+			['10001', '', 'Enter a smaller minimum'],
+			['1', 'x'.repeat(21), 'Keep it under 20 characters']
+		] as const) {
+			const sent = { name: 'Whole milk', minimum: { minimumQuantity, minimumUnit } };
+			expect(await refused(sent), error).toEqual({ action: 'item', error });
+		}
+		expect(minimumOf()).toEqual(saved);
+		expect(getItem(householdId, milk).name).toBe('Milk');
+	});
+
+	it("changes the minimum only where it was changed in the sheet, and not what's on hand", async () => {
+		const gallons = (quantity: number): Stock => ({ quantity, unit: 'gal' });
+		const onHand = (quantity: number): OnHand => ({ alwaysHave: false, stock: gallons(quantity) });
+		const saves: [opened: Stock | null, now: Stock | null, sent: Stock | null, after: Stock | null][] = [
+			// Not touched, while someone else changed it.
+			[gallons(1), gallons(2), gallons(1), gallons(2)],
+			[null, gallons(2), null, gallons(2)],
+			[gallons(1), null, gallons(1), null],
+			// Its amount or its unit changed, or it was cleared.
+			[gallons(1), gallons(2), gallons(3), gallons(3)],
+			[gallons(1), gallons(2), { quantity: 1, unit: 'jug' }, { quantity: 1, unit: 'jug' }],
+			[gallons(1), gallons(2), null, null],
+			[null, null, gallons(1), gallons(1)]
+		];
+		for (const [index, [openedMinimum, now, sent, after]] of saves.entries()) {
+			setItemStock(householdId, milk, gallons(5));
+			setItemMinimum(householdId, milk, now);
+			await save({
+				notes: `Save ${index}`,
+				opened: onHand(2),
+				openedMinimum,
+				minimum: minimumFields(sent)
+			});
+			expect(minimumOf(), JSON.stringify([openedMinimum, now, sent])).toEqual(after);
+			expect(onHandOf()).toEqual(onHand(5));
+			expect(getItem(householdId, milk).notes).toBe(`Save ${index}`);
+		}
+	});
+
+	it('asks for a reload when the page is from before items had a minimum (MEA-334)', async () => {
+		await save({ minimum: { minimumQuantity: '1', minimumUnit: 'gal' } });
+		const counted: Record<string, string> = { stockQuantity: '3', stockUnit: 'gal' };
+		for (const onHand of [counted, { alwaysHave: 'on' }]) {
+			const form = formData({ name: 'Whole milk', onHand });
+			for (const field of ['minimumQuantity', 'minimumUnit']) form.delete(field);
+			for (const field of ['openedMinimumQuantity', 'openedMinimumUnit']) form.delete(field);
+			expect(await saveItem(householdId, form)).toMatchObject({
+				status: 400,
+				data: { action: 'item', error: 'This page is out of date. Reload it, then save again.' }
+			});
+		}
+		expect(minimumOf()).toEqual({ quantity: 1, unit: 'gal' });
+		expect(onHandOf()).toEqual({ alwaysHave: false, stock: null });
 		expect(getItem(householdId, milk).name).toBe('Milk');
 	});
 

@@ -245,7 +245,7 @@ export function listToOrderLines(householdId: number): GroceryLine[] {
 
 /**
  * What's on the list To Order and Ordered that's the household's own, by line, oldest first: what
- * receiving it all would add to what's on hand (6.20). What planned dinners need counts it (6.8).
+ * receiving it all would add to what's on hand (6.20). What you'll need counts it (6.8).
  */
 export function listOwnAmounts(householdId: number): (Amount & { itemId: number })[] {
 	const allocations = Map.groupBy(

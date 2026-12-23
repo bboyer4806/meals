@@ -143,7 +143,7 @@ const TOOLS: Tool[] = [
 		name: 'list_items',
 		title: 'List items',
 		description:
-			"A household's catalog of items, active or archived: notes, image (photoKey, null for none), how much is on hand (stock, null when it isn't counted) or that the household always has it (alwaysHave), how its units convert where they don't for every item (conversions, no unit for a count), what isn't in stock yet because its unit doesn't convert to stock's (question: how much to add and to take off once someone says on Items how it converts, null for none), usual store and when and where each was last bought, and whether it's a standard item the household hasn't used or changed (unusedStandard), which Items lists under More items.",
+			"A household's catalog of items, active or archived: notes, image (photoKey, null for none), how much is on hand (stock, null when it isn't counted) or that the household always has it (alwaysHave), the least they keep on hand (minimum, null for none), how its units convert where they don't for every item (conversions, no unit for a count), what isn't in stock yet because its unit doesn't convert to stock's (question: how much to add and to take off once someone says on Items how it converts, null for none), usual store and when and where each was last bought, and whether it's a standard item the household hasn't used or changed (unusedStandard), which Items lists under More items.",
 		readOnly: true,
 		input: inHousehold.extend({ archived: z.boolean().default(false), search }),
 		run: ({ householdId, archived, search }, { now }) => {

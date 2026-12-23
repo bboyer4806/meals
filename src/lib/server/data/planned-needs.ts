@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { and, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { dateIn } from '../../dates.ts';
 import { addDays } from '../../menu.ts';
 import {
@@ -29,18 +29,23 @@ import {
 import { listOwnAmounts, putOnList } from './needs.ts';
 import { addConversion, requireConversion } from './stock.ts';
 
-// What planned dinners need beyond what's on hand and on the list, which Groceries shows in a group
-// of its own (design 6.8, MEA-333).
+// What planned dinners and items' minimums need beyond what's on hand and on the list, which
+// Groceries shows in a group of its own, What you'll need (design 6.8, MEA-333, MEA-334).
 
 /** How many days of dinners it covers, from today's on (Q5). */
 const DAYS = 7;
 
-/** An item planned dinners need more of, or that Meals has to ask about to tell. */
+/** The least to keep on hand of an item, none while it's archived, as one they don't buy anymore. */
+const minimumQuantity = sql<number | null>`case when ${items.archivedAt} is null then ${items.minimumQuantity} end`;
+
+/** An item they'll need more of, or that Meals has to ask about to tell. */
 export type PlannedNeed = OnHand & {
 	itemId: number;
 	itemName: string;
 	itemPhotoKey: string | null;
-	/** What the dinners use of it. */
+	/** The least to keep on hand, or null for no minimum. */
+	minimum: Stock | null;
+	/** What planned dinners use of it, nothing when none does. */
 	uses: Stock[];
 	/** What's on the list, but for its parts for party lists. */
 	onList: Stock[];
@@ -49,7 +54,7 @@ export type PlannedNeed = OnHand & {
 	shortfall: Shortfall;
 };
 
-/** What planned dinners need, by item name. */
+/** What planned dinners and items' minimums need, by item name. */
 export function listPlannedNeeds(householdId: number, timeZone: string, now: number): PlannedNeed[] {
 	const today = dateIn(now, timeZone);
 	const planned = and(
@@ -69,16 +74,24 @@ export function listPlannedNeeds(householdId: number, timeZone: string, now: num
 			alwaysHave: items.alwaysHave,
 			stockQuantity: items.stockQuantity,
 			stockUnit: items.stockUnit,
+			minimumQuantity,
+			minimumUnit: items.minimumUnit,
 			lastUnit
 		})
 		.from(items)
-		.where(and(eq(items.householdId, householdId), inArray(items.id, [...uses.keys()])))
+		.where(
+			and(
+				eq(items.householdId, householdId),
+				or(inArray(items.id, [...uses.keys()]), isNotNull(minimumQuantity))
+			)
+		)
 		.all()
 		.flatMap((item) => {
 			const onHand = {
 				alwaysHave: item.alwaysHave,
 				stock: toStock(item.stockQuantity, item.stockUnit)
 			};
+			const minimum = toStock(item.minimumQuantity, item.minimumUnit);
 			const used = uses.get(item.id) ?? [];
 			const listed = onList.get(item.id) ?? [];
 			const waits = waiting.get(item.id) ?? [];
@@ -88,7 +101,7 @@ export function listPlannedNeeds(householdId: number, timeZone: string, now: num
 				...listed,
 				...waits
 			];
-			const short = shortfall(onHand, changes, own, item.lastUnit);
+			const short = shortfall(onHand, changes, own, item.lastUnit, minimum);
 			if (short === null) return [];
 			return [
 				{
@@ -96,6 +109,7 @@ export function listPlannedNeeds(householdId: number, timeZone: string, now: num
 					itemId: item.id,
 					itemName: item.name,
 					itemPhotoKey: item.photoKey,
+					minimum,
 					uses: addUp(used),
 					onList: addUp(listed),
 					question: questionFor(onHand, waits, own),
@@ -107,7 +121,7 @@ export function listPlannedNeeds(householdId: number, timeZone: string, now: num
 }
 
 /**
- * Puts what planned dinners need of these items on the list, each at its usual store, as Add all to
+ * Puts what they'll need of these items on the list, each at its usual store, as Add all to
  * Groceries does on a party list (6.15). One there's enough of by now is left out, as the page that
  * sent it may be out of date (6.11). Returns how many had something added.
  */

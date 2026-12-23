@@ -128,6 +128,11 @@ export const items = sqliteTable(
 		stockQuantity: real('stock_quantity'),
 		// As typed, like a grocery line's, and only with an amount.
 		stockUnit: text('stock_unit'),
+		// The least to keep on hand, empty for no minimum, in a unit of its own, as the item may not be
+		// counted (6.20, MEA-334). One they always have has none, though the version before MEA-334
+		// can mark an item with one that way (4.4), so what reads it goes by alwaysHave first.
+		minimumQuantity: real('minimum_quantity'),
+		minimumUnit: text('minimum_unit'),
 		// The last date whose dinners its count already covers, so changing those doesn't change it;
 		// empty when it hasn't been counted since dinners began to come off it (6.20, MEA-332).
 		countedThrough: text('counted_through'),

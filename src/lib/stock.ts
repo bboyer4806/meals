@@ -4,7 +4,7 @@ import { foldCase, formatQuantity, joinAnd } from './text.ts';
 import { conversionFactor, inBestUnit, roundQuantity } from './units.ts';
 
 // What's on hand of an item, how amounts in different units add to it and take from it (design
-// 6.20), and what planned dinners leave it short of (6.8).
+// 6.20), and what planned dinners and the minimum to keep on hand leave it short of (6.8).
 
 /** How much of an item is on hand, 0 for none left, in a unit as typed, as a grocery line's is. */
 export type Stock = { quantity: number; unit: string | null };
@@ -162,9 +162,9 @@ export function addUp(amounts: readonly Stock[]): Stock[] {
 }
 
 /**
- * What planned dinners leave an item short of (6.8): how much to buy, a whole number of a unit named
- * to match it, or what Meals asks to tell. That's how much is on hand of an item that isn't counted,
- * which `unit` suggests a unit for, or how the question's unit converts to `unit`.
+ * What an item is short of (6.8): how much to buy, a whole number of a unit named to match it, or
+ * what Meals asks to tell. That's how much is on hand of an item that isn't counted, which `unit`
+ * suggests a unit for, or how the question's unit converts to `unit`.
  */
 export type Shortfall =
 	| { kind: 'buy'; quantity: number; unit: string | null }
@@ -172,22 +172,25 @@ export type Shortfall =
 	| { kind: 'convert'; question: Question; unit: string | null };
 
 /**
- * What an item is short of once `changes` are made to what's on hand: what planned dinners use, below
- * 0, and what's coming, on the list or waiting to be added. Null when there's enough. What's coming
- * in a unit that doesn't convert is asked about only when there isn't enough without it. `lastUnit`
- * is the one the item was last on the list in.
+ * What an item is short of its minimum once `changes` are made to what's on hand: what planned
+ * dinners use, below 0, and what's coming, on the list or waiting to be added. Null when there's
+ * enough. What's coming in a unit that doesn't convert is asked about only when there isn't enough
+ * without it. `lastUnit` is the one the item was last on the list in, and no `minimum` is 0.
  */
 export function shortfall(
 	{ alwaysHave, stock }: OnHand,
 	changes: readonly StockChange[],
 	conversions: readonly Conversion[],
-	lastUnit: string | null = null
+	lastUnit: string | null = null,
+	minimum: Stock | null = null
 ): Shortfall | null {
 	if (alwaysHave) return null;
-	const unit = shortfallUnit(stock, changes, conversions, lastUnit);
+	const kept = minimum === null ? [] : [{ quantity: -minimum.quantity, unit: minimum.unit }];
+	const all = [...kept, ...changes];
+	const unit = shortfallUnit(stock, all, conversions, lastUnit, minimum);
 	let left = stock?.quantity ?? 0;
 	const unconverted: StockChange[] = [];
-	for (const change of changes) {
+	for (const change of all) {
 		const factor = stockFactor(change.unit, unit, conversions);
 		if (factor === undefined) unconverted.push(change);
 		else left += change.quantity * factor;
@@ -197,7 +200,7 @@ export function shortfall(
 	if (stock === null) return { kind: 'count', unit };
 	const [asked] = unconverted;
 	if (asked !== undefined) {
-		return { kind: 'convert', question: questionAbout(asked.unit, changes, conversions), unit };
+		return { kind: 'convert', question: questionAbout(asked.unit, all, conversions), unit };
 	}
 	const quantity = Math.ceil(-left - NONE_LEFT);
 	return { kind: 'buy', quantity, unit: unit === null ? null : typedUnitLabel(unit, quantity) };
@@ -205,14 +208,15 @@ export function shortfall(
 
 /**
  * The unit a shortfall is in: the one the item is counted in. None on hand is the same in any unit,
- * so then it's the first that all the dinners use converts to of that one, the one the item was last
- * on the list in, and the recipes' own.
+ * so then it's the first that all the dinners use and the minimum convert to of that one and the one
+ * the item was last on the list in, or else the minimum's, or the recipes' own without one.
  */
 function shortfallUnit(
 	stock: Stock | null,
 	changes: readonly StockChange[],
 	conversions: readonly Conversion[],
-	lastUnit: string | null
+	lastUnit: string | null,
+	minimum: Stock | null
 ): string | null {
 	if (stock !== null && stock.quantity > 0) return stock.unit;
 	const uses = changes
@@ -222,7 +226,8 @@ function shortfallUnit(
 	const unit = units.find((candidate) =>
 		uses.every((use) => stockFactor(use.unit, candidate, conversions) !== undefined)
 	);
-	return unit === undefined ? (addUp(uses)[0]?.unit ?? null) : unit;
+	if (unit !== undefined) return unit;
+	return minimum === null ? (addUp(uses)[0]?.unit ?? null) : minimum.unit;
 }
 
 /**
@@ -258,20 +263,28 @@ export function showWaiting({ unit, adds, takes }: Question): string {
 }
 
 /**
- * What planned dinners need of an item goes by, as after its name on Groceries (6.8): "1 bag on
- * hand, dinners use 2 cups", with what's on the list and what waits for a conversion between them.
+ * What an item's need goes by, as after its name on Groceries (6.8): "1 bag on hand, dinners use 2
+ * cups, minimum 1 bag", with what's on the list and what waits for a conversion after what's on hand.
  */
 export function showNeed({
 	onList,
 	question,
 	uses,
+	minimum,
 	...onHand
-}: OnHand & { onList: Stock[]; question: Question | null; uses: Stock[] }): string {
+}: OnHand & {
+	onList: Stock[];
+	question: Question | null;
+	uses: Stock[];
+	minimum: Stock | null;
+}): string {
 	const amounts = (stocks: Stock[]) => joinAnd(stocks.map(showStock));
 	const parts = [showOnHand(onHand)];
 	if (onList.length > 0) parts.push(`${amounts(onList)} on the list`);
 	if (question !== null) parts.push(showWaiting(question));
-	return [...parts, `dinners use ${amounts(uses)}`].join(', ');
+	if (uses.length > 0) parts.push(`dinners use ${amounts(uses)}`);
+	if (minimum !== null) parts.push(`minimum ${showStock(minimum)}`);
+	return parts.join(', ');
 }
 
 /** An item's conversion as shown: "1 cup = 4.25 oz", or "1 Egg = 2 oz" for a count of the item. */
