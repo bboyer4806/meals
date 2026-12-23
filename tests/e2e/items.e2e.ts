@@ -3,9 +3,12 @@ import type { Locator, Page } from '@playwright/test';
 import type Database from 'better-sqlite3';
 import {
 	UNREACHABLE,
+	addDays,
+	addDinner,
 	addItem,
 	addPartyList,
 	addPhotoFiles,
+	addRecipe,
 	addStandardItems,
 	addStore,
 	dropActions,
@@ -15,7 +18,9 @@ import {
 	open,
 	paragraph,
 	photoFile,
-	test
+	pickAction,
+	test,
+	today
 } from './fixtures.ts';
 
 test('renames and archives an item, and asks before adding it again', async ({ page, person: _ }) => {
@@ -1017,6 +1022,47 @@ test("stops asking about an item once someone counts it", async ({ page, db, per
 	await saveSheet(page);
 	await expect(itemRow(page, 'Flour')).toHaveText('Flour 6 lb on hand Bread');
 	await expect(questions(page)).toHaveCount(0);
+});
+
+test("takes what a past dinner used off what's on hand, and follows changes to it (MEA-332)", async ({
+	page,
+	db,
+	person
+}) => {
+	const now = today();
+	const yesterday = addDays(now, -1);
+	addItem(db, person.householdId, 'Flour', { stock: { quantity: 10, unit: 'cups' } });
+	const pancakes = addRecipe(db, person.householdId, {
+		name: 'Pancakes',
+		servings: 4,
+		ingredients: [{ item: 'Flour', amount: 2, unit: 'cup' }]
+	});
+	for (const date of [yesterday, now]) {
+		addDinner(db, person.householdId, date, { dishes: [[pancakes, 'main']] });
+	}
+	// As if the household's dinners began to come off before yesterday.
+	const before = addDays(now, -2);
+	db.prepare(
+		'update households set dinners_used_from = ?, dinners_used_through = ? where id = ?'
+	).run(before, before, person.householdId);
+
+	const flour = itemRow(page, 'Flour');
+	await open(page, '/groceries/items');
+	await expect(flour).toHaveText('Flour 8 cups on hand');
+
+	await open(page, `/menu/${yesterday}`);
+	await page.getByLabel('Servings', { exact: true }).fill('8');
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page).toHaveURL(/\/menu\?week=/);
+	await open(page, '/groceries/items');
+	await expect(flour).toHaveText('Flour 6 cups on hand');
+
+	await open(page, `/menu/${yesterday}`);
+	await pickAction(page, 'Clear');
+	await page.getByRole('dialog').getByRole('button', { name: 'Clear' }).click();
+	await expect(page.getByText('Not planned yet.')).toBeVisible();
+	await open(page, '/groceries/items');
+	await expect(flour).toHaveText('Flour 10 cups on hand');
 });
 
 test("moves a standard item to the household's list once it's used or changed", async ({

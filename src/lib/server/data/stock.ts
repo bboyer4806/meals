@@ -5,31 +5,39 @@ import {
 	questionFor,
 	stockAfter,
 	stockFactor,
+	takenOff,
 	type Conversion,
 	type Stock,
 	type StockChange
 } from '../../stock.ts';
 import { db, transaction } from '../db/index.ts';
-import { groceryNeeds, itemConversions, items, waitingAmounts } from '../db/schema.ts';
-import { getItem, getOnHand, listConversions, listWaiting } from './items.ts';
+import {
+	groceryNeeds,
+	itemConversions,
+	items,
+	takenAmounts,
+	waitingAmounts
+} from '../db/schema.ts';
+import { coverPastDinners, getItem, getOnHand, listConversions, listWaiting } from './items.ts';
 
 // The changes that come to what's on hand of an item, such as groceries received, and the
 // conversions they need (design 6.20). What someone counts by hand is in items.ts.
 
 /**
  * Adds an amount to what's on hand of an item, or takes it off. While its unit doesn't convert to
- * the one the item is counted in, it waits, and Items asks how it does. `needId` is the received
- * line it adds, which keeps what it added, for undoing to take back off (MEA-330).
+ * the one the item is counted in, it waits, and Items asks how it does. `source` is the received
+ * line it adds or the dinner that used it, which keeps what it added or took, for undoing it
+ * (MEA-330, MEA-332).
  */
 export function changeStock(
 	householdId: number,
 	itemId: number,
 	change: StockChange,
-	needId: number | null = null
+	source: { needId?: number; dinnerId?: number } = {}
 ): void {
 	transaction(() => {
 		getItem(householdId, itemId);
-		db().insert(waitingAmounts).values({ householdId, itemId, ...change, needId }).run();
+		db().insert(waitingAmounts).values({ householdId, itemId, ...change, ...source }).run();
 		applyWaiting(householdId, itemId);
 	});
 }
@@ -45,10 +53,12 @@ function applyWaiting(householdId: number, itemId: number): void {
 function applyOldest(householdId: number, itemId: number): boolean {
 	const onHand = getOnHand(householdId, itemId);
 	const conversions = listConversions(householdId, itemId);
-	for (const { id, needId, quantity, unit } of listWaiting(householdId, itemId)) {
+	for (const { id, needId, dinnerId, quantity, unit } of listWaiting(householdId, itemId)) {
 		const stock = stockAfter(onHand, { quantity, unit }, conversions);
 		if (stock === undefined) continue;
 		saveStock(householdId, itemId, stock);
+		// Its count starts with what was added, which the dinners before that didn't use.
+		if (onHand.stock === null && stock !== null) coverPastDinners(householdId, itemId);
 		db()
 			.delete(waitingAmounts)
 			.where(and(eq(waitingAmounts.id, id), eq(waitingAmounts.householdId, householdId)))
@@ -59,6 +69,13 @@ function applyOldest(householdId: number, itemId: number): boolean {
 				.set({ stockAdded: quantity, countedBeforeReceived: onHand.stock !== null })
 				.where(and(eq(groceryNeeds.id, needId), eq(groceryNeeds.householdId, householdId)))
 				.run();
+		}
+		if (dinnerId !== null) {
+			const taken = takenOff(onHand, { quantity, unit }, conversions);
+			if (taken > 0) {
+				const values = { householdId, dinnerId, itemId, quantity: taken, unit };
+				db().insert(takenAmounts).values(values).run();
+			}
 		}
 		return true;
 	}

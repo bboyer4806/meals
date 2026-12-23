@@ -111,7 +111,7 @@ Backups:
 | Q3    | Reusing dinners        | No saved meals. You copy a past dinner instead.                                                                                                  |
 | Q4    | Missing ingredient     | Added to the grocery list with quantity 1 and the recipe amount in the note.                                                                    |
 | Q5    | Pantry checklist       | Built from a range of menu dates (default: the next 7 days), or from one recipe. The same ingredient is combined across recipes.                |
-| Q6    | Inventory              | None at first. Since MEA-329, Items shows how much of each of the household's items is on hand, and receiving groceries adds to it (6.20).       |
+| Q6    | Inventory              | None at first. Since MEA-329, Items shows how much of each of the household's items is on hand. Shopping adds to it and cooking uses it (6.20).  |
 | Q7    | Users                  | Multiple households, each seeing only its own data.                                                                                              |
 | Q8    | Sign-in                | Google.                                                                                                                                          |
 | Q8b   | New households         | Invite-only. You (the site admin) invite them.                                                                                                   |
@@ -468,13 +468,15 @@ src/lib/server/
   origin.ts               refuse forms sent from other sites (4.5)
   body-size.ts            refuse request bodies over 64 KB, but for forms that send files (4.5)
   data/                   one module per area: households, stores, items, stock, needs,
-                          party-lists, dishes, dinners, requests, reports, tour, whats-new.
+                          party-lists, dishes, dinners, dinner-stock, requests, reports, tour,
+                          whats-new.
                           Operations on household-owned data take householdId first.
                           Operations for the setup page (6.1), where a person creates or joins
                           a household, and on a person's tour and What's new state (7) take the
-                          person's id instead; administrative listing and adding the standard
-                          items and default dishes, and their images and photos, at startup
-                          (6.13, 6.14, 6.18, 6.19) take no id.
+                          person's id instead; administrative listing and, at startup, adding
+                          the standard items and default dishes, and their images and photos
+                          (6.13, 6.14, 6.18, 6.19), and starting to take dinners off what's on
+                          hand (6.20) take no id.
   forms.ts                form actions' shared field schemas, parseForm and attempt
   recipe-form.ts          the recipe editor's form: its starting values, checking and saving it (7)
   item-form.ts            save the Items page's edit sheet: an item's name, notes, what's on hand
@@ -519,7 +521,10 @@ Q28), `time_zone` (an IANA name such as `America/Chicago`), `created_at`,
 `standard_items_added_at` (when its catalog got the standard items, which happens once; empty
 until then; 6.13), `default_dishes_revision` (the last revision of the default dishes its Recipes
 got; 0 until it gets the first; 6.18), `default_dish_photos_added_at` (when its dishes got the
-default dishes' photos, which happens once; empty until then; 6.19).
+default dishes' photos, which happens once; empty until then; 6.19), `dinners_used_from` and
+`dinners_used_through` (the first and last dates whose dinners have come off what's on hand: from
+the day that began for the household, through the last one that has passed; both empty until it
+begins; 6.20, MEA-332).
 The time zone is saved by its canonical name, the one Node gives it, from setup, Household and an
 AI assistant's change alike (6.17, MEA-272): `america/chicago` and `US/Central` are saved as
 `America/Chicago`. These are the names the time zone picker sends, under labels such as "Chicago
@@ -548,12 +553,13 @@ on its own, and at most one per email for a new household (MEA-112).
 `default_store_id` (the store it was last ordered or bought from; Q17), `always_have`
 (addition 2.2.1), `stock_quantity` (how much is on hand, 0 or more; empty while it's not counted,
 as it always is with `always_have`; 6.20), `stock_unit` (optional free text, as on a grocery line,
-and only with an amount; 6.20), `photo_key` (its image, optional, stored as a recipe's photo is
-and unique to the item; MEA-50, section 7, "Item images"), `standard_image_checked_at` (when it
-was checked for a standard image, which happens once; empty until then; 6.14),
-`standard_photo_key` (the key of the image that check gave it, so Items can tell that image from
-one the household picked since; empty when it gave none, or until it's recorded; 6.13, 6.14),
-`archived_at`, `created_at` (Q1).
+and only with an amount; 6.20), `counted_through` (the last date whose dinners its count already
+covers; empty when it hasn't been counted since dinners began to come off; 6.20, MEA-332),
+`photo_key` (its image, optional, stored as a recipe's photo is and unique to the item; MEA-50,
+section 7, "Item images"), `standard_image_checked_at` (when it was checked for a standard image,
+which happens once; empty until then; 6.14), `standard_photo_key` (the key of the image that check
+gave it, so Items can tell that image from one the household picked since; empty when it gave none,
+or until it's recorded; 6.13, 6.14), `archived_at`, `created_at` (Q1).
 
 **grocery_needs** (lines on the list): `item_id`, `quantity` (more than 0), `unit`
 (optional free text such as "bags"; Q16), `store_id` (required unless the status is To
@@ -573,8 +579,14 @@ as on a grocery line, and empty for a count of the item.
 
 **waiting_amounts** (amounts that wait to change what's on hand of their item until someone says how
 their unit converts; 6.20, MEA-331): `item_id`, `quantity` (above 0 to add, below 0 to take off),
-`unit`, `need_id` (the received line it adds, unique; empty for any other change). Its id gives the
-order they came in. Deleting the line deletes it.
+`unit`, `need_id` (the received line it adds, unique; empty for any other change), `dinner_id` (the
+dinner that used it; empty for any other change; MEA-332). Its id gives the order they came in.
+Deleting the line or the dinner deletes it.
+
+**taken_amounts** (what a dinner whose date has passed took off what's on hand of an item, which
+changing the dinner puts back; 6.20, MEA-332): `dinner_id`, `item_id`, `quantity` (more than 0, and
+less than the dinner used when there wasn't that much left), `unit` (the recipe's; optional).
+Clearing the dinner deletes it, and so does counting the item.
 
 **party_lists:** `name` (unique per household, ignoring case), `created_at` (6.15).
 
@@ -868,12 +880,14 @@ for any line leaving To Order.
 - Amounts can be typed as `2`, `1.5`, `1 1/2`, `1/2` or `½`, and are stored as numbers.
 - The sums a duplicate warning shows and suggests (6.4), the rest Got fewer leaves, a line undone
   into another (6.2), the lines a party list adds to, takes from or splits (6.15, MEA-267), the
-  amounts Add to party list works out (6.15, MEA-321), and what adding to or taking from an item
-  leaves on hand (6.20, MEA-330), or has waiting to (MEA-331), are rounded to 9 decimal places. That
-  drops the noise binary arithmetic leaves, so 1.1 + 2.2 is 3.3 rather than 3.3000000000000003, and
-  keeps a line in step with party quantities in another unit (6.15). Rounded to 3 places, a rest of
-  5 oz on a line in lb (0.3125 lb) would become 0.313 lb and leave 0.0005 lb behind when the party's
-  part is checked off (MEA-92).
+  amounts Add to party list works out (6.15, MEA-321), what adding to or taking from an item
+  leaves on hand (6.20, MEA-330), or has waiting to (MEA-331), and what a dinner uses of one or puts
+  back (MEA-332) are rounded to 9 decimal places. That drops the noise binary arithmetic leaves, so
+  1.1 + 2.2 is 3.3 rather than 3.3000000000000003, and keeps a line in step with party quantities in
+  another unit (6.15). Rounded to 3 places, a rest of 5 oz on a line in lb (0.3125 lb) would become
+  0.313 lb and leave 0.0005 lb behind when the party's part is checked off (MEA-92). What rounding
+  leaves on hand of an item that's all used up, such as by three dinners of a third each, up to a
+  millionth of its unit, is none left (6.20, MEA-332).
 - The grocery list, party lists, Grocery History, what's on hand on Items and a recipe's nutrition
   show numbers to 2 decimal places, without trailing zeros (1.5, 0.33), and one above zero as at
   least 0.01, never 0 (MEA-92).
@@ -1004,6 +1018,8 @@ Moving to an occupied date from the dinner page names its dinners and asks for c
   added, it says "This day's dinners changed. Check the labels and try again.", and the next try
   can go through.
 - Servings start at the household's usual number (Q28).
+- Once a dinner's date passes, what its dishes use comes off what's on hand, and changing the dinner
+  after that changes what's on hand to match (6.20, MEA-332).
 - A date with no dinner shows Cooking at home, with the usual servings and an empty note,
   without saving it. The date stays not planned until a dish, a copy, a type or Save plans it.
 - Every dish in a dinner has a role. The first dish added defaults to Main and later ones
@@ -1561,9 +1577,10 @@ apart at a glance when browsing Recipes and planning dinners (MEA-259).
 
 ### 6.20 What's on hand
 
-Items shows how much of each of the household's own items is on hand (MEA-329), and it grows as the
-household shops (MEA-330), whatever units it shops in (MEA-331). There's no counting day: an item
-isn't counted until someone says how much of it there is, or it's received.
+Items shows how much of each of the household's own items is on hand (MEA-329). It grows as the
+household shops (MEA-330), whatever units it shops in (MEA-331), and shrinks as it cooks (MEA-332).
+There's no counting day: an item isn't counted until someone says how much of it there is, or it's
+received.
 
 - Each of the household's own items has an amount on hand, is Not counted, as every item starts, or
   is one the household always has (2.2.1). An amount is 0 or more, with an optional unit of up to
@@ -1574,7 +1591,7 @@ isn't counted until someone says how much of it there is, or it's received.
   unmarked later is Not counted.
 - People set all of this on the item's sheet on Items (7), where an amount can be at most 10,000.
   Clearing the amount makes the item Not counted, and its unit goes with it. It all stays when the
-  item is renamed, archived or restored, and making a dinner doesn't change it yet (MEA-310).
+  item is renamed, archived or restored.
 - An amount shows with its unit to match (MEA-331). A common word unit takes the singular for 1 or
   less and the plural above 1, as in a recipe (6.6), and the plural for none: 2 cans, 1 can, 0 cans.
   So do two kinds of unit a recipe doesn't change: a known unit typed as a word, such as cup, and
@@ -1606,8 +1623,9 @@ isn't counted until someone says how much of it there is, or it's received.
   ("That doesn't say how to convert lb to cups"). Adding the conversion on the item's sheet answers
   it too. An amount that does convert doesn't wait behind one that doesn't.
 - An amount also stops waiting once none of the item is left, when one to add brings its own unit
-  and there's nothing to take one off; when its line is undone; and when someone changes the amount
-  on hand, clears it or marks the item Always have, since they've gone by what's really there.
+  and there's nothing to take one off; when its line is undone; when its dinner is cleared, or
+  changed to use less (MEA-332); and when someone changes the amount on hand, clears it or marks the
+  item Always have, since they've gone by what's really there.
 - The part of a line that's for party lists (6.15) isn't added, since the party uses it. Checking a
   thing off on its party list adds nothing either, and removing it once it's received, or deleting
   the list, leaves the amount as it is.
@@ -1619,10 +1637,34 @@ isn't counted until someone says how much of it there is, or it's received.
   have it taken off, as above. A line that added nothing takes nothing off, such as one whose amount
   was still waiting, one received before MEA-330, or one received before MEA-331 in a unit that
   didn't convert.
-- An item's sheet can be open since before its groceries were received, as the page doesn't update
-  while it's open (6.11). So the sheet also sends what was on hand as it opened, and Save changes
-  the amount only when the amount or its unit was changed in the sheet, and Always have only when
-  that was (MEA-330). An amount past 10,000 can be left as it is.
+- A dinner's ingredients come off once its date passes (MEA-332), when the next day starts in the
+  household's time zone (2.3), at the dinner's servings (6.6). Nobody has to do anything: every page
+  and save in the household, and an assistant reading its items (6.17), first takes off what's due,
+  so nobody sees or changes an amount that a past dinner has yet to come off. That's done for the
+  one household, so a failure in it never affects another. Only Cooking at home and Bringing a dish
+  dinners have dishes (6.9), so Eating out and Leftovers take nothing off. Neither does an
+  ingredient without an amount, or an item that's Not counted or Always have. The amount never goes
+  below 0, and one in a unit that doesn't convert waits, as above. A party planned as a dinner (6.9)
+  takes its ingredients off like any other, though what was bought for its party list was never
+  added.
+- Changing a dinner whose date has passed changes what's on hand to match: its dishes, its servings
+  or its type, copying another onto it, clearing it or moving it. What it uses more of comes off,
+  and what it uses less of goes back. The dinner keeps what it took, so no more goes back than came
+  off: when it used 6 cups and there were 3, clearing it puts back 3. A dinner planned on a date
+  that has passed, or moved there, takes its ingredients off at once. One moved to a date still to
+  come puts back what it took until that date passes. Changing a recipe changes nothing on hand by
+  itself, and a later change to a past dinner goes by the recipe as it is then.
+- Counting an item settles it (MEA-332): the count already reflects what the dinners before it used,
+  so changing one of those doesn't change that item. They're the dinners whose dates had passed when
+  it was counted, so that day's own still comes off the day after. Groceries that start the count of
+  an item that's Not counted settle it too, since the dinners before them didn't use them.
+- Dinners dated before the day MEA-332 went live take nothing off, and changing them changes nothing
+  on hand. The app sets that day for every household when it starts, so it doesn't depend on when
+  someone in it next opens Meals. For a household made since, it's the day it was made.
+- An item's sheet can be open since before its groceries were received, or a dinner came off, as the
+  page doesn't update while it's open (6.11). So the sheet also sends what was on hand as it opened,
+  and Save changes the amount only when the amount or its unit was changed in the sheet, and Always
+  have only when that was (MEA-330). An amount past 10,000 can be left as it is.
 - A standard item the household hasn't used or changed (6.13) shows none of this, wherever it's
   listed. Giving it an amount, a conversion or Always have makes it one of the household's own.
 

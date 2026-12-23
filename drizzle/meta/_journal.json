@@ -281,6 +281,20 @@
       "when": 1797972772677,
       "tag": "0039_item-conversions",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1797983572845,
+      "tag": "0040_dinner-stock",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1797983580299,
+      "tag": "0041_waiting-dinner",
+      "breakpoints": true
     }
   ]
 }

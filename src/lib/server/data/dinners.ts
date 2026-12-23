@@ -24,6 +24,7 @@ import { MAX_SERVINGS } from '../../recipe-view.ts';
 import { foldCase, joinAnd, normalizeName } from '../../text.ts';
 import { db, transaction } from '../db/index.ts';
 import { dinnerDishes, dinners, dishes } from '../db/schema.ts';
+import { changeDinners } from './dinner-stock.ts';
 import { findDishByName, insertDish, setDishArchived } from './dishes.ts';
 import { getHousehold } from './households.ts';
 
@@ -279,7 +280,7 @@ export function saveDinner(
 	},
 	now: number
 ): number {
-	return transaction(() => {
+	return changeDinners(householdId, [date], () => {
 		const dinner = shownDinner(householdId, date, dinnerId);
 		if (!Number.isInteger(fields.servings)) error(400, 'Enter a whole number of servings');
 		if (fields.servings < 1) error(400, 'Enter at least 1 serving');
@@ -463,10 +464,12 @@ function insertDinnerDish(
 	role: DishRole,
 	now: number
 ): number {
-	const dinnerId = dinner?.id ?? insertDinner(householdId, date, 'cook', now);
-	db().insert(dinnerDishes).values({ householdId, dinnerId, dishId, role }).run();
-	touch(householdId, dinnerId, now);
-	return dinnerId;
+	return changeDinners(householdId, [date], () => {
+		const dinnerId = dinner?.id ?? insertDinner(householdId, date, 'cook', now);
+		db().insert(dinnerDishes).values({ householdId, dinnerId, dishId, role }).run();
+		touch(householdId, dinnerId, now);
+		return dinnerId;
+	});
 }
 
 /**
@@ -653,7 +656,7 @@ export function removeDinnerDish(
 	dishId: number,
 	now: number
 ): void {
-	transaction(() => {
+	changeDinners(householdId, [date], () => {
 		const dinner = requireDinner(householdId, date, dinnerId);
 		const result = db()
 			.delete(dinnerDishes)
@@ -680,7 +683,7 @@ export function clearDinner(
 	dinnerId: number | null,
 	now: number
 ): void {
-	transaction(() => {
+	changeDinners(householdId, [date], () => {
 		const dinner = shownDinner(householdId, date, dinnerId);
 		if (!dinner) return;
 		// Its dinner_dishes go with it (on delete cascade).
@@ -743,7 +746,7 @@ export function moveDinners(
 	shownId: number | null,
 	now: number
 ): void {
-	transaction(() => {
+	changeDinners(householdId, [from, to], () => {
 		requireDate(to);
 		if (!shownDinner(householdId, from, shownId)) error(404, 'Not found');
 		if (from === to) return;
@@ -861,7 +864,7 @@ export function copyDinner(
 	dishIds: number[],
 	now: number
 ): void {
-	transaction(() => {
+	changeDinners(householdId, [date], () => {
 		const source = copySource(householdId, dishIds, now);
 		const target = shownDinner(householdId, date, dinnerId);
 		// Copying a dinner onto itself would only drop its archived dishes.

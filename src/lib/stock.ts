@@ -75,6 +75,9 @@ export function stockFactor(
 	return undefined;
 }
 
+/** As much as counts as none left, which rounding (6.5) can leave of an item that's used up. */
+const NONE_LEFT = 1e-6;
+
 /**
  * What's on hand of an item once an amount is added to it or taken off: null while it isn't
  * counted, and undefined when the amount has to wait, as its unit doesn't convert to the one the
@@ -90,10 +93,24 @@ export function stockAfter(
 	if (stock === null || stock.quantity === 0) return quantity > 0 ? { quantity, unit } : stock;
 	const factor = stockFactor(unit, stock.unit, conversions);
 	if (factor === undefined) return undefined;
-	return {
-		quantity: Math.max(0, roundQuantity(stock.quantity + quantity * factor)),
-		unit: stock.unit
-	};
+	const left = roundQuantity(stock.quantity + quantity * factor);
+	return { quantity: left > NONE_LEFT ? left : 0, unit: stock.unit };
+}
+
+/**
+ * How much of an amount to take off (below 0) comes off what's on hand of an item, in the amount's
+ * unit: all of it, or what's left when that's less. That isn't rounded, so it converts back to just
+ * what was there. Not for an amount that has to wait (stockAfter).
+ */
+export function takenOff(
+	{ stock }: OnHand,
+	{ quantity, unit }: StockChange,
+	conversions: readonly Conversion[]
+): number {
+	if (stock === null || stock.quantity === 0) return 0;
+	const factor = stockFactor(unit, stock.unit, conversions);
+	if (factor === undefined) throw new Error(`${unit} doesn't convert to ${stock.unit}`);
+	return Math.min(-quantity, stock.quantity / factor);
 }
 
 /**

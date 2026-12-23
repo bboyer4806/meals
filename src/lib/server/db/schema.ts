@@ -32,7 +32,12 @@ export const households = sqliteTable(
 		defaultDishesRevision: integer('default_dishes_revision').notNull().default(0),
 		// When its dishes got the default dishes' photos, which happens once; empty until then
 		// (design 6.19).
-		defaultDishPhotosAddedAt: integer('default_dish_photos_added_at')
+		defaultDishPhotosAddedAt: integer('default_dish_photos_added_at'),
+		// The first and last dates whose dinners have come off what's on hand: from the day that began
+		// (MEA-332), as earlier ones never do, through the last date that has passed. Empty until it
+		// begins, when the app starts or at the household's first request (6.20).
+		dinnersUsedFrom: text('dinners_used_from'),
+		dinnersUsedThrough: text('dinners_used_through')
 	},
 	(t) => [check('households_default_servings', sql`${t.defaultServings} >= 1`)]
 );
@@ -123,6 +128,9 @@ export const items = sqliteTable(
 		stockQuantity: real('stock_quantity'),
 		// As typed, like a grocery line's, and only with an amount.
 		stockUnit: text('stock_unit'),
+		// The last date whose dinners its count already covers, so changing those doesn't change it;
+		// empty when it hasn't been counted since dinners began to come off it (6.20, MEA-332).
+		countedThrough: text('counted_through'),
 		// Random; the image files are named after it, as a recipe's photo is (photos.ts, MEA-50).
 		photoKey: text('photo_key'),
 		// When it was checked for a standard image, which happens once; empty until then
@@ -250,7 +258,7 @@ export const itemConversions = sqliteTable(
 
 // An amount that can't be added to what's on hand of its item, or taken off it, until someone says
 // how its unit converts to the one the item is counted in (6.20, MEA-331). An item's are made in the
-// order of their ids. Deleting the line it's from deletes it.
+// order of their ids. Deleting the line or the dinner it's from deletes it.
 export const waitingAmounts = sqliteTable(
 	'waiting_amounts',
 	{
@@ -263,7 +271,10 @@ export const waitingAmounts = sqliteTable(
 		quantity: real('quantity').notNull(),
 		unit: text('unit'),
 		// The received line it adds, which records it as added once it is; empty for any other.
-		needId: integer('need_id')
+		needId: integer('need_id'),
+		// The dinner that used it, for which it's recorded as taken once it is (taken_amounts); empty
+		// for any other.
+		dinnerId: integer('dinner_id')
 	},
 	(t) => [
 		foreignKey({
@@ -274,7 +285,12 @@ export const waitingAmounts = sqliteTable(
 			columns: [t.householdId, t.needId],
 			foreignColumns: [groceryNeeds.householdId, groceryNeeds.id]
 		}).onDelete('cascade'),
+		foreignKey({
+			columns: [t.householdId, t.dinnerId],
+			foreignColumns: [dinners.householdId, dinners.id]
+		}).onDelete('cascade'),
 		index('waiting_amounts_item').on(t.itemId),
+		index('waiting_amounts_dinner').on(t.dinnerId),
 		unique('waiting_amounts_need').on(t.needId),
 		check('waiting_amounts_quantity', sql`${t.quantity} != 0`)
 	]
@@ -553,6 +569,37 @@ export const dinnerDishes = sqliteTable(
 		index('dinner_dishes_household_dish').on(t.householdId, t.dishId),
 		index('dinner_dishes_dish').on(t.dishId),
 		check('dinner_dishes_role', sql`${t.role} in ('main', 'side', 'dessert', 'other')`)
+	]
+);
+
+// What a dinner whose date has passed took off what's on hand of an item, which changing the dinner
+// puts back (6.20, MEA-332). Clearing the dinner deletes it.
+export const takenAmounts = sqliteTable(
+	'taken_amounts',
+	{
+		id: integer('id').primaryKey(),
+		householdId: integer('household_id')
+			.notNull()
+			.references(() => households.id),
+		dinnerId: integer('dinner_id').notNull(),
+		itemId: integer('item_id').notNull(),
+		// What came off, which is less than the dinner used when there wasn't that much left.
+		quantity: real('quantity').notNull(),
+		// The recipe's unit.
+		unit: text('unit')
+	},
+	(t) => [
+		foreignKey({
+			columns: [t.householdId, t.dinnerId],
+			foreignColumns: [dinners.householdId, dinners.id]
+		}).onDelete('cascade'),
+		foreignKey({
+			columns: [t.householdId, t.itemId],
+			foreignColumns: [items.householdId, items.id]
+		}),
+		index('taken_amounts_dinner').on(t.dinnerId),
+		index('taken_amounts_item').on(t.itemId),
+		check('taken_amounts_quantity', sql`${t.quantity} > 0`)
 	]
 );
 

@@ -8,6 +8,7 @@ import {
 	showWaiting,
 	stockAfter,
 	stockFactor,
+	takenOff,
 	type Conversion,
 	type OnHand
 } from './stock.ts';
@@ -103,6 +104,14 @@ describe('stockAfter', () => {
 		expect(stockAfter(counted(1, 'cup'), used, [])).toEqual({ quantity: 0, unit: 'cup' });
 	});
 
+	it("is none when only what rounding leaves is left, and not when it's a real amount", () => {
+		// The last of three dinners that use 4 cups, each a third of it, rounded.
+		const third = { quantity: -1.333333333, unit: 'cups' };
+		expect(stockAfter(counted(1.333333334, 'cups'), third, [])).toEqual({ quantity: 0, unit: 'cups' });
+		const most = { quantity: -0.9995, unit: 'lb' };
+		expect(stockAfter(counted(1, 'lb'), most, [])).toEqual({ quantity: 0.0005, unit: 'lb' });
+	});
+
 	it("becomes the amount in its own unit when none is left or it isn't counted", () => {
 		const bag = { quantity: 5, unit: 'lb' };
 		expect(stockAfter(counted(0, 'cups'), bag, [])).toEqual(bag);
@@ -124,6 +133,25 @@ describe('stockAfter', () => {
 	it("is undefined while the amount's unit doesn't convert to the one it's counted in", () => {
 		expect(stockAfter(counted(3, 'cups'), { quantity: 5, unit: 'lb' }, [])).toBeUndefined();
 		expect(stockAfter(counted(3, null), { quantity: -1, unit: 'cup' }, flour)).toBeUndefined();
+	});
+});
+
+describe('takenOff', () => {
+	const used = { quantity: -2, unit: 'cups' };
+
+	it("is all of an amount when there's that much, or else what's left, in the amount's unit", () => {
+		expect(takenOff(counted(1, 'quart'), used, [])).toBe(2);
+		expect(takenOff(counted(2, 'cups'), used, [])).toBe(2);
+		expect(takenOff(counted(8, 'tbsp'), used, [])).toBe(0.5);
+		// 3 oz at 4.25 oz to the cup, not rounded, so that putting it back gives 3 oz.
+		expect(takenOff(counted(3, 'oz'), used, flour)).toBe(0.7058823529411765);
+	});
+
+	it("is nothing when none is left or it isn't counted, in any unit", () => {
+		expect(takenOff(counted(0, 'cups'), used, [])).toBe(0);
+		expect(takenOff(counted(0, 'lb'), used, [])).toBe(0);
+		expect(takenOff(notCounted, used, [])).toBe(0);
+		expect(takenOff(alwaysHave, used, [])).toBe(0);
 	});
 });
 

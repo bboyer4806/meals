@@ -29,6 +29,9 @@ let fetch: ReturnType<typeof vi.fn<(url: string, init: RequestInit) => Promise<R
 let dataDir: string;
 
 beforeEach(() => {
+	freshDb();
+	// The admin's, 1.
+	makeHousehold();
 	// Where the nightly backups are, as the server's settings say (hooks.server.ts).
 	dataDir = mkdtempSync(join(tmpdir(), 'meals-admin-'));
 	loadConfig({ ...TEST_ENV, DATA_DIR: dataDir });
@@ -124,10 +127,6 @@ describe('the test email action', () => {
 });
 
 describe('invite emails to start a household (6.1, MEA-26)', () => {
-	beforeEach(() => {
-		freshDb();
-	});
-
 	/** Posts the Admin page's form `action` as `user`, giving what it returned or what it threw. */
 	async function post(
 		action: 'invite' | 'cancelInvite',
