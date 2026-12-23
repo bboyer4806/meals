@@ -158,11 +158,20 @@ export function answerQuestion(householdId: number, itemId: number, conversion: 
 		);
 		addConversion(householdId, itemId, conversion);
 		if (question === null || onHand.stock === null) return;
-		const [from, to] = [question.unit, onHand.stock.unit];
-		if (stockFactor(from, to, listConversions(householdId, itemId)) === undefined) {
-			error(400, `That doesn't say how to convert ${unitsOf(from)} to ${unitsOf(to)}`);
-		}
+		requireConversion(householdId, itemId, question.unit, onHand.stock.unit);
 	});
+}
+
+/** Refuses the answer that was just added when an item's amounts still don't convert as asked. */
+export function requireConversion(
+	householdId: number,
+	itemId: number,
+	from: string | null,
+	to: string | null
+): void {
+	if (stockFactor(from, to, listConversions(householdId, itemId)) === undefined) {
+		error(400, `That doesn't say how to convert ${unitsOf(from)} to ${unitsOf(to)}`);
+	}
 }
 
 /** A unit as named in a message, for more than one of it. */

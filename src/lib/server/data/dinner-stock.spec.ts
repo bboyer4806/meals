@@ -31,6 +31,7 @@ import { updateDish } from './dishes.ts';
 import { updateHousehold } from './households.ts';
 import { createItem, getOnHand, listCatalog, setAlwaysHave, setItemStock } from './items.ts';
 import { addNeed, listToOrderLines, markReceived } from './needs.ts';
+import { addDinnerToPartyList, deletePartyList, getPartyList, removePartyItem } from './party-lists.ts';
 import {
 	addConversion,
 	answerQuestion,
@@ -261,6 +262,71 @@ describe('a dinner from before this went live', () => {
 		expect(stockOf(flour)).toEqual({ quantity: 10, unit: 'cups' });
 		addDinnerDish(householdId, '2026-11-29', null, { id: bread }, 'main', at(2));
 		expect(stockOf(flour)).toEqual({ quantity: 10, unit: 'cups' });
+	});
+});
+
+describe('a party dinner with a party list made from it (MEA-333)', () => {
+	let eggs: number;
+	let brunch: number;
+	let dinnerId: number;
+
+	beforeEach(() => {
+		eggs = createItem(householdId, 'Eggs', 0).id;
+		setItemStock(householdId, eggs, { quantity: 12, unit: null });
+		const ingredients = [ingredient('Flour', 3, 'cup'), ingredient('Eggs', 6)];
+		brunch = makeDish(householdId, recipe('Brunch', { ingredients }));
+		dinnerId = makeDinner(householdId, '2026-12-02', { dishes: [[brunch, 'main']] });
+	});
+
+	/** Adds the party dinner's ingredients to a party list of its own, and returns the list's id. */
+	function makeList(now = at(1)): number {
+		return addDinnerToPartyList(householdId, '2026-12-02', dinnerId, { name: 'Party' }, now).list.id;
+	}
+
+	/** Takes an item off the party list. */
+	function unlist(listId: number, itemId: number): void {
+		const thing = getPartyList(householdId, listId).items.find((item) => item.itemId === itemId)!;
+		removePartyItem(householdId, listId, thing.id);
+	}
+
+	const left = () => [stockOf(flour)?.quantity, stockOf(eggs)?.quantity];
+
+	it("leaves what's on its list on hand, since the list buys it, and takes off the rest", () => {
+		unlist(makeList(), eggs);
+		takeOffPastDinners(householdId, at(3));
+		expect(left()).toEqual([10, 6]);
+	});
+
+	it('takes off what other dinners use of the same things', () => {
+		makeList();
+		makeDinner(householdId, '2026-12-02', { dishes: [[pancakes, 'main']] });
+		makeDinner(householdId, '2026-12-03', { dishes: [[brunch, 'main']] });
+		takeOffPastDinners(householdId, at(4));
+		expect(left()).toEqual([5, 6]);
+	});
+
+	it('takes everything off once its list is deleted before the date passes', () => {
+		deletePartyList(householdId, makeList());
+		takeOffPastDinners(householdId, at(3));
+		expect(left()).toEqual([7, 6]);
+	});
+
+	it('changes nothing on hand once its list is deleted or it is cleared after the date', () => {
+		const listId = makeList();
+		takeOffPastDinners(householdId, at(3));
+		deletePartyList(householdId, listId);
+		save({ note: 'Went well' });
+		expect(left()).toEqual([10, 12]);
+		clearDinner(householdId, '2026-12-02', dinnerId, at(3));
+		expect(left()).toEqual([10, 12]);
+	});
+
+	it('keeps what it took off when it goes on a list after the date, until it is cleared', () => {
+		takeOffPastDinners(householdId, at(3));
+		makeList(at(3));
+		expect(left()).toEqual([7, 6]);
+		clearDinner(householdId, '2026-12-02', dinnerId, at(3));
+		expect(left()).toEqual([10, 12]);
 	});
 });
 

@@ -7,6 +7,7 @@
 	import ConfirmButton from '#lib/components/ConfirmButton.svelte';
 	import ItemInput from '#lib/components/ItemInput.svelte';
 	import ItemThumb from '#lib/components/ItemThumb.svelte';
+	import PlannedNeeds from '#lib/components/PlannedNeeds.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
 	import Tour from '#lib/components/Tour.svelte';
 	import { Drag } from '#lib/drag.svelte.ts';
@@ -428,6 +429,9 @@
 
 	const collapsed = new SvelteSet(untrack(() => data.collapsed));
 
+	/** The key of the group with what planned dinners need, which collapses as a store's does. */
+	const PLANNED = 'dinners';
+
 	/** Keeps the collapsed groups in their cookie for a year, or deletes it when no group is. */
 	function remember() {
 		const keys = [...collapsed].join('.');
@@ -626,6 +630,23 @@
 		{#if !open}{@render markMessages(group)}{/if}
 	</div>
 {/each}
+
+<!-- What planned dinners need isn't on the list yet (design 6.8, MEA-333). It comes after the list,
+     so no line on it moves under a tap as this changes, and it isn't printed. It stays to say what
+     was added once that's all of it. -->
+{#if data.planned.length > 0 || form?.action === 'planned'}
+	{@const open = !collapsed.has(PLANNED)}
+	<div class="group card no-print">
+		<details {open} ontoggle={(event) => toggle(PLANNED, event.currentTarget.open)}>
+			<summary class="no-actions" id={headingId(PLANNED)}>
+				<h2>For planned dinners</h2>
+				<span class="muted">{data.planned.length}<span class="visually-hidden"> {itemWord(data.planned.length)}</span></span>
+			</summary>
+			<p role="status">{#key form}{form?.action === 'planned' ? form.message : ''}{/key}</p>
+			<PlannedNeeds needs={data.planned} headingId={headingId(PLANNED)} />
+		</details>
+	</div>
+{/if}
 
 <!-- Used now and then, so after the list rather than beside the title (MEA-313). Items and
      Grocery History are in More too. What was received in a unit that doesn't convert to what's on
@@ -980,6 +1001,11 @@
 		list-style: none;
 	}
 
+	/* What planned dinners need has no ⋯, so its heading fits on a line on a 320 px phone. */
+	summary.no-actions {
+		padding-right: 0;
+	}
+
 	summary::-webkit-details-marker {
 		display: none;
 	}
@@ -1159,8 +1185,7 @@
 		outline-offset: 2px;
 	}
 
-	/* A long name or note without spaces, such as a dish name a pantry check put in the note,
-	   wraps rather than widening the list past the screen. */
+	/* A long name or note without spaces wraps rather than widening the list past the screen. */
 	.text {
 		flex: 1;
 		min-width: 0;

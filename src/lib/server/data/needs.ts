@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { and, asc, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { dateIn } from '../../dates.ts';
 import { ALREADY_RECEIVED } from '../../groceries.ts';
 import { formatQuantity, normalizeName } from '../../text.ts';
@@ -52,25 +52,41 @@ export function shareFactor(partyUnit: string | null, lineUnit: string | null): 
 
 type LineAllocation = {
 	id: number;
+	needId: number;
 	partyItemId: number;
 	quantity: number;
 	partyUnit: string | null;
 };
 
-/** The party allocations on a line, in the order they were added to Groceries (6.15). */
-function allocationsOn(needId: number): LineAllocation[] {
+/** The party allocations that `where` picks, in the order they were added to Groceries (6.15). */
+function listAllocations(where: SQL): LineAllocation[] {
 	return db()
 		.select({
 			id: partyAllocations.id,
+			needId: partyAllocations.needId,
 			partyItemId: partyAllocations.partyItemId,
 			quantity: partyAllocations.quantity,
 			partyUnit: partyItems.unit
 		})
 		.from(partyAllocations)
 		.innerJoin(partyItems, eq(partyItems.id, partyAllocations.partyItemId))
-		.where(eq(partyAllocations.needId, needId))
+		.where(where)
 		.orderBy(asc(partyAllocations.id))
 		.all();
+}
+
+/** The party allocations on a line. */
+function allocationsOn(needId: number): LineAllocation[] {
+	return listAllocations(eq(partyAllocations.needId, needId));
+}
+
+/** How much of a line is the household's own: all but its parts for party lists (6.15). */
+function ownQuantity(line: GroceryLine, allocations: LineAllocation[]): number {
+	const forParties = allocations.reduce(
+		(sum, { quantity, partyUnit }) => sum + quantity * shareFactor(partyUnit, line.unit),
+		0
+	);
+	return roundQuantity(line.quantity - forParties);
 }
 
 /**
@@ -227,6 +243,32 @@ export function listToOrderLines(householdId: number): GroceryLine[] {
 		.all();
 }
 
+/**
+ * What's on the list To Order and Ordered that's the household's own, by line, oldest first: what
+ * receiving it all would add to what's on hand (6.20). What planned dinners need counts it (6.8).
+ */
+export function listOwnAmounts(householdId: number): (Amount & { itemId: number })[] {
+	const allocations = Map.groupBy(
+		listAllocations(eq(partyAllocations.householdId, householdId)),
+		(allocation) => allocation.needId
+	);
+	return selectLines()
+		.where(
+			and(
+				eq(groceryNeeds.householdId, householdId),
+				inArray(groceryNeeds.status, ['to_order', 'ordered'])
+			)
+		)
+		.orderBy(asc(groceryNeeds.id))
+		.all()
+		.map((line) => ({
+			itemId: line.itemId,
+			quantity: ownQuantity(line, allocations.get(line.id) ?? []),
+			unit: line.unit
+		}))
+		.filter(({ quantity }) => quantity > TOLERANCE);
+}
+
 /** Received lines, newest first, optionally filtered by item name. */
 export function listHistory(householdId: number, search: string, limit: number): GroceryLine[] {
 	return selectLines()
@@ -319,6 +361,52 @@ export function storeForNewLine(householdId: number, item: Item, store: StoreCho
 			: null;
 	}
 	return requireActiveStore(householdId, store).id;
+}
+
+/**
+ * Puts an amount of an item on the list: onto its oldest To Order line in a unit that the amount's
+ * converts to (6.5), or else onto a new line at the item's usual store (6.3). Ordered lines aren't
+ * changed, as an order was placed (2.3). Add all does it for a party list (6.15) and for planned
+ * dinners (6.8). Returns the line's id.
+ */
+export function putOnList(
+	householdId: number,
+	itemId: number,
+	{ quantity, unit }: Amount,
+	now: number
+): number {
+	const line = selectLines()
+		.where(
+			and(
+				eq(groceryNeeds.householdId, householdId),
+				eq(groceryNeeds.itemId, itemId),
+				eq(groceryNeeds.status, 'to_order')
+			)
+		)
+		.orderBy(asc(groceryNeeds.id))
+		.all()
+		.find((candidate) => conversionFactor(unit, candidate.unit) !== undefined);
+	if (line) {
+		db()
+			.update(groceryNeeds)
+			.set({ quantity: roundQuantity(line.quantity + quantity * shareFactor(unit, line.unit)) })
+			.where(and(eq(groceryNeeds.id, line.id), eq(groceryNeeds.householdId, householdId)))
+			.run();
+		return line.id;
+	}
+	return db()
+		.insert(groceryNeeds)
+		.values({
+			householdId,
+			itemId,
+			quantity: roundQuantity(quantity),
+			unit,
+			storeId: storeForNewLine(householdId, getItem(householdId, itemId), 'usual'),
+			status: 'to_order',
+			createdAt: now
+		})
+		.returning({ id: groceryNeeds.id })
+		.get().id;
 }
 
 /** Adds an item to the list, creating the item if the name is new (Q1, Q18, Q22). */
@@ -485,11 +573,7 @@ export function replacedByReceiving(householdId: number, line: GroceryLine) {
  */
 function addToStock(householdId: number, needId: number): void {
 	const line = getLine(householdId, needId);
-	const forParties = allocationsOn(needId).reduce(
-		(sum, { quantity, partyUnit }) => sum + quantity * shareFactor(partyUnit, line.unit),
-		0
-	);
-	const own = roundQuantity(line.quantity - forParties);
+	const own = ownQuantity(line, allocationsOn(needId));
 	forgetAdded(householdId, needId);
 	if (own > TOLERANCE) {
 		changeStock(householdId, line.itemId, { quantity: own, unit: line.unit }, { needId });

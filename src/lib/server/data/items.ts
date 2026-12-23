@@ -107,6 +107,10 @@ export type PickerItem = {
 	timesAdded: number;
 };
 
+/** The unit an item was last on the list in, or null when that was a count or it never was. */
+export const lastUnit = sql<string | null>`(select n.unit from ${groceryNeeds} n
+	where n.item_id = ${items}.id order by n.created_at desc, n.id desc limit 1)`;
+
 /** Active items for the add bar's suggestions. */
 export function listPickerItems(householdId: number): PickerItem[] {
 	return db()
@@ -116,9 +120,7 @@ export function listPickerItems(householdId: number): PickerItem[] {
 			notes: items.notes,
 			photoKey: items.photoKey,
 			defaultStoreId: sql<number | null>`case when ${stores.archivedAt} is null then ${items.defaultStoreId} end`,
-			lastUnit: sql<string | null>`(select ${groceryNeeds.unit} from ${groceryNeeds}
-				where ${groceryNeeds.itemId} = ${items.id}
-				order by ${groceryNeeds.createdAt} desc, ${groceryNeeds.id} desc limit 1)`,
+			lastUnit,
 			timesAdded: sql<number>`(select count(*) from ${groceryNeeds} where ${groceryNeeds.itemId} = ${items.id})`
 		})
 		.from(items)

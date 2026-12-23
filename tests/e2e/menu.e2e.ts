@@ -4343,7 +4343,7 @@ test('fits long dish and item names from an earlier menu pantry check on the gro
 	db,
 	person
 }) => {
-	// The pantry check is hidden (design 6.8), but the lines its Need added stay on the list, as
+	// The pantry check is gone (design 6.8), but the lines its Need added stay on the list, as
 	// Need left them. As long as the recipe editor allows, in single words that can't wrap at a
 	// space.
 	const longDish = 'N'.repeat(80);

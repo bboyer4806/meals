@@ -70,6 +70,18 @@ test('screens', async ({ page, db, person }) => {
 	setStock.run(6, null, 0, person.householdId, 'Eggs');
 	setStock.run(null, null, 1, person.householdId, 'Paper towels');
 
+	// A planned dinner needs more eggs, and Meals asks about the rest (design 6.8, MEA-333).
+	addItem(db, person.householdId, 'Bacon', { stock: { quantity: 1, unit: 'pack' } });
+	const frittata = addRecipe(db, person.householdId, {
+		name: 'Frittata',
+		ingredients: [
+			{ item: 'Eggs', amount: 8 },
+			{ item: 'Bacon', amount: 0.5, unit: 'lb' },
+			{ item: 'Butter', amount: 2, unit: 'tbsp' }
+		]
+	});
+	addDinner(db, person.householdId, today(), { dishes: [[frittata, 'main']] });
+
 	const shot = (name: string) =>
 		page.screenshot({ path: `test-results/screens/${name}.png`, fullPage: true });
 

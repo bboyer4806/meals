@@ -33,7 +33,8 @@ export const HELP: Record<HelpRouteId, Help> = {
 			'To move a line to another store, drag it onto that store. On a phone, hold the line for a moment first.',
 			'Tap the circle next to a line when you have it. Tapped by mistake? Tap it again under Received today.',
 			"Tap a line to change it, mark it ordered, say it didn't come or you got fewer, or delete it. Changing its name renames the item everywhere, in recipes too.",
-			'Ordering online? Tap ⋯ beside a store to mark all its items ordered, then tap it again to mark them received when they arrive.'
+			'Ordering online? Tap ⋯ beside a store to mark all its items ordered, then tap it again to mark them received when they arrive.',
+			"For planned dinners, after your stores, shows what the next 7 days' dinners need beyond what's on hand and on the list. Tap Add all to the list to put it there. If Meals asks how much you have of something, tap None or Always have, or enter the amount."
 		]
 	},
 	'/(app)/groceries/history': {

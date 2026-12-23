@@ -60,6 +60,18 @@ export const quantity = z.coerce
 	.positive('Enter a quantity above 0')
 	.max(10_000, 'Enter a smaller quantity');
 
+/**
+ * How two of an item's units convert, as ConversionForm sends it (design 6.20). A unit left out is
+ * a count of the item.
+ */
+export const conversionForm = z.object({
+	id,
+	quantity,
+	unit: optionalText(20),
+	equalsQuantity: quantity,
+	equalsUnit: optionalText(20)
+});
+
 export const emailField = z.string().trim().toLowerCase().pipe(z.email('Enter an email address'));
 
 /** A party list's name, as it's created or renamed (design 6.15). */
