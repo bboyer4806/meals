@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, open, signInAs, test } from './fixtures.ts';
 
-// What's new (design 7). 1.30 was released on 2026-12-21, one day after 1.29.
+// What's new (design 7). 2.0 was released on 2026-12-29, eight days after 1.30.
 
 function setCreatedAt(db: import('better-sqlite3').Database, userId: number, ms: number) {
 	db.prepare('update users set created_at = ? where id = ?').run(ms, userId);
@@ -61,13 +61,13 @@ test('lists the releases from More, newest first', async ({ page, person: _ }) =
 	await link(page).click();
 
 	await expect(page.getByRole('heading', { name: "What's new", level: 1 })).toBeVisible();
-	await expect(page.getByRole('heading', { level: 2 })).toHaveText(['1.30', '1.29', '1.28', '1.27', '1.26', '1.25', '1.24', '1.23', '1.22', '1.21', '1.20', '1.19', '1.18', '1.17', '1.16', '1.15', '1.14', '1.13', '1.12', '1.11', '1.10', '1.9', '1.8', '1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1']);
+	await expect(page.getByRole('heading', { level: 2 })).toHaveText(['2.0', '1.30', '1.29', '1.28', '1.27', '1.26', '1.25', '1.24', '1.23', '1.22', '1.21', '1.20', '1.19', '1.18', '1.17', '1.16', '1.15', '1.14', '1.13', '1.12', '1.11', '1.10', '1.9', '1.8', '1.7', '1.6', '1.5', '1.4', '1.3', '1.2', '1.1']);
 	// Each release older than the three newest starts folded, so its notes show once it's opened
 	// (MEA-304).
-	await expect(folds(page)).toHaveCount(27);
+	await expect(folds(page)).toHaveCount(28);
 	for (const fold of await folds(page).all()) await fold.locator('summary').click();
 	const cards = releases(page);
-	const [v130, v129, v128, v127, v126, v125, v124, v123, v122, v121, v120, v119, v118, v117, v116, v115, v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11] = [
+	const [v20, v130, v129, v128, v127, v126, v125, v124, v123, v122, v121, v120, v119, v118, v117, v116, v115, v114, v113, v112, v111, v110, v19, v18, v17, v16, v15, v14, v13, v12, v11] = [
 		cards.nth(0),
 		cards.nth(1),
 		cards.nth(2),
@@ -97,8 +97,19 @@ test('lists the releases from More, newest first', async ({ page, person: _ }) =
 		cards.nth(26),
 		cards.nth(27),
 		cards.nth(28),
-		cards.nth(29)
+		cards.nth(29),
+		cards.nth(30)
 	];
+	await expect(v20.getByText('Released December 29, 2026')).toBeVisible();
+	await expect(v20.getByRole('listitem')).toHaveText([
+		"Meals now keeps track of what you have on hand, so it can tell you what to buy. Items shows the amount beside each of your household's items, such as 1.5 gal on hand. Each starts as Not counted. Tap it to enter how much you have, or to check Always have for something you never want counted, such as salt.",
+		"Groceries you check off as received are now added to what's on hand, so you don't have to count everything first. An item that's Not counted starts with what you got. What's for a party list isn't added, and undoing a check-off takes the amount back off.",
+		"The day after a dinner, Meals now takes what its recipes use off what's on hand, at the dinner's servings. If you had something else, change or clear the dinner, and what's on hand changes to match.",
+		"The grocery list now shows What you'll need, below your stores: what to buy for the next 7 days' dinners, beyond what's on hand and already on the list. Tap Add all to the list to put it there. Nothing goes on the list by itself. For an item that's Not counted, it asks how much is on hand: tap None or Always have, or enter the amount.",
+		"On Items, you can now set a Minimum for an item, the least to keep on hand, such as 1 gal of milk or 1 bag of coffee. When there's less, What you'll need says how much to buy, even if no planned dinner uses it, so you don't run out.",
+		"When Meals can't convert between the units you buy and use something in, such as pounds and cups of flour, it now asks how they convert, on Items or in What you'll need. Answer once, such as 1 cup = 4.25 oz, and it remembers. Until you do, the amount waits to be added or taken off.",
+		"A connected AI assistant, ChatGPT or Claude, can now propose taking food used outside dinners, such as snacks, lunches and spills, off what's on hand, or setting an item to 0 when it's all gone. The admin sees what's on hand and what would come off before approving, and nothing changes unless they approve."
+	]);
 	await expect(v130.getByText('Released December 21, 2026')).toBeVisible();
 	await expect(v130.getByRole('listitem')).toHaveText([
 		'In the recipe editor, ingredients are now one box with a line for each, such as 1 1/2 cups flour, sifted, so you can type or paste a whole list at once. Start a line with # for a heading, such as # For the sauce. Put other units in brackets, such as 2 [bags] spinach, and an item in quotes to keep a comma in it, such as "Cheese, shredded".',
@@ -457,14 +468,14 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	browser,
 	baseURL
 }) => {
-	// Two members of the household who joined before 1.30 and have seen 1.29, released one day before.
+	// Two members of the household who joined before 2.0 and have seen 1.30, released eight days before.
 	const joined = Date.UTC(2026, 9, 1, 17);
 	setCreatedAt(db, person.userId, joined);
-	db.prepare("update users set whats_new_seen = '1.29' where id = ?").run(person.userId);
+	db.prepare("update users set whats_new_seen = '1.30' where id = ?").run(person.userId);
 	const memberId = Number(
 		db
 			.prepare(
-				"insert into users (household_id, google_sub, email, name, created_at, tour_seen, whats_new_seen) values (?, ?, ?, 'Robin', ?, 0, '1.29')"
+				"insert into users (household_id, google_sub, email, name, created_at, tour_seen, whats_new_seen) values (?, ?, ?, 'Robin', ?, 0, '1.30')"
 			)
 			.run(
 				person.householdId,
@@ -480,7 +491,7 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	await link(page).click();
 	await expect(page.getByRole('heading', { name: "What's new", level: 1 })).toBeVisible();
 	await expect(more(page).locator('.dot')).toHaveCount(0);
-	expect(seen(db, person.userId)).toBe('1.30');
+	expect(seen(db, person.userId)).toBe('2.0');
 
 	// Opening it cleared only their own dot.
 	const other = await browser.newContext();
@@ -488,7 +499,7 @@ test('shows a dot for a release newer than the one each person last saw', async 
 	const phone = await other.newPage();
 	await phone.goto('/groceries');
 	await expect(more(phone).locator('.dot')).toBeVisible();
-	expect(seen(db, memberId)).toBe('1.29');
+	expect(seen(db, memberId)).toBe('1.30');
 	await other.close();
 });
 
@@ -497,7 +508,7 @@ test('shows no dot to someone who joined after the newest release', async ({
 	db,
 	person
 }) => {
-	setCreatedAt(db, person.userId, Date.UTC(2026, 11, 21, 17));
+	setCreatedAt(db, person.userId, Date.UTC(2026, 11, 29, 17));
 	await open(page, '/groceries');
 	await expect(page.getByRole('heading', { name: 'Groceries', level: 1 })).toBeVisible();
 	await expect(more(page).locator('.dot')).toHaveCount(0);
@@ -536,29 +547,29 @@ for (const screen of SCREENS) {
 
 			await open(page, '/groceries');
 			await openPage();
-			expect(seen(db, person.userId)).toBe('1.30');
+			expect(seen(db, person.userId)).toBe('2.0');
 
 			// The third release shows in full, with no fold. The fourth starts folded, showing its
 			// version, its date and the arrow.
-			const third = release(page, '1.28');
-			const fourth = release(page, '1.27');
-			const fifth = release(page, '1.26');
+			const third = release(page, '1.29');
+			const fourth = release(page, '1.28');
+			const fifth = release(page, '1.27');
 			await expect(third.locator('summary')).toHaveCount(0);
 			await expect(third.locator('li').first()).toBeVisible();
-			await expect(fourth.getByRole('heading', { name: '1.27', level: 2 })).toBeVisible();
-			await expect(fourth.getByText('Released December 18, 2026')).toBeVisible();
+			await expect(fourth.getByRole('heading', { name: '1.28', level: 2 })).toBeVisible();
+			await expect(fourth.getByText('Released December 19, 2026')).toBeVisible();
 			await expectOpen(fourth, false);
 
-			// Opening the page recorded 1.30 as seen. Set back, it shows whether opening or closing
+			// Opening the page recorded 2.0 as seen. Set back, it shows whether opening or closing
 			// a release records it again.
-			db.prepare("update users set whats_new_seen = '1.29' where id = ?").run(person.userId);
+			db.prepare("update users set whats_new_seen = '1.30' where id = ?").run(person.userId);
 
 			// Anywhere on a header opens or closes its notes: the version, the date, or the room
 			// around them out to the card's edges.
 			const header = fourth.locator('summary');
-			await press(fourth.getByRole('heading', { name: '1.27', level: 2 }));
+			await press(fourth.getByRole('heading', { name: '1.28', level: 2 }));
 			await expectOpen(fourth, true);
-			await press(fourth.getByText('Released December 18, 2026'));
+			await press(fourth.getByText('Released December 19, 2026'));
 			await expectOpen(fourth, false);
 			const { width } = (await fourth.boundingBox())!;
 			await press(fourth, { x: width - 10, y: 8 });
@@ -580,7 +591,7 @@ for (const screen of SCREENS) {
 			await expectOpen(fifth, true);
 			await expect(openFolds(page)).toHaveCount(1);
 			await expect(third.locator('li').first()).toBeVisible();
-			expect(seen(db, person.userId)).toBe('1.29');
+			expect(seen(db, person.userId)).toBe('1.30');
 
 			// Opening the page again, after another page or by reloading, folds every older
 			// release. Opening it records the newest release as seen again.
@@ -588,10 +599,10 @@ for (const screen of SCREENS) {
 			await tabs.getByRole('link', { name: 'Groceries' }).click();
 			await expect(page.getByRole('heading', { name: 'Groceries', level: 1 })).toBeVisible();
 			await openPage();
-			await expect(folds(page)).toHaveCount(27);
+			await expect(folds(page)).toHaveCount(28);
 			await expect(openFolds(page)).toHaveCount(0);
 			await expectOpen(fifth, false);
-			expect(seen(db, person.userId)).toBe('1.30');
+			expect(seen(db, person.userId)).toBe('2.0');
 
 			await press(fifth.locator('summary'));
 			await expectOpen(fifth, true);

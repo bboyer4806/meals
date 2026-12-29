@@ -14,6 +14,19 @@ export type Release = {
 /** Newest first. */
 export const RELEASES: [Release, ...Release[]] = [
 	{
+		version: '2.0',
+		released: '2026-12-29',
+		lines: [
+			"Meals now keeps track of what you have on hand, so it can tell you what to buy. Items shows the amount beside each of your household's items, such as 1.5 gal on hand. Each starts as Not counted. Tap it to enter how much you have, or to check Always have for something you never want counted, such as salt.",
+			"Groceries you check off as received are now added to what's on hand, so you don't have to count everything first. An item that's Not counted starts with what you got. What's for a party list isn't added, and undoing a check-off takes the amount back off.",
+			"The day after a dinner, Meals now takes what its recipes use off what's on hand, at the dinner's servings. If you had something else, change or clear the dinner, and what's on hand changes to match.",
+			"The grocery list now shows What you'll need, below your stores: what to buy for the next 7 days' dinners, beyond what's on hand and already on the list. Tap Add all to the list to put it there. Nothing goes on the list by itself. For an item that's Not counted, it asks how much is on hand: tap None or Always have, or enter the amount.",
+			"On Items, you can now set a Minimum for an item, the least to keep on hand, such as 1 gal of milk or 1 bag of coffee. When there's less, What you'll need says how much to buy, even if no planned dinner uses it, so you don't run out.",
+			"When Meals can't convert between the units you buy and use something in, such as pounds and cups of flour, it now asks how they convert, on Items or in What you'll need. Answer once, such as 1 cup = 4.25 oz, and it remembers. Until you do, the amount waits to be added or taken off.",
+			"A connected AI assistant, ChatGPT or Claude, can now propose taking food used outside dinners, such as snacks, lunches and spills, off what's on hand, or setting an item to 0 when it's all gone. The admin sees what's on hand and what would come off before approving, and nothing changes unless they approve."
+		]
+	},
+	{
 		version: '1.30',
 		released: '2026-12-21',
 		lines: [
