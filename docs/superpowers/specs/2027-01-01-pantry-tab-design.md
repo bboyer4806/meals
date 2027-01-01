@@ -139,7 +139,7 @@ works only for what's tracked by amount.
   that someone counted since it was last bought starts as Have it on the day they counted it, or as
   Used up if there's none left. Any other goes by its last purchase. Amounts people typed switch too:
   an item answered None and bought since looks the same as one of those, and keeping both would leave
-  most recipe ingredients counting up as they do now.
+  the recipe ingredients Meals has asked about counting up as they do now.
 - **Past purchases** count, so Pantry isn't empty on its first day. It lists some things that are
   long gone, and going through each place once sets it right.
 - **Places.** The 288 common groceries start as below, and so does an item of the household's own with
