@@ -9,10 +9,10 @@ Anyone in the household should be able to open Meals and see what food is at hom
 named three uses for that: knowing when it's low or out of something, finding recipes from what it
 has, and keeping a general inventory.
 
-Items, today's page, can't do it. It lists everything the household could buy, in one long A to Z
-list, and its amounts drift, because only dinners with ingredients take food off. Five weeks of
-ordinary shopping, run through the app's own code, ended with 5 gallons of milk and 30 bananas on
-hand.
+Items, today's page, can't do it. It lists everything the household could buy, with what's at home
+mixed in, and its amounts drift, because only dinners with ingredients take food off by themselves.
+Five weeks of ordinary shopping, run through the app's own code, ended with 5 gallons of milk and 30
+bananas on hand.
 
 **Goals**
 
@@ -29,8 +29,9 @@ hand.
 **Not in this release**
 
 - **Probably low**, from how often something is bought. It comes in a later sprint.
-- **Recipe ideas** from what's on hand. This is the next project, since most dishes have no
-  ingredients and recipe names rarely match grocery names: 16 of 61 did in five real recipes.
+- **Finding recipes** from what's on hand. It comes in a later sprint, with its own design, since
+  most dishes have no ingredients and recipe names rarely match grocery names: 16 of 61 did in five
+  real recipes.
 - Expiration dates, barcodes, the household's own places (such as a garage freezer), and one item
   kept in two places.
 - **Should be on hand**, a check before shopping. See Limits.
@@ -38,17 +39,19 @@ hand.
 ## What people see
 
 Pantry is a tab at `/pantry`, in the order Groceries, Pantry, Menu, Recipes. It replaces Items,
-which goes away along with its links under More and at the foot of Groceries. Everything Items did
-is still here. From top to bottom:
+which goes away along with its links under More and at the foot of Groceries. Reports' links to an
+item, and Groceries' link to questions about what's on hand, open Pantry. Everything Items did is
+still here. From top to bottom:
 
 1. **Search or add.** Typing shows every match in one list, on hand first, each with its place. When
    no item has exactly that name, **Add "oat" to Pantry** makes the item and marks that they have
    it. If an archived item has the name, Meals asks about restoring it, as Groceries does.
 2. **How do these convert?** As on Items today, and only while something tracked by amount needs it.
 3. **Low or out.** What someone marked Used up in the last 2 weeks and nobody has bought or marked
-   Have it since, and what's below its minimum. Each has **Add**, which puts the amount last bought on
-   the grocery list at its usual store, or says **On the list**. Something a dinner finished isn't
-   listed here. Items here are in their place below too. Hidden when empty.
+   Have it since, and what's below its minimum. Each has **Add**, which puts the amount last bought,
+   or 1 of something never bought, on the grocery list at its usual store, or says **On the list**.
+   Something a dinner finished isn't listed here. Items here are in their place below too. Hidden
+   when empty.
 4. **Fridge, Freezer, Cupboard, Spices, Household supplies.** Each heading counts what's on hand.
    Inside is what's on hand, by name, and then **Not on hand**, folded, with everything else kept
    there, including common groceries the household has never bought.
@@ -106,6 +109,8 @@ For something tracked by date:
   party.
 - It's used up once recipes from that day on have used that much, in units that convert. A dish
   that's only a name uses nothing, as today.
+- What a past dinner used is saved when its date passes, as today. Changing a recipe later, or
+  changing or deleting a party list, changes nothing on hand.
 - **Fresh food** leaves 3 weeks after it was last bought or marked Have it.
 - Switching it to Amount needs a number. Switching back counts as Have it, or as Used up at 0.
 
@@ -116,21 +121,25 @@ from.
 **What you'll need**, on Groceries, goes by the same rules:
 
 - Tracked by date: what's left of the last purchase counts. When Meals can't tell how much is left,
-  after Have it or when units don't convert, it counts as enough. Once it's gone, there's none.
+  after Have it or when units don't convert, it counts as enough. Once it's gone, there's none. An
+  amount on the grocery list that doesn't convert counts as enough too, so Meals never asks how units
+  convert for one of these.
 - Never bought or checked: it asks "Do you have these?" with **Have it**, **No** (the same as Used
   up) and **Always have**, in place of "How much is on hand?"
 - Tracked by amount: as today.
 
 **AI assistants** see where each item is kept, how it's tracked and whether it's on hand. They can
-propose where items are kept, so one approval can sort all of No place yet. "We finished the milk"
-does what Used up does. Taking part of something off, as in "we used 6 eggs", works only for what's
-tracked by amount.
+propose where items are kept, up to 50 in one approval, which makes No place yet quick to sort. "We
+finished the milk" does what Used up does. Taking part of something off, as in "we used 6 eggs",
+works only for what's tracked by amount.
 
 ## Starting out
 
-- **Amounts.** An item keeps its amount if it has a minimum or if someone typed its first count.
-  Every other amount came from checking off groceries, so those items switch to date bought. One at 0
-  starts as used up.
+- **Amounts.** An item with a minimum keeps its amount. Every other item switches to date bought. One
+  that someone counted since it was last bought starts as Have it on the day they counted it, or as
+  Used up if there's none left. Any other goes by its last purchase. Amounts people typed switch too:
+  an item answered None and bought since looks the same as one of those, and keeping both would leave
+  most recipe ingredients counting up as they do now.
 - **Past purchases** count, so Pantry isn't empty on its first day. It lists some things that are
   long gone, and going through each place once sets it right.
 - **Places.** The 288 common groceries start as below, and so does an item of the household's own with
@@ -191,12 +200,12 @@ bought today". Anything worth counting can switch to Amount.
 ## Who decided what
 
 **The household decided:** the three uses; both a one-tap way to say something's gone and dates that
-need no upkeep; the Pantry tab in place of Items; Probably low from how often something is bought, in
-a later sprint; and that its dinners are both recipes and names.
+need no upkeep; the Pantry tab in place of Items; Probably low from how often something is bought,
+and finding recipes, each in a later sprint; and that its dinners are both recipes and names.
 
-**My calls:** everything starting by date; the 2 weeks in Low or out and 3 weeks for fresh food; the
-starting places, with raw meat in Freezer; folding; no redirect from `/groceries/items`; and adding
-from search.
+**My calls:** everything starting by date, with only items that have a minimum keeping their amounts;
+the 2 weeks in Low or out and 3 weeks for fresh food; the starting places, with raw meat in Freezer;
+folding; no redirect from `/groceries/items`; and adding from search.
 
 **Assumptions, and what they rest on**
 
@@ -244,15 +253,18 @@ after another.
 
 - Tracking needs no new field. An item with an amount or a minimum is tracked by amount, one marked
   Always have is that, and any other is tracked by date. That last state is today's Not counted,
-  which the release before already handles.
-- Something tracked by date stores no amount. Work out what's on hand from received lines, taps and
-  past dinners each time, so undoing a check-off or changing a past dinner needs nothing more.
+  which the release before already handles. It starts a count when it checks one off, so an item
+  checked off during the deploy can end up tracked by amount, and can stay that way.
+- Something tracked by date stores no amount. Work out what's on hand each time from received lines,
+  taps and what past dinners used. Meals saves that now only for items with an amount
+  (`taken_amounts`), so save it for these too. Working it out from the recipes instead would let a
+  later recipe edit, or a deleted party list, change what's on hand.
 - Checking off groceries no longer starts a count, but for an item with a minimum that nobody has
   counted yet, as today.
 - Before a party list, or something on it, is deleted, keep how much of each received line was the
   household's own with the line, since that deletes its allocations.
 - Existing amounts convert once, in a migration. Doing it at each start would undo people's later
-  choices. Each item it converts ends up as if someone had cleared its amount on Items.
+  choices. What past dinners used stays saved, so it counts against the last purchase.
 - After a tap, the page must not reload its list, or the rows would move.
 
 **Left to you:** names of tables, columns and files, how the page is split into components, the tab's
