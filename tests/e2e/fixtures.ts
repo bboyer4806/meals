@@ -382,6 +382,7 @@ export type RecipeSeed = {
 	cookMinutes?: number | null;
 	steps?: string | null;
 	notes?: string | null;
+	source?: string | null;
 	tags?: string[];
 	ingredients?: {
 		item: string;
@@ -401,8 +402,8 @@ export function addRecipe(db: Database.Database, householdId: number, recipe: Re
 		db
 			.prepare(
 				`insert into dishes (household_id, name, servings, prep_minutes, cook_minutes, steps, notes,
-					photo_key, archived_at, created_at, updated_at)
-				values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+					source, photo_key, archived_at, created_at, updated_at)
+				values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 			)
 			.run(
 				householdId,
@@ -412,6 +413,7 @@ export function addRecipe(db: Database.Database, householdId: number, recipe: Re
 				recipe.cookMinutes ?? null,
 				recipe.steps ?? null,
 				recipe.notes ?? null,
+				recipe.source ?? null,
 				recipe.photoKey ?? null,
 				recipe.archived ? now : null,
 				now,

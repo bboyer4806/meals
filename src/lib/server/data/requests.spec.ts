@@ -60,6 +60,32 @@ function askRestaurant(name: string, note: string | null = null, now = NOW, user
 	return addRestaurantRequest(householdId, user, { name, note }, now);
 }
 
+// A link to a recipe online, sent with a dish request and kept as the recipe's source (6.12,
+// MEA-339).
+const LINK = 'https://example.com/tacos';
+
+function askWithLink(name: string, link = LINK) {
+	return addRequest(householdId, userId, { name, note: null, link }, NOW);
+}
+
+// Sources that are already a link, and the link: the same one, with words after it on the recipe,
+// and one with a space, which the address it opens stops at.
+const SAME_LINKS = [
+	{ source: LINK, link: LINK },
+	{ source: `${LINK} (we halve the sugar)`, link: LINK },
+	{ source: 'https://example.com/my tacos', link: 'https://example.com/my tacos' }
+];
+
+// Sources other than LINK: another recipe's address, longer and shorter ones, and a book.
+const OTHER_SOURCES = [
+	'https://example.com/burritos',
+	`${LINK}/print`,
+	'https://example.com',
+	'The Taco Book, page 12'
+];
+const DIFFERENT_SOURCE =
+	'Tacos already has a different source. Leave out the link, or give this dish another name.';
+
 /** Another member of the household. */
 function addMember(name: string): number {
 	return db()
@@ -136,6 +162,7 @@ describe('addRequest', () => {
 				note: 'With corn',
 				dishId: dish!.id,
 				photoKey: null,
+				recipeLink: null,
 				// The household's member, Person 1, by their first name (6.1).
 				askedBy: 'Person'
 			}
@@ -178,6 +205,59 @@ describe('addRequest', () => {
 		});
 	});
 
+	it("saves the link as a new dish's source (MEA-339)", () => {
+		expect(askWithLink('Tacos')).toMatchObject({ kind: 'added' });
+		expect(dishNamed('Tacos')).toMatchObject({ servings: 4, source: LINK });
+		expect(listRequests(householdId)).toMatchObject([
+			{ name: 'Tacos', dishId: dishNamed('Tacos')!.id }
+		]);
+	});
+
+	it('saves the link as the source of a dish that has none, and changes nothing else on it (MEA-339)', () => {
+		const details = { steps: 'Warm the tortillas.', notes: 'Double it.', tags: ['Quick'] };
+		makeDish(householdId, recipe('Tacos', details), 0, 'tacos-photo');
+		const before = everything();
+		expect(askWithLink('tacos')).toMatchObject({ kind: 'added' });
+		const { requests, ...after } = everything();
+		expect(requests).toHaveLength(1);
+		expect({ ...after, requests: [] }).toEqual({
+			...before,
+			dishes: before.dishes.map((dish) => (dish.name === 'Tacos' ? { ...dish, source: LINK } : dish))
+		});
+	});
+
+	it.each(SAME_LINKS)(
+		'adds the request when the source is already the link, and leaves the source: $source (MEA-339)',
+		({ source, link }) => {
+			makeDish(householdId, recipe('Tacos', { source }));
+			const before = everything();
+			expect(askWithLink('tacos', link)).toMatchObject({ kind: 'added' });
+			expect(listRequests(householdId)).toMatchObject([{ name: 'tacos' }]);
+			expect(everything().dishes).toEqual(before.dishes);
+		}
+	);
+
+	it.each(OTHER_SOURCES)(
+		'refuses the link when the dish has a different source, changing nothing: %s (MEA-339)',
+		(source) => {
+			makeDish(householdId, recipe('Tacos', { source }));
+			ask('Lasagna');
+			const before = everything();
+			expect(refusal(() => askWithLink('tacos'))).toBe(DIFFERENT_SOURCE);
+			expect(everything()).toEqual(before);
+		}
+	);
+
+	it("offers to restore an archived dish's name before it saves or refuses the link (MEA-339)", () => {
+		const tacos = makeDish(householdId, recipe('Tacos'));
+		const stew = makeDish(householdId, recipe('Stew', { source: 'The Stew Book' }));
+		for (const dishId of [tacos, stew]) setDishArchived(householdId, dishId, true, NOW);
+		const before = everything();
+		expect(askWithLink('tacos')).toEqual({ kind: 'archived', dishId: tacos, name: 'Tacos' });
+		expect(askWithLink('stew')).toEqual({ kind: 'archived', dishId: stew, name: 'Stew' });
+		expect(everything()).toEqual(before);
+	});
+
 	it('refuses a blank name and anything too long', () => {
 		expect(refusal(() => ask('   '))).toBe('Enter a dish name');
 		expect(refusal(() => ask('a'.repeat(81)))).toBe('Keep a dish name under 80 characters');
@@ -203,6 +283,7 @@ describe('addRestaurantRequest', () => {
 				name: 'Olive Garden',
 				note: 'For her birthday',
 				photoKey: null,
+				recipeLink: null,
 				askedBy: 'Sam'
 			}
 		]);
@@ -254,6 +335,41 @@ describe('restoreAndAddRequest', () => {
 		expect(listRequests(householdId)).toEqual([]);
 	});
 
+	/** An archived Tacos with this source, and its restore and request with a link. */
+	function archivedTacos(source: string | null) {
+		const tacos = makeDish(householdId, recipe('Tacos', { source }));
+		setDishArchived(householdId, tacos, true, NOW);
+		return (link: string) =>
+			restoreAndAddRequest(householdId, userId, tacos, { name: 'tacos', note: null, link }, NOW);
+	}
+
+	it('saves the link as the source of the restored dish when it has none (MEA-339)', () => {
+		const restore = archivedTacos(null);
+		expect(restore(LINK)).toMatchObject({ kind: 'dish', name: 'tacos' });
+		expect(dishNamed('Tacos')).toMatchObject({ archivedAt: null, source: LINK });
+		expect(listRequests(householdId)).toMatchObject([{ name: 'tacos' }]);
+	});
+
+	it.each(SAME_LINKS)(
+		'restores the dish when its source is already the link, and leaves the source: $source (MEA-339)',
+		({ source, link }) => {
+			const restore = archivedTacos(source);
+			expect(restore(link)).toMatchObject({ kind: 'dish', name: 'tacos' });
+			expect(dishNamed('Tacos')).toMatchObject({ archivedAt: null, source });
+			expect(listRequests(householdId)).toMatchObject([{ name: 'tacos' }]);
+		}
+	);
+
+	it.each(OTHER_SOURCES)(
+		'refuses the link when the dish has a different source, and leaves it archived: %s (MEA-339)',
+		(source) => {
+			const restore = archivedTacos(source);
+			const before = everything();
+			expect(refusal(() => restore(LINK))).toBe(DIFFERENT_SOURCE);
+			expect(everything()).toEqual(before);
+		}
+	);
+
 	it('refuses a blank name and restores nothing', () => {
 		setDishArchived(householdId, lasagna, true, NOW);
 		expect(
@@ -294,7 +410,16 @@ describe('editRequest', () => {
 		expect(edit(id, 'lasagna', null)).toEqual({ kind: 'saved' });
 		expect(requestRow(id)).toEqual({ ...before, note: null });
 		expect(listRequests(householdId)).toEqual([
-			{ id, kind: 'dish', name: 'lasagna', note: null, dishId: lasagna, photoKey: null, askedBy: 'Sam' }
+			{
+				id,
+				kind: 'dish',
+				name: 'lasagna',
+				note: null,
+				dishId: lasagna,
+				photoKey: null,
+				recipeLink: null,
+				askedBy: 'Sam'
+			}
 		]);
 		expect(dishCount()).toBe(1);
 	});
@@ -377,7 +502,15 @@ describe('editRequest', () => {
 		setDishArchived(householdId, lasagna, true, NOW);
 		expect(edit(id, 'LASAGNA', 'Downtown')).toEqual({ kind: 'saved' });
 		expect(listRequests(householdId)).toEqual([
-			{ id, kind: 'restaurant', name: 'LASAGNA', note: 'Downtown', photoKey: null, askedBy: 'Kim' }
+			{
+				id,
+				kind: 'restaurant',
+				name: 'LASAGNA',
+				note: 'Downtown',
+				photoKey: null,
+				recipeLink: null,
+				askedBy: 'Kim'
+			}
 		]);
 		expect(dishCount()).toBe(1);
 		expect(hasRequest(householdId, lasagna)).toBe(false);
@@ -640,6 +773,7 @@ describe('listRequests', () => {
 			note: 'Extra cheese',
 			dishId: lasagna,
 			photoKey: null,
+			recipeLink: null,
 			askedBy: 'Person'
 		});
 
@@ -649,6 +783,33 @@ describe('listRequests', () => {
 		expect(photos()).toEqual([
 			['Pie', null],
 			['Lasagna', 'lasagna-photo'],
+			['Olive Garden', null]
+		]);
+	});
+
+	it("gives each dish request the web address its recipe's source starts with now, and none for another source, no source or a restaurant (MEA-339)", () => {
+		const tacos = makeDish(householdId, recipe('Tacos', { source: `${LINK} (we halve the sugar)` }));
+		makeDish(householdId, recipe('Stew', { source: 'The Stew Book' }));
+		ask('Tacos', null, NOW);
+		ask('Stew', null, NOW + 1);
+		ask('Lasagna', null, NOW + 2);
+		askRestaurant('Olive Garden', null, NOW + 3);
+		const links = () => listRequests(householdId).map(({ name, recipeLink }) => [name, recipeLink]);
+		expect(links()).toEqual([
+			['Tacos', LINK],
+			['Stew', null],
+			['Lasagna', null],
+			['Olive Garden', null]
+		]);
+
+		// A link the recipe gets later shows, and one it loses goes.
+		const source = 'https://example.com/lasagna';
+		updateDish(householdId, lasagna, recipe('Lasagna', { source }), 'keep', [], NOW);
+		updateDish(householdId, tacos, recipe('Tacos'), 'keep', [], NOW);
+		expect(links()).toEqual([
+			['Tacos', null],
+			['Stew', null],
+			['Lasagna', source],
 			['Olive Garden', null]
 		]);
 	});

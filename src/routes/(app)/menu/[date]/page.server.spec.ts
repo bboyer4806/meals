@@ -220,6 +220,7 @@ describe('loading a date', () => {
 				name: 'Olive Garden',
 				note: null,
 				photoKey: null,
+				recipeLink: null,
 				askedBy: 'Person'
 			},
 			{
@@ -229,6 +230,7 @@ describe('loading a date', () => {
 				note: 'Fish ones',
 				dishId: tacos,
 				photoKey: null,
+				recipeLink: null,
 				askedBy: 'Person'
 			}
 		]);

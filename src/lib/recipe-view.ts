@@ -42,6 +42,9 @@ export function parseRecipeId(param: string): number | null {
 	return id > 0 && Number.isSafeInteger(id) ? id : null;
 }
 
+/** The most characters a link to a recipe online can have: a source's limit, as it becomes one. */
+export const RECIPE_LINK_MAX = 500;
+
 /**
  * A source that starts with a web address, split into the address to link and the rest, which
  * the Recipe page shows after the link as text (section 7, MEA-158). The address ends at the

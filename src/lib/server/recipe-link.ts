@@ -1,22 +1,24 @@
 import { fail, type ActionFailure } from '@sveltejs/kit';
 import { z } from 'zod';
 import { findRecipe, schemaRecipeValues, type PageRecipe } from '../recipe-schema.ts';
+import { RECIPE_LINK_MAX } from '../recipe-view.ts';
 import { parseForm, type FormFailure } from './forms.ts';
 import { fetchPage, jsonLdBlocks } from './recipe-page.ts';
 
 // Import from a link (design 7), above New recipe's editor and Edit recipe's (MEA-264): the link
-// sent, and the recipe on its page. The link becomes the recipe's source, so it has the source's
-// limit.
+// sent, and the recipe on its page.
 
-const importForm = z.object({
-	link: z
-		.string()
-		.trim()
-		.max(500, 'Keep the link under 500 characters')
-		.pipe(
-			z.url({ protocol: /^https?$/, error: 'Enter a link that starts with http:// or https://' })
-		)
-});
+/**
+ * A link to a recipe online, which becomes the recipe's source, as Import from a link and a dish
+ * request (6.12, MEA-339) take it.
+ */
+export const recipeLink = z
+	.string()
+	.trim()
+	.max(RECIPE_LINK_MAX, `Keep the link under ${RECIPE_LINK_MAX} characters`)
+	.pipe(z.url({ protocol: /^https?$/, error: 'Enter a link that starts with http:// or https://' }));
+
+const importForm = z.object({ link: recipeLink });
 
 /** The name of the import action, on both editors' routes. */
 export const IMPORT_ACTION = 'import';

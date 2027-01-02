@@ -27,6 +27,7 @@ import {
 	restoreAndAddRequest
 } from '#lib/server/data/requests.ts';
 import { attempt, id, nameField, parseForm } from '#lib/server/forms.ts';
+import { recipeLink } from '#lib/server/recipe-link.ts';
 import { requestNote, restoreAndSaveRequest, saveRequest } from '#lib/server/request-form.ts';
 import { notifyRequest } from '#lib/server/request-notifications.ts';
 
@@ -150,19 +151,27 @@ export function load({ locals, url }) {
 	};
 }
 
-// The asker is the signed-in person; the form sends only the name and note (6.12).
+// The asker is the signed-in person; the form sends only the name, the link to the recipe, which
+// can be left out or empty (MEA-339), and the note (6.12).
 const requestSchema = z.object({
 	name: nameField(REQUEST_NAME_MAX, 'a dish name'),
+	link: z
+		.string()
+		.trim()
+		.transform((text) => (text === '' ? undefined : text))
+		.pipe(recipeLink.optional())
+		.optional(),
 	note: requestNote
 });
 
-// The archived dish to restore, with the name and note again, since a request keeps its name as
-// typed (6.10, 6.12).
+// The archived dish to restore, with the name, link and note again, since a request keeps its name
+// as typed (6.10, 6.12).
 const restoreRequestSchema = requestSchema.extend({ dishId: id });
 
 // A restaurant is only its name as typed, with a dish name's limit (6.12).
-const restaurantRequestSchema = requestSchema.extend({
-	name: nameField(REQUEST_NAME_MAX, 'a restaurant name')
+const restaurantRequestSchema = z.object({
+	name: nameField(REQUEST_NAME_MAX, 'a restaurant name'),
+	note: requestNote
 });
 
 // The dragged day, the day it was dropped on, and a dinner the page showed on the dragged day, so

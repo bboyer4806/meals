@@ -1118,23 +1118,35 @@ when someone else checked it off first, the row says "This line was already rece
   complete or remove any of them (E2). A request is active until someone completes or removes it
   (below).
   Active requests are listed oldest first, dish and restaurant requests together, each with the
-  dish (or "Eating out" and the restaurant), the note if there is one, and "Asked by" with the
-  asker's name (6.1). Showing who asked is an exception to section 12, for requests only.
+  dish (or "Eating out" and the restaurant), "Recipe link" if its recipe has one (below), the note
+  if there is one, and "Asked by" with the asker's name (6.1). Showing who asked is an exception to
+  section 12, for requests only.
 - The dish field suggests the household's active dishes and offers a new one, like adding a
   dish to a dinner (6.9). Every dish request links to a recipe. A name that matches an active
   dish, ignoring case, links to it. Any other name adds a dish to Recipes with that name, the
   household's usual servings and no recipe yet (2.1.1), and links to it. A name that matches an
   archived dish asks "Chili is archived. Restore it and request it?" with **Restore it and
   request**, which restores it and adds the request, and **Cancel**, which adds nothing (6.10).
+- **Recipe link (optional)**, on the Menu's form for a dish, is the web address of a recipe for it,
+  so whoever cooks it can open that recipe (MEA-339). It has to start with `http://` or `https://`,
+  as in Import from a link (7, Edit recipe). When the dish's recipe has no Source, such as a new
+  dish's or a default dish's, the link is saved as its Source, and nothing else on the recipe
+  changes. When its Source is already that link, whatever words follow it there, the request is
+  added as usual. Any other Source refuses the request: nothing is added, restored or changed, and
+  the form keeps what was typed and says "Tacos already has a different source. Leave out the link,
+  or give this dish another name." Restore it and request follows the same rules. Every active
+  request for a dish whose recipe's Source starts with a web address shows "Recipe link", which
+  opens that address in a new tab, whether or not a request brought it. It's changed on the recipe,
+  under Source, where it stays once the request is completed.
 - A recipe's page also has **Request** (MEA-41; section 7, "Recipe"), which adds a request for
   that recipe from the signed-in person, linked to it, named as the recipe is named then, with
   no note. A recipe with any active request, from either place, shows "Requested" in its place,
   and shows Request again once its requests are completed or removed. Tapping Request after
   someone else requested the recipe adds nothing, so the page never adds a second request; the
   Menu's sheet still can. An archived recipe has no Request.
-- The link is set when the request is made, and changes only when Edit saves another name for it
-  (below): a request keeps it, and its name, after the recipe is renamed or archived. Completing
-  or removing a request leaves its recipe in Recipes.
+- The recipe a request links to is set when the request is made, and changes only when Edit saves
+  another name for it (below): a request keeps it, and its name, after the recipe is renamed or
+  archived. Completing or removing a request leaves its recipe in Recipes.
 - Requests made before every request had a recipe were linked once, when that change was
   deployed: to the dish with the name, ignoring case, if there was one (an archived one stayed
   archived), and otherwise to a new one made as above. Requests with the same name shared one
@@ -1143,8 +1155,9 @@ when someone else checked it off first, the row says "This line was already rece
   suggestions. Restaurants aren't kept anywhere, so the request links to nothing: it shows
   "Eating out" and the name as typed. Requests made before restaurant requests are dish requests.
 - The dish or restaurant name is required and up to 80 characters; the note is optional and up
-  to 200. Each field stops taking characters at its limit, pasted text included, and says so
-  while it's full. The server refuses anything longer (4.5).
+  to 200, and a dish's recipe link is optional and up to 500 (MEA-339). Each field stops taking
+  characters at its limit, pasted text included, and says so while it's full. The server refuses
+  anything longer (4.5).
 - Each new request emails everyone else in the household (MEA-254), so it doesn't go unnoticed
   until someone opens the Menu: a dish or restaurant request from the Menu, one Restore it and
   request adds, or Request on a recipe's page. Each member gets their own email, at their Google
@@ -1157,13 +1170,13 @@ when someone else checked it off first, the row says "This line was already rece
   transaction, all at once, and the page waits for them: at most the 10 seconds Meals gives Resend
   to answer (7, Admin). The request stays saved when an email fails, and the others still go: the
   app's log gets Resend's answer or the error with the member's id, never their address or the API
-  key, and nothing tries again. Nothing that adds no request sends any: a refused name or note, a
-  name that matches an archived dish until Restore it and request adds it (6.10), or Request on a
-  recipe someone requested first. Editing, completing, adding to a date or removing a request sends
-  nothing, and nobody can turn the emails off.
+  key, and nothing tries again. Nothing that adds no request sends any: a refused name, link or
+  note, a name that matches an archived dish until Restore it and request adds it (6.10), or
+  Request on a recipe someone requested first. Editing, completing, adding to a date or removing a
+  request sends nothing, and nobody can turn the emails off.
 - A date's page (MEA-57; section 7, Dinner) lists the same requests under its dinners, with the
-  same dish link or "Eating out" and restaurant, note and "Asked by", Edit (below), and no
-  Complete or Remove beside them. A dish
+  same dish and "Recipe link" or "Eating out" and restaurant, note and "Asked by", Edit (below), and
+  no Complete or Remove beside them. A dish
   request there has **Add**, which puts its recipe on one of the date's dinners: the only one that
   can have dishes (Cooking at home or Bringing a dish), or, when several can, the one picked from
   their labels. When none can, it goes on a new Cooking at home dinner at the usual servings: on
@@ -1228,7 +1241,7 @@ when someone else checked it off first, the row says "This line was already rece
   the active requests for **Completed requests**, a page of its own that a link under them on the
   Menu opens (MEA-316; section 7), and stays there as it was: nothing edits, restores, completes
   again or removes it. It keeps its name as asked for, whether it's a dish
-  (with its recipe's link) or a restaurant, its note, and who asked, named as they were when it
+  (linked to its recipe) or a restaurant, its note, and who asked, named as they were when it
   was completed (6.1), with the date it was completed in the household's time zone. Completed
   requests are listed newest first.
 - **Remove** deletes an active request for good, without asking first, and it doesn't go in
@@ -2526,10 +2539,12 @@ requests yet.", with **+ Request** beside its heading (MEA-302, replacing "Reque
 "Request a restaurant" under the list). Each request is a compact row: a square image, as a
 dinner's on the week (MEA-284) but smaller: its recipe's photo, the recipes' empty square when it
 has none, or a fork and knife for a restaurant; beside it what it asks for, a dish linked to its
-recipe, or "Eating out" over the restaurant's name, not a link; and under that its note and "Asked
-by" with the asker's name, on one line with a middle dot between them, such as "Ellie asked for it
-· Asked by Alex", or "Asked by" alone when there's no note. A note too long for the line ends in an
-ellipsis, so who asked still shows. Each request has one ⋯ button, named for screen readers with
+recipe, or "Eating out" over the restaurant's name, not a link; under a dish, "Recipe link" on a
+line of its own, named for screen readers with the dish, when its recipe's Source starts with a web
+address (6.12, MEA-339); and under that its note and "Asked by" with the asker's name, on one line
+with a middle dot between them, such as "Ellie asked for it · Asked by Alex", or "Asked by" alone
+when there's no note. A note too long for the line ends in an ellipsis, so who asked still shows.
+Each request has one ⋯ button, named for screen readers with
 the request and who asked, such as "Actions for Lasagna, asked by Sam". It opens a sheet titled
 with the request's name, with its whole note and who asked, then Edit, Complete and Remove, Remove
 in the danger color. Closing it changes nothing. Complete and Remove close it and don't ask first,
@@ -2541,16 +2556,19 @@ goes to + Request.
 
 + Request opens a sheet titled "Request" that asks "Is it a dish or a restaurant?", with Dish and
 Restaurant side by side. The one picked is filled in and shows its fields under them: Dish (with
-suggestions, or a new dish), an optional Note and Request; or Restaurant, an optional Note and
-Request. Picking one puts focus in its Dish or Restaurant field (MEA-201). Each keeps what's typed
-in it until it's requested, through switching between them too.
+suggestions, or a new dish), an optional Recipe link (6.12, MEA-339), an optional Note and Request;
+or Restaurant, an optional Note and Request. Picking one puts focus in its Dish or Restaurant field
+(MEA-201). Each keeps what's typed in it until it's requested, through switching between them too.
 The sheet asks again each time it opens, and closing it requests nothing. The week shown stays
 open, including through Restore it and request (6.12, MEA-141). While a request is on its way,
 Request reads "Requesting…" and Restore it and request reads "Restoring…", and neither can be
 tapped again, so a slow connection doesn't look like a failed request (MEA-200). The suggestions
 show in the sheet under Dish, about four at a time with the rest scrolling, so they never cover
-Note or Request, and a tap or click elsewhere closes them once it's done, so it lands where it
-was aimed (MEA-151).
+the other fields or Request, and a tap or click elsewhere closes them once it's done, so it lands
+where it was aimed (MEA-151). Above a phone's keyboard (section 8), where the form doesn't all fit,
+Request stays at the bottom of the sheet, over the fields scrolled under it, and the field being
+typed in stays above it, with its limit's warning. While the suggestions show, they get that room
+instead (MEA-339).
 Under Requests, on every week, a **Completed requests** link opens the completed requests (6.12)
 on a page of their own (table above; MEA-316, replacing MEA-245's section folded away under
 Requests), so the Menu doesn't grow longer as more requests are completed. It's bold, as the
@@ -2599,9 +2617,10 @@ note, Copy a dinner and More actions; changing one never changes another (6.9). 
 with a calendar icon, ends the date's row, after any Today, or the next row when the date and Today
 leave it no room, and opens Move to another date (2.2.2); a date with no dinner has no Move (MEA-303). A date with no dinner says "Not planned yet" and shows Cooking
 at home selected, with its servings and note ready to fill in, unsaved (6.9). Under the dinners,
-**Requests** lists the Menu's active requests: a dish request's Add puts its dish on one of the
-date's dinners, and a restaurant request's Add makes a new Eating out dinner there, and each
-completes its request (6.12). Edit, beside Add, changes a request's name and note as on the
+**Requests** lists the Menu's active requests, with "Recipe link" under a dish's name there too
+(6.12, MEA-339): a dish request's Add puts its dish on one of the date's dinners, and a restaurant
+request's Add makes a new Eating out dinner there, and each completes its request (6.12). Edit,
+beside Add, changes a request's name and note as on the
 Menu, and leaves the dinners, and anything typed in them, as they are. When Add is refused because
 the dish is already on that dinner, Remove request beside the message, or under it when they don't
 fit, removes the request and leaves them as they are too (6.12, MEA-198). The type,
@@ -2811,8 +2830,9 @@ Warmer and food-themed (Q39), following the phone's light or dark setting:
   and the page behind stays where it was (MEA-164). Sheets keep to the part of the screen a
   phone's keyboard leaves: as it opens, changes size or closes, an open sheet moves to just
   above it, or back to the bottom, and is at most 88% as tall as that part, with what doesn't
-  fit scrolling. When getting shorter would hide the field being typed in, the sheet scrolls
-  just far enough to show it. A sheet centered on a wider screen is centered in that part.
+  fit scrolling. When getting shorter, or showing more in it, such as a message, would hide the
+  field being typed in, the sheet scrolls just far enough to show it (MEA-339). A sheet centered on
+  a wider screen is centered in that part.
   Buttons in a sheet can be tapped with the keyboard open, and what's typed stays (MEA-277).
   The recipe editor's bar of Save and Cancel keeps to that part too, just above the keyboard
   while it's open, so Save and Cancel can be tapped with it open (7, Edit recipe; MEA-299).
