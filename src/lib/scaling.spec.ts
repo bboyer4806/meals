@@ -154,6 +154,9 @@ describe('showAmount when scaled', () => {
 		expect(showAmount(1, 'Clove', 3)).toBe('3 Cloves');
 		expect(showAmount(2, 'Cloves', 0.5)).toBe('1 Clove');
 		expect(showAmount(2, 'STICKS', 0.5)).toBe('1 STICK');
+		// In all capitals, so is the ending it's given (MEA-328).
+		expect(showAmount(1, 'CLOVE', 2)).toBe('2 CLOVES');
+		expect(showAmount(1, 'PINCH', 2)).toBe('2 PINCHES');
 	});
 
 	it('keeps g, kg, ml and any other custom unit as typed', () => {
@@ -172,6 +175,9 @@ describe('typedUnitLabel', () => {
 			['cans', 1, 'can'],
 			['Bunch', 1.5, 'Bunches'],
 			['Bunches', 0.5, 'Bunch'],
+			// In all capitals, so is the ending it's given (MEA-328).
+			['CLOVE', 2, 'CLOVES'],
+			['PINCH', 2, 'PINCHES'],
 			// The words for known units too, which are kept as typed on hand (6.20).
 			['cup', 3, 'cups'],
 			['Cups', 1, 'Cup'],

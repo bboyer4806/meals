@@ -928,8 +928,9 @@ for any line leaving To Order.
   unit, one `src/lib/ingredient-text.ts` lists with its plural (can, clove, slice, stick and
   others), takes the singular for 1 or less and the plural above 1, by the number shown after
   rounding, as cup and cups do: 1/2 can, 1 clove, 2 cloves, 3 slices (MEA-208). It's matched
-  ignoring case and keeps its letters: "Cloves" says "Clove". Abbreviations (g, kg, ml) and other
-  custom units stay as typed, and so does every custom unit at the recipe's own servings.
+  ignoring case and keeps its letters: "Cloves" says "Clove". The ending a plural adds to one typed
+  in all capitals is in capitals too: "CLOVE" says "CLOVES" (MEA-328). Abbreviations (g, kg, ml) and
+  other custom units stay as typed, and so does every custom unit at the recipe's own servings.
 - Ingredients with no amount are never scaled (Q33).
 - A count of 1 or less names the item in the singular when it's one of the standard items (6.13)
   that recipes count one at a time, listed in `src/lib/recipe-view.ts`: 1 Egg, 1 Yellow Onion,
@@ -1640,9 +1641,10 @@ planned dinner uses it or it has a minimum (6.8), or it's received.
 - An amount shows with its unit to match (MEA-331). A common word unit takes the singular for 1 or
   less and the plural above 1, as in a recipe (6.6), and the plural for none: 2 cans, 1 can, 0 cans.
   So do two kinds of unit a recipe doesn't change: a known unit typed as a word, such as cup, and
-  what groceries come in, such as bag, box or jug (`src/lib/scaling.ts`). An s typed on an
-  abbreviation goes where a word would be singular, so 1 lbs shows as 1 lb. Any other unit shows as
-  typed.
+  what groceries come in, such as bag, box or jug (`src/lib/scaling.ts`). The ending a plural adds
+  to one typed in all capitals is in capitals too, as in a recipe: 2 CANS (MEA-328). An s typed on
+  an abbreviation goes where a word would be singular, so 1 lbs shows as 1 lb. Any other unit shows
+  as typed.
 - Receiving a grocery line, by itself, with Mark all or as Got fewer (6.2), adds its quantity to the
   amount, which keeps its unit, also when that takes it past 10,000 (MEA-330). The line's unit is
   the amount's, or converts to it within volume or within weight (6.5), so 1 quart on 1 gal makes

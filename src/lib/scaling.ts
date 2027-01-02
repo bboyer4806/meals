@@ -84,13 +84,16 @@ const unitForms = new Map<string, { isPlural: boolean; ending: string }>([
 /**
  * A unit as typed, as shown after an amount: a word for a unit in the singular for 1 or less, and
  * in the plural above 1 (6.6) and for none left on hand (6.20). It's matched ignoring case and keeps
- * its letters, so "Cloves" says "Clove". Any other unit shows as typed, including g, kg and ml.
+ * its letters, so "Cloves" says "Clove", and the ending it's given is in capitals when it's typed in
+ * all capitals, so "CLOVE" says "CLOVES" (MEA-328). Any other unit shows as typed, including g, kg
+ * and ml.
  */
 export function typedUnitLabel(unit: string, amount: number): string {
 	const form = unitForms.get(foldCase(unit));
 	const isPlural = amount > 1 || amount === 0;
 	if (form === undefined || form.isPlural === isPlural) return unit;
-	return form.isPlural ? unit.slice(0, -form.ending.length) : unit + form.ending;
+	if (form.isPlural) return unit.slice(0, -form.ending.length);
+	return unit + (unit === unit.toUpperCase() ? form.ending.toUpperCase() : form.ending);
 }
 
 /**
