@@ -1,5 +1,6 @@
 import { format } from 'node:util';
 import { isHttpError, isRedirect } from '@sveltejs/kit';
+import { asc } from 'drizzle-orm';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '#lib/server/config.ts';
 import { addDinner, getDinners } from '#lib/server/data/dinners.ts';
@@ -12,7 +13,7 @@ import {
 	listRequests
 } from '#lib/server/data/requests.ts';
 import { db } from '#lib/server/db/index.ts';
-import { users } from '#lib/server/db/schema.ts';
+import { dishes, users } from '#lib/server/db/schema.ts';
 import {
 	freshDb,
 	makeDinner,
@@ -534,6 +535,88 @@ describe('requests (6.12)', () => {
 		expect(week().dishes.map((dish) => dish.name)).toEqual(['Chili']);
 	});
 
+	/** Each recipe's name and source, in the order they were added. */
+	function sources() {
+		return db()
+			.select({ name: dishes.name, source: dishes.source })
+			.from(dishes)
+			.orderBy(asc(dishes.id))
+			.all();
+	}
+
+	const LINK = 'https://example.com/tacos';
+	const NOT_A_LINK = 'Enter a link that starts with http:// or https://';
+
+	it("save a link as the recipe's source, and leave out an empty one (MEA-339)", async () => {
+		const added = { action: 'request', archived: null };
+		expect(await post('request', { name: 'Tacos', note: '', link: ` ${LINK} ` })).toEqual(added);
+		expect(await post('request', { name: 'Soup', note: '', link: '  ' })).toEqual(added);
+		expect(listRequests(householdId)).toMatchObject([
+			{ name: 'Tacos', recipeLink: LINK },
+			{ name: 'Soup', recipeLink: null }
+		]);
+		expect(sources()).toEqual([
+			{ name: 'Tacos', source: LINK },
+			{ name: 'Soup', source: null }
+		]);
+	});
+
+	it("refuse a link that isn't an http or https address, and a 501-character one, adding nothing (MEA-339)", async () => {
+		for (const link of ['www.example.com/tacos', 'ftp://example.com/tacos', 'The Taco Book']) {
+			expectFailure(await post('request', { name: 'Tacos', note: '', link }), 'request', NOT_A_LINK);
+		}
+		const longest = `https://example.com/${'a'.repeat(480)}`;
+		expectFailure(
+			await post('request', { name: 'Tacos', note: '', link: `${longest}a` }),
+			'request',
+			'Keep the link under 500 characters'
+		);
+		expect(listRequests(householdId)).toEqual([]);
+		expect(sources()).toEqual([]);
+
+		await post('request', { name: 'Tacos', note: '', link: longest });
+		expect(sources()).toEqual([{ name: 'Tacos', source: longest }]);
+	});
+
+	it('refuse a link when the recipe has a different source, adding nothing (MEA-339)', async () => {
+		makeDish(householdId, recipe('Tacos', { source: 'The Taco Book' }));
+		expectFailure(
+			await post('request', { name: 'tacos', note: '', link: LINK }),
+			'request',
+			'Tacos already has a different source. Leave out the link, or give this dish another name.'
+		);
+		expect(listRequests(householdId)).toEqual([]);
+		expect(sources()).toEqual([{ name: 'Tacos', source: 'The Taco Book' }]);
+	});
+
+	it('follow the same rules for a link when they restore an archived dish (MEA-339)', async () => {
+		const chili = makeDish(householdId, recipe('Chili'));
+		const stew = makeDish(householdId, recipe('Stew', { source: 'The Stew Book' }));
+		for (const dishId of [chili, stew]) setDishArchived(householdId, dishId, true, NOW);
+		const restore = (dishId: number, name: string, link: string) =>
+			post('restoreRequest', { dishId: String(dishId), name, note: '', link });
+
+		// Asking first offers to restore it, and saves no link yet.
+		expect(await post('request', { name: 'chili', note: '', link: LINK })).toEqual({
+			action: 'request',
+			archived: { dishId: chili, name: 'Chili' }
+		});
+		expectFailure(await restore(chili, 'chili', 'www.example.com'), 'request', NOT_A_LINK);
+		expectFailure(
+			await restore(stew, 'stew', LINK),
+			'request',
+			'Stew already has a different source. Leave out the link, or give this dish another name.'
+		);
+		expect(listRequests(householdId)).toEqual([]);
+		expect(sources()).toEqual([
+			{ name: 'Chili', source: null },
+			{ name: 'Stew', source: 'The Stew Book' }
+		]);
+
+		expect(await restore(chili, 'chili', LINK)).toBeUndefined();
+		expect(listRequests(householdId)).toMatchObject([{ name: 'chili', recipeLink: LINK }]);
+	});
+
 	it("remove one for good, and not another household's", async () => {
 		const other = makeHousehold(TZ);
 		addRequest(other.householdId, other.userId, { name: 'Curry', note: null }, NOW);
@@ -552,8 +635,11 @@ describe('requests (6.12)', () => {
 		addRequest(householdId, userId, { name: 'Soup', note: 'With crackers' }, NOW);
 		addRestaurantRequest(householdId, userId, { name: 'Olive Garden', note: null }, NOW);
 		addRequest(householdId, userId, { name: 'Pie', note: null }, NOW);
-		// As the history keeps them, without the photo only active requests show (MEA-302).
-		const [soup, olive] = listRequests(householdId).map(({ photoKey: _, ...request }) => request);
+		// As the history keeps them, without the photo and link only active requests show (MEA-302,
+		// MEA-339).
+		const [soup, olive] = listRequests(householdId).map(
+			({ photoKey: _photo, recipeLink: _link, ...request }) => request
+		);
 		expect(await post('completeRequest', { id: String(olive!.id), userId: '999' })).toBeUndefined();
 		vi.spyOn(Date, 'now').mockReturnValue(NOW + 60_000);
 		expect(await post('completeRequest', { id: String(soup!.id) })).toBeUndefined();
@@ -613,6 +699,7 @@ describe('restaurant requests (6.12)', () => {
 				name: 'Olive Garden',
 				note: null,
 				photoKey: null,
+				recipeLink: null,
 				askedBy: listMembers(householdId)[0]?.displayName
 			}
 		]);
@@ -633,6 +720,7 @@ describe('restaurant requests (6.12)', () => {
 				name: 'Olive Garden',
 				note: 'For her birthday',
 				photoKey: null,
+				recipeLink: null,
 				askedBy: listMembers(householdId)[0]?.displayName
 			}
 		]);
@@ -819,6 +907,7 @@ describe('request edits (6.12, MEA-251)', () => {
 				note: 'Extra crust',
 				dishId: expect.any(Number),
 				photoKey: null,
+				recipeLink: null,
 				askedBy: 'Sam'
 			},
 			{
@@ -827,6 +916,7 @@ describe('request edits (6.12, MEA-251)', () => {
 				name: 'Taco Bar',
 				note: 'Downtown',
 				photoKey: null,
+				recipeLink: null,
 				askedBy: 'Sam'
 			}
 		]);

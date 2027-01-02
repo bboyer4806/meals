@@ -10,7 +10,7 @@
 		hasDishes
 	} from '../menu.ts';
 	import type { Dinner } from '../server/data/dinners.ts';
-	import type { DishRequest } from '../server/data/requests.ts';
+	import type { ActiveRequest, DishRequest } from '../server/data/requests.ts';
 	import RequestList from '#lib/components/RequestList.svelte';
 	import EditRequest from './EditRequest.svelte';
 	import DinnerLabels from './DinnerLabels.svelte';
@@ -33,7 +33,7 @@
 		onadded
 	}: {
 		/** The household's active requests, oldest first. */
-		requests: DishRequest[];
+		requests: ActiveRequest[];
 		/** The date's dinners as they are now, in the order they were added. */
 		dinners: Dinner[];
 		/** The household's active dishes, for the suggestions in Edit's dish name. */

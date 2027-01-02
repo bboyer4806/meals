@@ -145,7 +145,7 @@ export const HELP: Record<HelpRouteId, Help> = {
 			'Tap a day to plan or change its dinner. A day with nothing planned says + Plan.',
 			'Drag a day onto another day to swap their dinners. On a phone, hold the day for a moment first.',
 			'The arrows beside the dates change the week, or swipe the days left or right. On another week, This week comes back to today.',
-			'Requests lists dishes and restaurants people in your household would like. Tap + Request, then Dish or Restaurant, to add one.',
+			'Requests lists dishes and restaurants people in your household would like. Tap + Request, then Dish or Restaurant, to add one. A dish request can include a link to its recipe.',
 			"Tap ⋯ on a request for its whole note, Edit, Complete and Remove. Edit changes a request's name or note. When it's done, tap Complete, or add it to a day, and it moves to Completed requests. Remove deletes it."
 		]
 	},

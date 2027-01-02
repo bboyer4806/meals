@@ -16,6 +16,7 @@
 
 	const titleId = $props.id();
 	let dialog: HTMLDialogElement;
+	let content: HTMLDivElement;
 	// Whether the latest press on the sheet started on its backdrop. A mouse pressed in the sheet,
 	// such as to select a word in a field, and let go over the backdrop clicks the dialog itself too,
 	// but that isn't a tap on the backdrop, so the sheet stays open with what's typed in it
@@ -34,14 +35,11 @@
 		if (!open && dialog.open) dialog.close();
 	});
 
-	// The pixels left between the field being typed in and a phone's keyboard, as ItemInput leaves
-	// between the dish suggestions and the keyboard (MEA-265).
-	const KEYBOARD_GAP = 8;
-
 	/**
 	 * Gives the sheet the visual viewport's top and height, measured from the top of the window.
-	 * A sheet made shorter no longer shows what's at its bottom, so it then scrolls just far enough
-	 * to show the field being typed in, if that's where the field is.
+	 * A sheet made shorter, or with more in it, no longer shows what's at its bottom, so it then
+	 * scrolls just far enough to show the field being typed in, if that's where the field is, above
+	 * the room the sheet keeps at its bottom (its scroll-padding).
 	 */
 	function fit() {
 		const viewport = window.visualViewport!;
@@ -49,22 +47,27 @@
 		dialog.style.setProperty('--visible-height', `${viewport.height}px`);
 		const field = document.activeElement;
 		if (field === null || !dialog.contains(field)) return;
+		const room = parseFloat(getComputedStyle(dialog).scrollPaddingBottom);
 		const hidden =
-			field.getBoundingClientRect().bottom + KEYBOARD_GAP - dialog.getBoundingClientRect().bottom;
+			field.getBoundingClientRect().bottom + room - dialog.getBoundingClientRect().bottom;
 		if (hidden > 0) dialog.scrollTop += hidden;
 	}
 
-	// As the sheet opens, and while it's open, as the keyboard opens, closes or changes size, and as
-	// the browser moves the visual viewport within the window, such as to show a focused field.
+	// As the sheet opens, and while it's open, as the keyboard opens, closes or changes size, as the
+	// browser moves the visual viewport within the window, such as to show a focused field, and as
+	// what's in the sheet changes height, such as when a field is full and says so (MEA-339).
 	$effect(() => {
 		if (!open) return;
 		fit();
 		const viewport = window.visualViewport!;
 		viewport.addEventListener('resize', fit);
 		viewport.addEventListener('scroll', fit);
+		const contentSize = new ResizeObserver(fit);
+		contentSize.observe(content);
 		return () => {
 			viewport.removeEventListener('resize', fit);
 			viewport.removeEventListener('scroll', fit);
+			contentSize.disconnect();
 		};
 	});
 </script>
@@ -80,7 +83,7 @@
 		if (event.target === dialog && pressedBackdrop) open = false;
 	}}
 >
-	<div class="content">
+	<div class="content" bind:this={content}>
 		<!-- Not a header, which screen readers list as a banner landmark (MEA-174). -->
 		<div class="head">
 			<h2 id={titleId}>{title}</h2>
@@ -109,6 +112,34 @@
 		box-shadow: var(--shadow);
 		/* Dragging past the end of a long sheet doesn't carry on to the page behind (design 8). */
 		overscroll-behavior: contain;
+		/* The room left between the field being typed in and a phone's keyboard, as ItemInput leaves
+		   between the dish suggestions and the keyboard (MEA-265). */
+		scroll-padding-bottom: 8px;
+	}
+
+	/* A form that may not fit above a phone's keyboard puts its button in .sheet-submit, which stays
+	   at the bottom of the sheet, over the fields scrolled under it, and looks like any other button
+	   when nothing scrolls. The gap above it is a shadow, which taps go through, so a tap on what
+	   shows of a field under it still gets to the field (MEA-339). */
+	.content :global(.sheet-submit) {
+		margin: 0 -1rem calc(-1.25rem - env(safe-area-inset-bottom));
+		padding: 0 1rem calc(1.25rem + env(safe-area-inset-bottom));
+		background: var(--surface);
+		box-shadow: 0 -0.5rem var(--surface);
+	}
+
+	/* While a field shows its suggestions, they get the button's room instead. */
+	dialog:not(:has(:global([role='listbox']))) :global(.sheet-submit) {
+		position: sticky;
+		bottom: 0;
+	}
+
+	/* The field being typed in stays above the button and the gap, with 1.75rem for a line under the
+	   field, such as its limit's warning. */
+	dialog:has(:global(.sheet-submit)):not(:has(:global([role='listbox']))) {
+		scroll-padding-bottom: calc(
+			1.75rem + 0.5rem + max(var(--tap), 2.75rem) + 1.25rem + env(safe-area-inset-bottom)
+		);
 	}
 
 	dialog::backdrop {

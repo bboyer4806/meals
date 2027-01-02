@@ -42,11 +42,11 @@ function open(as: 'member' | 'setup' | 'nobody' = 'member'): unknown {
 	}
 }
 
-/** The household's active request with the name, as the history keeps it, without its photo. */
+/** The household's active request with the name, as the history keeps it, without its photo or link. */
 function active(name: string) {
 	const request = listRequests(householdId).find((request) => request.name === name);
 	if (!request) throw new Error(`No request for ${name}`);
-	const { photoKey: _, ...kept } = request;
+	const { photoKey: _photo, recipeLink: _link, ...kept } = request;
 	return kept;
 }
 

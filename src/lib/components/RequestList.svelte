@@ -1,9 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { DishRequest } from '../server/data/requests.ts';
+	import type { ActiveRequest } from '../server/data/requests.ts';
 	import RequestDetails from './RequestDetails.svelte';
 
-	let { requests, controls }: { requests: DishRequest[]; controls: Snippet<[DishRequest]> } = $props();
+	let { requests, controls }: { requests: ActiveRequest[]; controls: Snippet<[ActiveRequest]> } = $props();
 </script>
 
 {#if requests.length}

@@ -22,6 +22,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { RECIPE_LINK_MAX } from '../recipe-view.ts';
 
 	// The Link field and Import above the recipe editor (design 7, Import from a link), on New
 	// recipe and Edit recipe (MEA-264). Import has the server read the page's recipe, saving
@@ -78,7 +79,7 @@
 			name="link"
 			type="url"
 			required
-			maxlength="500"
+			maxlength={RECIPE_LINK_MAX}
 			autocomplete="off"
 			aria-describedby="link-help"
 		/>

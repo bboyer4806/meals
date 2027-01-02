@@ -5524,6 +5524,9 @@ async function openRestaurantSheet(page: Page) {
 const restaurantField = (page: Page) =>
 	requestSheet(page).getByRole('textbox', { name: 'Restaurant', exact: true });
 
+/** A link to a recipe online, for a dish request to send (MEA-339). */
+const RECIPE_LINK = 'https://example.com/tacos';
+
 /** A request's ⋯, named with the request and who asked (MEA-302). */
 function actions(page: Page, name: string) {
 	return requestsSection(page).getByRole('button', { name: `Actions for ${name}, asked by` });
@@ -5570,6 +5573,7 @@ test('asks whether a request is for a dish or a restaurant, from one + Request b
 	const dish = kindButton(page, 'Dish');
 	const restaurant = kindButton(page, 'Restaurant');
 	const dishName = sheet.getByRole('combobox', { name: 'Dish' });
+	const recipeLink = sheet.getByLabel('Recipe link (optional)');
 	const note = sheet.getByLabel('Note (optional)');
 
 	// One + Request, beside the heading, in place of Request a dish and Request a restaurant.
@@ -5591,20 +5595,27 @@ test('asks whether a request is for a dish or a restaurant, from one + Request b
 	await expect(sheet.getByRole('button', { name: 'Request', exact: true })).toHaveCount(0);
 
 	// The one picked is filled in, so it doesn't rely on color alone, and shows its own fields,
-	// each keeping what's typed in it.
+	// each keeping what's typed in it. Only a dish's have a link to its recipe (MEA-339).
 	await dish.click();
 	await expect(dish).toHaveAttribute('aria-pressed', 'true');
 	await expect(dish).toHaveCSS('background-color', ACCENT);
+	await expect(sheet.locator('label')).toHaveText([
+		'Dish',
+		'Recipe link (optional)',
+		'Note (optional)'
+	]);
 	await dishName.fill('Lasagna');
+	await recipeLink.fill(RECIPE_LINK);
 	await note.fill('For Sunday');
 	await restaurant.click();
 	await expect(restaurant).toHaveAttribute('aria-pressed', 'true');
 	await expect(dish).toHaveAttribute('aria-pressed', 'false');
-	await expect(dishName).toHaveCount(0);
+	await expect(sheet.locator('label')).toHaveText(['Restaurant', 'Note (optional)']);
 	await expect(note).toHaveValue('');
 	await restaurantField(page).fill('Olive Garden');
 	await dish.click();
 	await expect(dishName).toHaveValue('Lasagna');
+	await expect(recipeLink).toHaveValue(RECIPE_LINK);
 	await expect(note).toHaveValue('For Sunday');
 
 	// Closing it requests nothing, and focus goes back to + Request, which asks again.
@@ -5841,7 +5852,202 @@ test('offers to restore an archived dish typed in a request', async ({ page, db,
 	expect(dishCount(db, person.householdId)).toBe(1);
 });
 
-test('stops the dish at 80 characters and the note at 200, typed or pasted', async ({
+// A link to the dish's recipe online, sent with the request and kept as the recipe's source (6.12,
+// MEA-339).
+
+/** The request's Recipe link, on the Menu or a date's page, named with its dish. */
+function linkOf(page: Page, name: string) {
+	return requestsSection(page).getByRole('link', { name: `Recipe link for ${name}`, exact: true });
+}
+
+/** A recipe's source. */
+function sourceOf(db: Database.Database, householdId: number, name: string) {
+	return db
+		.prepare('select source from dishes where household_id = ? and name = ?')
+		.pluck()
+		.get(householdId, name);
+}
+
+test("requests a dish with a link to its recipe, kept as its source and shown under its name on the Menu and a day until it's completed (MEA-339)", async ({
+	page,
+	context,
+	db,
+	person
+}) => {
+	// Another recipe's source is a book, so its request has no link, like a restaurant's.
+	const stew = addRecipe(db, person.householdId, { name: 'Stew', source: 'The Stew Book, page 12' });
+	askFor(db, person, 'Stew', { dishId: stew, at: 1 });
+	askFor(db, person, 'Olive Garden', { at: 2 });
+	await open(page, '/menu');
+
+	// Menu help tells people about it.
+	await page.getByRole('banner').getByRole('button', { name: 'Help', exact: true }).click();
+	const help = page.getByRole('dialog', { name: 'Help: Menu' });
+	await expect(help).toContainText('A dish request can include a link to its recipe.');
+	await help.getByRole('button', { name: 'Close' }).click();
+
+	await openRequestSheet(page);
+	const sheet = requestSheet(page);
+	await sheet.getByRole('combobox', { name: 'Dish' }).fill('Tacos');
+	await sheet.getByLabel('Recipe link (optional)').fill(RECIPE_LINK);
+	await sheet.getByLabel('Note (optional)').fill('Fish ones');
+	await sheet.getByRole('button', { name: 'Request', exact: true }).click();
+	await expect(sheet).toHaveCount(0);
+	expect(sourceOf(db, person.householdId, 'Tacos')).toBe(RECIPE_LINK);
+
+	/** Tacos has its link on a line of its own, and no other request has one. */
+	async function expectLinkShown() {
+		const rows = requestsSection(page).getByRole('listitem');
+		await expect(rows).toHaveText([/^Stew/, /^Eating out/, /^Tacos/]);
+		await expect(requestsSection(page).getByText('Recipe link')).toHaveCount(1);
+		const link = linkOf(page, 'Tacos');
+		await expect(link).toHaveText('Recipe link');
+		await expect(link).toHaveAttribute('href', RECIPE_LINK);
+		await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+		const { top, bottom } = await edges(link);
+		const name = await edges(rows.nth(2).getByRole('link', { name: 'Tacos', exact: true }));
+		const note = await edges(rows.nth(2).getByText('Fish ones'));
+		expect(top).toBeGreaterThanOrEqual(name.bottom);
+		expect(bottom).toBeLessThanOrEqual(note.top);
+		expect(await tapSize(link)).toBeGreaterThanOrEqual(44);
+	}
+	await expectLinkShown();
+
+	// It opens in a new tab, over the Menu.
+	await context.route(`${RECIPE_LINK}**`, (route) => route.fulfill({ body: 'Fish tacos' }));
+	const opening = context.waitForEvent('page');
+	await linkOf(page, 'Tacos').click();
+	const opened = await opening;
+	await expect(opened).toHaveURL(RECIPE_LINK);
+	await opened.close();
+	await expect(page).toHaveURL(/\/menu$/);
+
+	await open(page, `/menu/${addDays(today(), 1)}`);
+	await expectLinkShown();
+
+	// Completed, its name opens its recipe, which has the link as its Source.
+	await open(page, '/menu');
+	await act(page, 'Tacos', 'Complete');
+	await expect(linkOf(page, 'Tacos')).toHaveCount(0);
+	await openCompleted(page);
+	const done = completedPage(page).getByRole('listitem');
+	await expect(done).toHaveText([/^Tacos/]);
+	await expect(done.getByRole('link')).toHaveText(['Tacos']);
+	await done.getByRole('link').click();
+	await expect(page.getByRole('link', { name: RECIPE_LINK, exact: true })).toBeVisible();
+});
+
+test('refuses a recipe link for a dish with a different source, keeping what was typed, until the link is left out (MEA-339)', async ({
+	page,
+	db,
+	person
+}) => {
+	addRecipe(db, person.householdId, { name: 'Tacos', source: 'The Taco Book' });
+	await open(page, '/menu');
+	await openRequestSheet(page);
+	const sheet = requestSheet(page);
+	const dish = sheet.getByRole('combobox', { name: 'Dish' });
+	const recipeLink = sheet.getByLabel('Recipe link (optional)');
+	const note = sheet.getByLabel('Note (optional)');
+	const request = sheet.getByRole('button', { name: 'Request', exact: true });
+	await dish.fill('tacos');
+	await recipeLink.fill(RECIPE_LINK);
+	await note.fill('Fish ones');
+	await request.click();
+	await expect(sheet.getByRole('alert')).toHaveText(
+		'Tacos already has a different source. Leave out the link, or give this dish another name.'
+	);
+	await expect(dish).toHaveValue('tacos');
+	await expect(recipeLink).toHaveValue(RECIPE_LINK);
+	await expect(note).toHaveValue('Fish ones');
+	expect(requestIds(db, person.householdId)).toEqual([]);
+
+	await recipeLink.fill('');
+	await request.click();
+	await expect(sheet).toHaveCount(0);
+	await expect(requestsSection(page).getByRole('listitem')).toHaveText([/^tacos/]);
+	expect(sourceOf(db, person.householdId, 'Tacos')).toBe('The Taco Book');
+});
+
+test('needs a recipe link to start with http:// or https:// (MEA-339)', async ({
+	page,
+	db,
+	person
+}) => {
+	await open(page, '/menu');
+	await openRequestSheet(page);
+	const sheet = requestSheet(page);
+	const recipeLink = sheet.getByLabel('Recipe link (optional)');
+	const request = sheet.getByRole('button', { name: 'Request', exact: true });
+	await sheet.getByRole('combobox', { name: 'Dish' }).fill('Tacos');
+
+	// The browser takes any address, as in Import from a link, and the server only these.
+	await recipeLink.fill('www.example.com/tacos');
+	await request.click();
+	await expect(recipeLink).toBeFocused();
+	expect(
+		await recipeLink.evaluate((field: HTMLInputElement) => field.validity.typeMismatch)
+	).toBe(true);
+	await recipeLink.fill('ftp://example.com/tacos');
+	await request.click();
+	await expect(sheet.getByRole('alert')).toHaveText(
+		'Enter a link that starts with http:// or https://'
+	);
+	await expect(recipeLink).toHaveValue('ftp://example.com/tacos');
+	expect(requestIds(db, person.householdId)).toEqual([]);
+	expect(dishCount(db, person.householdId)).toBe(0);
+});
+
+test('restores an archived dish with the recipe link typed for it, unless it has a different source (MEA-339)', async ({
+	page,
+	db,
+	person
+}) => {
+	addRecipe(db, person.householdId, { name: 'Chili', archived: true });
+	addRecipe(db, person.householdId, { name: 'Stew', source: 'The Stew Book', archived: true });
+	const archived = () =>
+		db
+			.prepare('select name from dishes where household_id = ? and archived_at is not null')
+			.pluck()
+			.all(person.householdId);
+	await open(page, '/menu');
+	await openRequestSheet(page);
+	const sheet = requestSheet(page);
+	const dish = sheet.getByRole('combobox', { name: 'Dish' });
+	const recipeLink = sheet.getByLabel('Recipe link (optional)');
+	const request = sheet.getByRole('button', { name: 'Request', exact: true });
+	await dish.fill('stew');
+	await recipeLink.fill(RECIPE_LINK);
+	await request.click();
+	const stew = page.getByRole('dialog', { name: 'Stew' });
+	await stew.getByRole('button', { name: 'Restore it and request' }).click();
+	await expect(stew.getByRole('alert')).toHaveText(
+		'Stew already has a different source. Leave out the link, or give this dish another name.'
+	);
+	expect(archived()).toEqual(['Chili', 'Stew']);
+
+	// Cancel goes back to what was typed, to give the dish another name.
+	await stew.getByRole('button', { name: 'Cancel' }).click();
+	await expect(stew).toHaveCount(0);
+	await expect(dish).toHaveValue('stew');
+	await expect(recipeLink).toHaveValue(RECIPE_LINK);
+	await dish.fill('chili');
+	await request.click();
+	const chili = page.getByRole('dialog', { name: 'Chili' });
+	await chili.getByRole('button', { name: 'Restore it and request' }).click();
+	await expect(chili).toHaveCount(0);
+	await expect(sheet).toHaveCount(0);
+	await expect(linkOf(page, 'chili')).toHaveAttribute('href', RECIPE_LINK);
+	expect(archived()).toEqual(['Stew']);
+	expect(sourceOf(db, person.householdId, 'Chili')).toBe(RECIPE_LINK);
+
+	// The next request starts empty.
+	await openRequestSheet(page);
+	await expect(dish).toHaveValue('');
+	await expect(recipeLink).toHaveValue('');
+});
+
+test('stops the dish at 80 characters, the recipe link at 500 and the note at 200, typed or pasted', async ({
 	page,
 	person: _
 }) => {
@@ -5849,8 +6055,10 @@ test('stops the dish at 80 characters and the note at 200, typed or pasted', asy
 	await openRequestSheet(page);
 	const sheet = requestSheet(page);
 	const dish = sheet.getByRole('combobox', { name: 'Dish' });
+	const recipeLink = sheet.getByLabel('Recipe link (optional)');
 	const note = sheet.getByLabel('Note (optional)');
 	const dishFull = sheet.getByText("You've reached the 80-character limit.");
+	const linkFull = sheet.getByText("You've reached the 500-character limit.");
 	const noteFull = sheet.getByText("You've reached the 200-character limit.");
 
 	await dish.click();
@@ -5868,7 +6076,14 @@ test('stops the dish at 80 characters and the note at 200, typed or pasted', asy
 	await expect(sheet.getByRole('option', { name: /as a new dish$/ })).toBeVisible();
 	expect(await uncovered(dishFull)).toBe(true);
 
-	// Tab goes to the note, as when typing.
+	// Tab goes to the recipe link, then the note, as when typing.
+	await page.keyboard.press('Tab');
+	await expect(recipeLink).toBeFocused();
+	await page.keyboard.insertText(`${RECIPE_LINK}/`.padEnd(499, 'a'));
+	await expect(linkFull).toHaveCount(0);
+	await page.keyboard.type('bcd');
+	await expect(recipeLink).toHaveValue(`${`${RECIPE_LINK}/`.padEnd(499, 'a')}b`);
+	await expect(linkFull).toBeVisible();
 	await page.keyboard.press('Tab');
 	await expect(note).toBeFocused();
 	await page.keyboard.insertText('n'.repeat(250));
@@ -5996,10 +6211,14 @@ test('keeps the dish request sheet above a phone keyboard as it opens, moves, ch
 		expect(await uncovered(request)).toBe(true);
 	}
 
-	// The keyboard opens over the bottom of the screen, so the sheet moves up to just above it, as
-	// tall as before, and Note is tapped and typed in with the keyboard still open.
+	// The keyboard opens over the bottom of the screen, so the sheet moves up to just above it. It
+	// takes most of the room there, under a gap at the top of the screen, and what doesn't fit
+	// scrolls under Request, which stays in view (MEA-339). Note is tapped and typed in with the
+	// keyboard still open.
 	await keyboard(page, 330);
-	expect(await edges(sheet)).toEqual({ top: usual.top - 330, bottom: screenHeight - 330 });
+	const raised = await edges(sheet);
+	expect(raised.bottom).toBe(screenHeight - 330);
+	expect(raised.top).toBeGreaterThan(0);
 	await expectRequestShownAbove(screenHeight - 330, '');
 	await note.tap();
 	await note.fill('For Sunday, please');
@@ -6008,17 +6227,19 @@ test('keeps the dish request sheet above a phone keyboard as it opens, moves, ch
 	// The browser moves the part of the window on screen down, as it can to show a focused field,
 	// and the sheet goes with it, still just above the keyboard. It comes back as that does.
 	await pan(page, 100);
-	expect(await edges(sheet)).toEqual({ top: usual.top - 230, bottom: screenHeight - 230 });
+	expect(await edges(sheet)).toEqual({ top: raised.top + 100, bottom: raised.bottom + 100 });
 	await expectRequestShownAbove(screenHeight - 230, 'For Sunday, please');
 	await pan(page, 0);
-	expect(await edges(sheet)).toEqual({ top: usual.top - 330, bottom: screenHeight - 330 });
+	expect(await edges(sheet)).toEqual(raised);
 
-	// With even less room, Note, being typed in, would be under the end of the shorter sheet, so
-	// the sheet scrolls just far enough to show it above the keyboard.
+	// With even less room, Note, being typed in, would be under Request in the shorter sheet, so
+	// the sheet scrolls to show it just above.
 	await keyboard(page, 643);
+	await expectRequestShownAbove(screenHeight - 643, 'For Sunday, please');
 	const shown = await edges(note);
-	expect(screenHeight - 643 - shown.bottom).toBeGreaterThan(0);
-	expect(screenHeight - 643 - shown.bottom).toBeLessThan(16);
+	const room = (await edges(request)).top - shown.bottom;
+	expect(room).toBeGreaterThan(0);
+	expect(room).toBeLessThan(24);
 	expect(shown.top).toBeGreaterThan((await edges(sheet)).top);
 	expect(await uncovered(note)).toBe(true);
 	await expect(note).toBeFocused();
@@ -6029,16 +6250,13 @@ test('keeps the dish request sheet above a phone keyboard as it opens, moves, ch
 	expect(await edges(sheet)).toEqual(usual);
 	await expectRequestShownAbove(screenHeight, 'For Sunday, please');
 
-	// A taller keyboard, as on a shorter phone, leaves less room than the sheet needs. It takes most
-	// of that room, under a gap at the top of the screen, and what's in it scrolls, so Request is
-	// scrolled to and tapped with the keyboard open.
+	// A taller keyboard, as on a shorter phone, leaves it less room still, and Request is tapped with
+	// the keyboard open, without scrolling to it.
 	const keyboardTop = screenHeight - 543;
 	await keyboard(page, 543);
 	const tight = await edges(sheet);
 	expect(tight.bottom).toBe(keyboardTop);
 	expect(tight.top).toBeGreaterThan(0);
-	expect(await sheet.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
-	await sheet.evaluate((element) => element.scrollTo(0, element.scrollHeight));
 	await expectRequestShownAbove(keyboardTop, 'For Sunday, please');
 	await request.tap();
 	await expect(sheet).toHaveCount(0);
@@ -6046,6 +6264,143 @@ test('keeps the dish request sheet above a phone keyboard as it opens, moves, ch
 	await expect(section.getByRole('link', { name: 'Shrimp boil' })).toBeVisible();
 	await expect(section.getByText('For Sunday, please')).toBeVisible();
 	expect(dishCount(db, person.householdId)).toBe(1);
+});
+
+/** The field being typed in shows whole, with the sheet's Request under it, above the keyboard. */
+async function expectClearOfRequest(page: Page, field: Locator, keyboardTop: number) {
+	const sheet = requestSheet(page);
+	const request = sheet.getByRole('button', { name: 'Request', exact: true });
+	await expect(field).toBeFocused();
+	// The sheet scrolls in the frame after what's in it changes height.
+	await expect(async () => {
+		const typedIn = await edges(field);
+		const button = await edges(request);
+		expect(typedIn.top).toBeGreaterThanOrEqual((await edges(sheet)).top);
+		expect(typedIn.bottom).toBeLessThanOrEqual(button.top);
+		expect(button.bottom).toBeLessThanOrEqual(keyboardTop);
+		expect(await uncovered(field)).toBe(true);
+		expect(await uncovered(request)).toBe(true);
+	}).toPass({ timeout: 2000 });
+}
+
+// The size of the phone in the feedback MEA-277 fixed, and a shorter one, with as many dish
+// suggestions as showed above the keyboard on each before Recipe link made the form taller.
+for (const { width, height, suggestions } of [
+	{ width: 448, height: 843, suggestions: 4 },
+	{ width: 411, height: 753, suggestions: 3 }
+]) {
+	const keyboardTop = height - 330;
+
+	test(`keeps Request in view above a phone keyboard, clear of the field being typed in, at ${width} by ${height} (MEA-339)`, async ({
+		page,
+		person: _
+	}) => {
+		await page.setViewportSize({ width, height });
+		await open(page, '/menu');
+		await openRequestSheet(page);
+		const sheet = requestSheet(page);
+		const dish = sheet.getByRole('combobox', { name: 'Dish' });
+		const recipeLink = sheet.getByLabel('Recipe link (optional)');
+		const note = sheet.getByLabel('Note (optional)');
+		await slidUp(sheet);
+		await keyboard(page, 330);
+		await expectClearOfRequest(page, dish, keyboardTop);
+
+		// On the shorter phone only the top of Recipe link shows above Request, and a touch there
+		// still gets to it. Not tap(), which scrolls the field clear of Request first.
+		const { x, y } = (await recipeLink.boundingBox())!;
+		await page.touchscreen.tap(x + 20, y + 6);
+		await page.keyboard.type(RECIPE_LINK);
+		await expectClearOfRequest(page, recipeLink, keyboardTop);
+
+		// Next on the keyboard goes on to Note, as Tab does.
+		await page.keyboard.press('Tab');
+		await page.keyboard.type('For Sunday');
+		await expectClearOfRequest(page, note, keyboardTop);
+		await page.keyboard.press('Shift+Tab');
+		await page.keyboard.press('End');
+		await page.keyboard.type('/fish');
+		await expectClearOfRequest(page, recipeLink, keyboardTop);
+		await page.keyboard.press('Shift+Tab');
+		await page.keyboard.type('Tacos');
+		await page.keyboard.press('Escape');
+		await expectClearOfRequest(page, dish, keyboardTop);
+
+		await sheet.getByRole('button', { name: 'Request', exact: true }).tap();
+		await expect(sheet).toHaveCount(0);
+		await expect(linkOf(page, 'Tacos')).toHaveAttribute('href', `${RECIPE_LINK}/fish`);
+	});
+
+	test(`gives the dish suggestions Request's room above a phone keyboard while they show, at ${width} by ${height} (MEA-339)`, async ({
+		page,
+		db,
+		person
+	}) => {
+		addRiceDishes(db, person.householdId);
+		await page.setViewportSize({ width, height });
+		await open(page, '/menu');
+		await openRequestSheet(page);
+		const sheet = requestSheet(page);
+		const options = sheet.getByRole('listbox').getByRole('option');
+		await slidUp(sheet);
+		await keyboard(page, 330);
+		await page.keyboard.type('ric');
+		await expect(options).toHaveCount(9);
+		const shown = await Promise.all((await options.all()).map(uncovered));
+		expect(shown.filter(Boolean)).toHaveLength(suggestions);
+
+		await options.filter({ hasText: 'Rice noodles' }).tap();
+		await expect(options).toHaveCount(0);
+		const dish = sheet.getByRole('combobox', { name: 'Dish' });
+		await expect(dish).toHaveValue('Rice noodles');
+		await expectClearOfRequest(page, dish, keyboardTop);
+	});
+
+	test(`shows a full field's warning and why a link is refused above a phone keyboard, still clear of Request, at ${width} by ${height} (MEA-339)`, async ({
+		page,
+		db,
+		person
+	}) => {
+		addRecipe(db, person.householdId, { name: 'Tacos', source: 'The Taco Book' });
+		await page.setViewportSize({ width, height });
+		await open(page, '/menu');
+		await openRequestSheet(page);
+		const sheet = requestSheet(page);
+		const recipeLink = sheet.getByLabel('Recipe link (optional)');
+		const note = sheet.getByLabel('Note (optional)');
+		await slidUp(sheet);
+		await keyboard(page, 330);
+		await sheet.getByRole('combobox', { name: 'Dish' }).fill('Tacos');
+		await recipeLink.fill(RECIPE_LINK);
+		await page.keyboard.press('Enter');
+		const refused = sheet.getByRole('alert');
+		await expect(refused).toContainText('Tacos already has a different source.');
+		await expectClearOfRequest(page, recipeLink, keyboardTop);
+		expect(await uncovered(refused)).toBe(true);
+
+		await page.keyboard.press('Tab');
+		await page.keyboard.insertText('n'.repeat(200));
+		const full = sheet.getByText("You've reached the 200-character limit.");
+		await expect(full).toBeVisible();
+		await expectClearOfRequest(page, note, keyboardTop);
+		await expect.poll(() => uncovered(full)).toBe(true);
+	});
+}
+
+test("keeps a restaurant's Request in view above a phone keyboard too (MEA-339)", async ({
+	page,
+	person: _
+}) => {
+	await page.setViewportSize({ width: 411, height: 753 });
+	await open(page, '/menu');
+	await openRestaurantSheet(page);
+	await slidUp(requestSheet(page));
+	await keyboard(page, 330);
+	await page.keyboard.type('Olive Garden');
+	await expectClearOfRequest(page, restaurantField(page), 753 - 330);
+	await page.keyboard.press('Tab');
+	await page.keyboard.type('For Sunday');
+	await expectClearOfRequest(page, requestSheet(page).getByLabel('Note (optional)'), 753 - 330);
 });
 
 test.describe('the dish request sheet on a computer', () => {
@@ -6074,11 +6429,11 @@ test.describe('the dish request sheet on a computer', () => {
 		await expect(sheet).toBeVisible();
 		await page.keyboard.type('For Sunday, please');
 
-		// Tab closes them straight away.
+		// Tab closes them straight away, going to the next field.
 		await dish.fill('ric');
 		await expect(list.getByRole('option')).toHaveCount(9);
 		await page.keyboard.press('Tab');
-		await expect(note).toBeFocused();
+		await expect(sheet.getByLabel('Recipe link (optional)')).toBeFocused();
 		await expect(list).toHaveCount(0);
 
 		// Close lands too, with only the new-dish option showing.

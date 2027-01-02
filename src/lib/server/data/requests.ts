@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { and, asc, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { formatMemberName } from '../../member-names.ts';
 import { REQUEST_NAME_MAX, REQUEST_NOTE_MAX } from '../../menu.ts';
+import { sourceLink } from '../../recipe-view.ts';
 import { normalizeName } from '../../text.ts';
 import { db, transaction } from '../db/index.ts';
 import { dishRequests, dishes, users } from '../db/schema.ts';
@@ -34,10 +35,11 @@ export type DishRequest =
 	| (Shown & { kind: 'restaurant' });
 
 /**
- * An active request, with its recipe's photo for the Menu's image (MEA-302): null when the recipe
- * has none, and on a restaurant request, which has no recipe.
+ * An active request, with its recipe's photo for the Menu's image (MEA-302) and the web address
+ * its recipe's source starts with (MEA-339): each null when the recipe has none, and on a
+ * restaurant request, which has no recipe.
  */
-export type ActiveRequest = DishRequest & { photoKey: string | null };
+export type ActiveRequest = DishRequest & { photoKey: string | null; recipeLink: string | null };
 
 /** A request in the completed history, with when it was completed. */
 export type CompletedRequest = DishRequest & { completedAt: number };
@@ -75,7 +77,7 @@ function shown({
 
 /**
  * The household's active requests, dish and restaurant requests together, oldest first, each
- * dish request with its recipe's photo, if it has one (MEA-302).
+ * dish request with its recipe's photo (MEA-302) and link (MEA-339), if it has them.
  */
 export function listRequests(householdId: number): ActiveRequest[] {
 	const members = listMembers(householdId);
@@ -87,19 +89,21 @@ export function listRequests(householdId: number): ActiveRequest[] {
 			note: dishRequests.note,
 			dishId: dishRequests.dishId,
 			photoKey: dishes.photoKey,
+			source: dishes.source,
 			userId: users.id,
 			askedBy: users.name
 		})
 		.from(dishRequests)
 		.innerJoin(users, eq(users.id, dishRequests.userId))
-		// A restaurant request links to no dish, so it has no photo.
+		// A restaurant request links to no dish, so it has no photo or link.
 		.leftJoin(dishes, eq(dishes.id, dishRequests.dishId))
 		.where(and(eq(dishRequests.householdId, householdId), isNull(dishRequests.completedAt)))
 		.orderBy(asc(dishRequests.createdAt), asc(dishRequests.id))
 		.all()
-		.map(({ userId, askedBy, photoKey, ...row }) => ({
+		.map(({ userId, askedBy, photoKey, source, ...row }) => ({
 			...shown({ ...row, askedBy: formatMemberName(askedBy, userId, members) }),
-			photoKey
+			photoKey,
+			recipeLink: source === null ? null : (sourceLink(source)?.href ?? null)
 		}));
 }
 
@@ -169,6 +173,29 @@ function checkFields(fields: { name: string; note: string | null }, what: string
 	return { name, note: fields.note };
 }
 
+/**
+ * Saves a dish request's link as its recipe's source when it has none, and changes nothing else on
+ * the recipe. A source that's already the link stays, with any words after its address, and any
+ * other source refuses it (6.12, MEA-339).
+ */
+function saveLink(householdId: number, dishId: number, link: string): void {
+	const ownDish = and(eq(dishes.id, dishId), eq(dishes.householdId, householdId));
+	const dish = db()
+		.select({ name: dishes.name, source: dishes.source })
+		.from(dishes)
+		.where(ownDish)
+		.get();
+	if (!dish) error(404, 'Not found');
+	if (dish.source === null) {
+		db().update(dishes).set({ source: link }).where(ownDish).run();
+	} else if (dish.source !== link && sourceLink(dish.source)?.href !== link) {
+		error(
+			400,
+			`${dish.name} already has a different source. Leave out the link, or give this dish another name.`
+		);
+	}
+}
+
 function insertDishRequest(
 	householdId: number,
 	userId: number,
@@ -194,13 +221,14 @@ function insertDishRequest(
 /**
  * Adds a request from the signed-in member, linked to its recipe: an active dish with the name,
  * ignoring case, or a new one with the household's usual servings, as a dish typed on a dinner
- * is (6.9, 6.12), and returns it as 'added'. An archived dish with the name changes nothing and
- * returns 'archived', so the page can offer to restore it (6.10).
+ * is (6.9, 6.12), and returns it as 'added'. A link to the recipe online is saved as its source,
+ * or refused when it has a different one (MEA-339). An archived dish with the name changes nothing
+ * and returns 'archived', so the page can offer to restore it (6.10).
  */
 export function addRequest(
 	householdId: number,
 	userId: number,
-	fields: { name: string; note: string | null },
+	fields: { name: string; note: string | null; link?: string },
 	now: number
 ): AddRequestResult {
 	return transaction(() => {
@@ -210,6 +238,7 @@ export function addRequest(
 			return { kind: 'archived', dishId: found.id, name: found.name };
 		}
 		const dishId = found?.id ?? insertDish(householdId, checked.name, now);
+		if (fields.link !== undefined) saveLink(householdId, dishId, fields.link);
 		return { kind: 'added', request: insertDishRequest(householdId, userId, checked, dishId, now) };
 	});
 }
@@ -241,13 +270,14 @@ export function addRestaurantRequest(
 
 /**
  * Restores an archived dish and adds a request linked to it, in one transaction, and returns the
- * request. The request keeps its name as typed (6.12).
+ * request. The request keeps its name as typed (6.12). A link is saved or refused as addRequest
+ * does, and a refused one leaves the dish archived (MEA-339).
  */
 export function restoreAndAddRequest(
 	householdId: number,
 	userId: number,
 	dishId: number,
-	fields: { name: string; note: string | null },
+	fields: { name: string; note: string | null; link?: string },
 	now: number
 ): NewRequest {
 	return transaction(() => {
@@ -258,6 +288,7 @@ export function restoreAndAddRequest(
 			.where(and(eq(dishes.id, dishId), eq(dishes.householdId, householdId)))
 			.run();
 		if (result.changes === 0) error(404, 'Not found');
+		if (fields.link !== undefined) saveLink(householdId, dishId, fields.link);
 		return insertDishRequest(householdId, userId, checked, dishId, now);
 	});
 }

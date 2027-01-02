@@ -11,6 +11,7 @@
 	import { formatDateLabel } from '#lib/dates.ts';
 	import { Drag } from '#lib/drag.svelte.ts';
 	import { DINNER_TYPE_LABELS, REQUEST_NAME_MAX, REQUEST_NOTE_MAX } from '#lib/menu.ts';
+	import { RECIPE_LINK_MAX } from '#lib/recipe-view.ts';
 	import { Slide, type Side } from '#lib/slide.svelte.ts';
 
 	let { data } = $props();
@@ -115,6 +116,8 @@
 	let requestOpen = $state(false);
 	let requestKind = $state<'dish' | 'restaurant' | null>(null);
 	let requestName = $state('');
+	// A link to the dish's recipe online, which its recipe keeps as its source (MEA-339).
+	let requestLink = $state('');
 	let requestNote = $state('');
 	let requestError = $state('');
 	let requestsError = $state('');
@@ -155,7 +158,7 @@
 		return ({ cancel }) => {
 			if (pendingRequests.has(kind)) return cancel();
 			pendingRequests.add(kind);
-			const sent = { sentName: requestName, sentNote: requestNote };
+			const sent = { sentName: requestName, sentLink: requestLink, sentNote: requestNote };
 			const showError = (message: string) => {
 				if (kind === 'dish') requestError = message;
 				else if (kind === 'restore') restoreError = message;
@@ -179,6 +182,7 @@
 						restaurantNote = '';
 					} else {
 						requestName = '';
+						requestLink = '';
 						requestNote = '';
 					}
 					await requested();
@@ -190,11 +194,14 @@
 	}
 
 	// A request for an archived dish's name offers to restore it, since its name stays taken
-	// (6.10). The restore sends the name and note again, as the request keeps its name as typed.
+	// (6.10). The restore sends the name, link and note again, as the request keeps its name as
+	// typed.
 
 	type Archived = { dishId: number; name: string };
 
-	let archived = $state<(Archived & { sentName: string; sentNote: string }) | null>(null);
+	let archived = $state<
+		(Archived & { sentName: string; sentLink: string; sentNote: string }) | null
+	>(null);
 	let restoreOpen = $state(false);
 	let restoreError = $state('');
 
@@ -618,6 +625,15 @@
 				<li>
 					{#if request.kind === 'dish'}
 						{@render image('cook', request.photoKey)}<a class="name lead link-tap" href="/recipes/{request.dishId}">{request.name}</a>
+						{#if request.recipeLink}
+							<a
+								class="recipe-link link-tap"
+								href={request.recipeLink}
+								target="_blank"
+								rel="noopener noreferrer"
+								aria-label="Recipe link for {request.name}">Recipe link</a
+							>
+						{/if}
 					{:else}
 						<!-- A restaurant request asks to eat out (6.12), so it has Eating out's tile. -->
 						{@render image('eat_out', null)}<span class="name restaurant">
@@ -672,7 +688,7 @@
 			<div class="field">
 				<label for="request-name">Dish</label>
 				<!-- The suggestions show in the sheet under the field and its limit warning, so they
-				     never cover Note or Request (MEA-151). -->
+				     never cover the other fields or Request (MEA-151). -->
 				<ItemInput
 					id="request-name"
 					name="name"
@@ -685,6 +701,18 @@
 				</ItemInput>
 			</div>
 			<div class="field">
+				<label for="request-link">Recipe link (optional)</label>
+				<input
+					id="request-link"
+					name="link"
+					type="url"
+					autocomplete="off"
+					maxlength={RECIPE_LINK_MAX}
+					bind:value={requestLink}
+				/>
+				{@render limitWarning(requestLink, RECIPE_LINK_MAX)}
+			</div>
+			<div class="field">
 				<label for="request-note">Note (optional)</label>
 				<input
 					id="request-note"
@@ -695,9 +723,11 @@
 				/>
 				{@render limitWarning(requestNote, REQUEST_NOTE_MAX)}
 			</div>
-			<button class="primary" disabled={pendingRequests.has('dish')}>
-				{pendingRequests.has('dish') ? 'Requesting…' : 'Request'}
-			</button>
+			<div class="sheet-submit">
+				<button class="primary" disabled={pendingRequests.has('dish')}>
+					{pendingRequests.has('dish') ? 'Requesting…' : 'Request'}
+				</button>
+			</div>
 		</form>
 	{:else if requestKind === 'restaurant'}
 		<form method="POST" action="?/requestRestaurant" use:enhance={submitRequest('restaurant')}>
@@ -725,9 +755,11 @@
 				/>
 				{@render limitWarning(restaurantNote, REQUEST_NOTE_MAX)}
 			</div>
-			<button class="primary" disabled={pendingRequests.has('restaurant')}>
-				{pendingRequests.has('restaurant') ? 'Requesting…' : 'Request'}
-			</button>
+			<div class="sheet-submit">
+				<button class="primary" disabled={pendingRequests.has('restaurant')}>
+					{pendingRequests.has('restaurant') ? 'Requesting…' : 'Request'}
+				</button>
+			</div>
 		</form>
 	{/if}
 </Sheet>
@@ -773,6 +805,7 @@
 		<form method="POST" action="?/restoreRequest" use:enhance={submitRequest('restore')}>
 			<input type="hidden" name="dishId" value={archived.dishId} />
 			<input type="hidden" name="name" value={archived.sentName} />
+			<input type="hidden" name="link" value={archived.sentLink} />
 			<input type="hidden" name="note" value={archived.sentNote} />
 			{#if restoreError}<p class="error" role="alert">{restoreError}</p>{/if}
 			<div class="row">
@@ -1189,12 +1222,14 @@
 	}
 
 	/* A request's row (MEA-302): its image, smaller than a dinner's, beside what it asks for with ⋯,
-	   and under them its note and who asked, which take the row's whole width, ⋯'s included. */
+	   and under them its recipe's link, if it has one (MEA-339), then its note and who asked, which
+	   take the row's whole width, ⋯'s included. */
 	.active-requests > li {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto;
 		grid-template-areas:
 			'image name actions'
+			'image link link'
 			'image asked asked';
 		align-items: center;
 		column-gap: 0.75rem;
@@ -1208,6 +1243,11 @@
 
 	.name {
 		grid-area: name;
+	}
+
+	.recipe-link {
+		grid-area: link;
+		justify-self: start;
 	}
 
 	.restaurant {
