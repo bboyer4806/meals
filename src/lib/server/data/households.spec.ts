@@ -13,7 +13,7 @@ import {
 } from '../db/schema.ts';
 import { createSession } from '../auth/session.ts';
 import { signIn } from '../auth/sign-in.ts';
-import { STANDARD_ITEMS } from '../standard-items.ts';
+import { STANDARD_ITEMS, standardPlace } from '../standard-items.ts';
 import {
 	expectHttpError,
 	freshDb,
@@ -266,7 +266,7 @@ describe('standard items', () => {
 			.all();
 	}
 
-	/** Items as the standard items add them: active, with nothing filled in. */
+	/** Items as the standard items add them: active, with nothing filled in but where they're kept. */
 	function added(householdId: number, names: readonly string[], at: number) {
 		return names.map((name) => ({
 			id: expect.any(Number),
@@ -274,6 +274,7 @@ describe('standard items', () => {
 			name,
 			notes: null,
 			defaultStoreId: null,
+			place: standardPlace(name),
 			alwaysHave: false,
 			stockQuantity: null,
 			stockUnit: null,

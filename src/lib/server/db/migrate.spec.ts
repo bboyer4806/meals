@@ -1288,3 +1288,38 @@ describe('item-minimum', () => {
 		]);
 	});
 });
+
+describe('item-place', () => {
+	it('keeps every item, none with a place, and takes what the last version writes', () => {
+		const sqlite = new Database(':memory:');
+		migrate(sqlite, foldersBefore('0045_item-place'));
+		const run = (statement: string, ...values: unknown[]) =>
+			Number(sqlite.prepare(statement).run(...values).lastInsertRowid);
+		const household = run(
+			"insert into households (name, default_servings, time_zone, created_at) values ('H', 4, 'UTC', 0)"
+		);
+		const add = (name: string) =>
+			run('insert into items (household_id, name, created_at) values (?, ?, 0)', household, name);
+		const milk = add('Milk');
+		add('Oat milk');
+		const rows = () =>
+			sqlite.prepare('select * from items order by id').all() as Record<string, unknown>[];
+		const before = rows();
+
+		migrate(sqlite, 'drizzle');
+
+		// Later migrations may add columns, which these rows didn't have.
+		expect(rows()).toMatchObject(before.map((row) => ({ ...row, place: null })));
+
+		// The last version still adds items, and renames and archives one that has a place, which
+		// it doesn't know of and so leaves as it is.
+		add('Eggs');
+		run("update items set place = 'fridge' where id = ?", milk);
+		run("update items set name = 'Whole milk', archived_at = 1 where id = ?", milk);
+		expect(rows()).toMatchObject([
+			{ name: 'Whole milk', archived_at: 1, place: 'fridge' },
+			{ name: 'Oat milk', place: null },
+			{ name: 'Eggs', place: null }
+		]);
+	});
+});

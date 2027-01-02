@@ -129,7 +129,7 @@ Backups:
 | Q20   | Order problems         | Missing or short items go back to To Order with the remaining quantity. Substitutions go in the note.                                           |
 | Q21   | After Received         | Hidden from the list, kept as history.                                                                                                           |
 | Q22   | Duplicates             | A warning offers to update the existing line.                                                                                                    |
-| Q23   | Categories             | None. The list is grouped by store.                                                                                                              |
+| Q23   | Categories             | None at first. Since MEA-341, each item has a place it's kept in, such as Fridge (6.21). The grocery list is grouped by store.                   |
 | Q24   | Stores                 | Each household manages its own, starting empty.                                                                                                  |
 | Q25   | Item details           | A notes field. No prices.                                                                                                                        |
 | Q26   | Dinner types           | Cooking at home, Eating out, Bringing a dish, Leftovers. All have a note; Cooking at home and Bringing a dish also have dishes.                  |
@@ -439,6 +439,7 @@ src/lib/                  used by browser and server; no database access
   scaling.ts              scale one ingredient amount
   stock.ts                add to and take from what's on hand, in any unit (6.20), and tell what
                           planned dinners and minimums are short of (6.8)
+  places.ts               the places items are kept in, and what each is called (6.21)
   steps.ts                find numbers in steps that won't scale
   recipe-view.ts          times, servings, sections, nutrition and ratings on the recipe pages (7)
   photo-resize.ts         resize a photo in the browser before upload (2.3)
@@ -476,14 +477,15 @@ src/lib/server/
                           a household, and on a person's tour and What's new state (7) take the
                           person's id instead; administrative listing and, at startup, adding
                           the standard items and default dishes, and their images and photos
-                          (6.13, 6.14, 6.18, 6.19), and starting to take dinners off what's on
-                          hand (6.20) take no id.
+                          (6.13, 6.14, 6.18, 6.19), giving items their places (6.21), and starting
+                          to take dinners off what's on hand (6.20) take no id.
   forms.ts                form actions' shared field schemas, parseForm and attempt
   recipe-form.ts          the recipe editor's form: its starting values, checking and saving it (7)
-  item-form.ts            save the Items page's edit sheet: an item's name, notes, what's on hand
-                          and image (7)
+  item-form.ts            save the Items page's edit sheet: an item's name, notes, place, what's
+                          on hand and image (7)
   request-form.ts         save a request's Edit sheet: its name and note (6.12)
-  standard-items.ts       the items every household's catalog starts with (6.13)
+  standard-items.ts       the items every household's catalog starts with (6.13), and where each
+                          is kept (6.21)
   standard-images.ts      give items their standard images (6.14)
   default-dish-photos.ts  give the default dishes their photos (6.19)
   photos.ts               save, delete and serve photos and item images, get the image an image
@@ -551,7 +553,9 @@ on its own, and at most one per email for a new household (MEA-112).
 **stores:** `name` (unique per household, ignoring case), `archived_at` (Q24).
 
 **items:** `name` (unique per household, ignoring case), `notes` (brand, size; Q25),
-`default_store_id` (the store it was last ordered or bought from; Q17), `always_have`
+`default_store_id` (the store it was last ordered or bought from; Q17), `place` (where it's kept:
+`fridge`, `freezer`, `cupboard`, `spices` or `household_supplies`; empty for no place yet; 6.21,
+MEA-341), `always_have`
 (addition 2.2.1), `stock_quantity` (how much is on hand, 0 or more; empty while it's not counted,
 as it always is with `always_have`; 6.20), `stock_unit` (optional free text, as on a grocery line,
 and only with an amount; 6.20), `minimum_quantity` (the least to keep on hand, more than 0; empty
@@ -1076,8 +1080,8 @@ Moving to an occupied date from the dinner page names its dinners and asks for c
 Stores, items and dishes are archived instead of deleted (E3). Archiving hides a record from
 pickers, suggestions and default lists (the Items and Recipes pages have a "show archived"
 switch). Everything that already uses it keeps working: past dinners, recipes, history, and lines
-on the list. An item keeps its image. It can be restored at any time. Its name stays taken, so
-adding the same name offers to restore it.
+on the list. An item keeps its image and its place. It can be restored at any time. Its name stays
+taken, so adding the same name offers to restore it.
 
 ### 6.11 Freshness
 
@@ -1092,8 +1096,8 @@ back, and when the device's connection comes back. The line goes once the page g
 the server, from a later return, a save or another page, and an earlier check that gives up
 afterward doesn't bring it back. A page that did reload doesn't reload again when the connection
 comes back. If two people change the same thing, the last save wins, but an item's sheet changes
-what's on hand and the minimum only where they were changed there (6.20, MEA-330), and Groceries
-takes an answer about how much is on hand only while there's none (6.8).
+its place, what's on hand and the minimum only where they were changed there (6.20, 6.21, MEA-330),
+and Groceries takes an answer about how much is on hand only while there's none (6.8).
 
 A change on the Grocery list, Grocery History, Items, Household or a recipe that gets no answer from Meals, such as
 a line's circle tapped with one bar of signal, leaves the page as it is, with any open sheet and
@@ -1239,16 +1243,16 @@ when someone else checked it off first, the row says "This line was already rece
 
 Every household's catalog starts with 288 common groceries and household goods, from Apples to
 Cat Litter, so people can pick them instead of typing each one (MEA-61). They're listed in
-`src/lib/server/standard-items.ts`, grouped by kind only so the list is easy to review; the app has
-no categories (Q23).
+`src/lib/server/standard-items.ts`, grouped by kind so the list is easy to review, with where each is
+kept (6.21).
 
 - A new household gets them as it's set up (6.1): it's set up with all of them or not at all. A
   household set up before them gets them when the app starts, and so does one set up on the old
   version during a deploy (4.4), at the next start.
 - A name the household already has, matched ignoring case as item names are (2.3), keeps its item
   as it is, with its name, notes, store, image and history. An archived item counts, and stays
-  archived (6.10). Every other name is added as an active item with nothing filled in. None goes
-  on the grocery list.
+  archived (6.10). Every other name is added as an active item with nothing filled in but its place
+  (6.21). None goes on the grocery list.
 - A household gets them once, in one transaction, and `standard_items_added_at` records when.
   Nothing adds them again, so an item renamed, archived or removed since stays that way, and a
   change to the list reaches only households set up after it. If adding them fails when the app
@@ -1263,10 +1267,11 @@ no categories (Q23).
   item the household made itself is never one, even with a standard item's name, and nor is one
   renamed, even only in case. It's unused while it's as the household got it: no line for it on
   the grocery list or in Grocery History, no store, which ordering or buying it gives it (6.3),
-  no notes, no amount on hand, minimum, conversions or Always have (6.20), and the photo the check
-  gave it (6.14), or no image before the check. So the photo doesn't count as a change, and nor do
-  archiving and restoring, but another image or none does. Items looks at the item as it is, so one
-  taken off the list before it was ordered, or with its notes cleared, is unused again.
+  no notes, no amount on hand, minimum, conversions or Always have (6.20), the place it started in
+  (6.21), and the photo the check gave it (6.14), or no image before the check. So the photo doesn't
+  count as a change, and nor do archiving and restoring, but another image or none does. Items looks
+  at the item as it is, so one taken off the list before it was ordered, or with its notes cleared,
+  is unused again.
 
 ### 6.14 Standard images
 
@@ -1320,13 +1325,13 @@ shows on both.
   many of its things are bought ("3 of 8 bought"). New list starts one and opens it. A list's
   Edit renames it, or deletes it after asking.
 - A list's things are the household's items (Q1): food, drinks, decorations and supplies alike,
-  with no categories (Q23). Each has a quantity and an optional unit, with the add bar's limits
-  (6.4, 6.5). The item field suggests the household's items, and a new name joins them and gets
-  its standard image (6.14). The unit starts as the one last used for that item. An item is on a
-  list once: adding it again says "Chips is already on this list.", and an archived one says
-  "Candles is archived. Restore it on Items first." A thing's quantity can be changed and the thing
-  removed, but its unit stays as it was added; another unit means removing it and adding it again.
-  Things are listed by name.
+  listed together wherever they're kept (6.21). Each has a quantity and an optional unit, with the
+  add bar's limits (6.4, 6.5). The item field suggests the household's items, and a new name joins
+  them and gets its standard image (6.14). The unit starts as the one last used for that item. An
+  item is on a list once: adding it again says "Chips is already on this list.", and an archived one
+  says "Candles is archived. Restore it on Items first." A thing's quantity can be changed and the
+  thing removed, but its unit stays as it was added; another unit means removing it and adding it
+  again. Things are listed by name.
 - **Add to party list**, under a dinner's More actions on its date's page (7, Dinner), puts what
   the dinner's dishes need on a party list, for a party planned as a dinner of its own (6.9,
   MEA-268). It asks for the list: one the household has,
@@ -1459,17 +1464,18 @@ assistant can connect, and nobody but the admin can connect one.
   or propose anything, and none of its proposals can be approved. To connect it again, the admin
   removes the connector in the assistant and adds it again.
 - **Reading.** The assistant's tools read every household: settings, members (name and email),
-  invites, stores, items with what's on hand, their minimums and conversions and what Items asks
-  about them (6.20), the grocery list and its history, recipes with their ingredients and ratings,
-  the menu, requests and party lists, each by the household's id, and the invites to start new
-  households. They read through the data layer, as the pages do, so they never give sign-in details:
-  no sessions, Google account IDs, tokens or secrets. Times are given in ISO 8601.
+  invites, stores, items with where they're kept (6.21), what's on hand, their minimums and
+  conversions and what Items asks about them (6.20), the grocery list and its history, recipes with
+  their ingredients and ratings, the menu, requests and party lists, each by the household's id, and
+  the invites to start new households. They read through the data layer, as the pages do, so they
+  never give sign-in details: no sessions, Google account IDs, tokens or secrets. Times are given in
+  ISO 8601.
 - **Proposing.** `propose_changes` takes a summary and up to 50 changes, each to one household, of
   these kinds and no others: changing the household's settings; adding, renaming, archiving or
   restoring a store; adding an item to the catalog (New items, below), renaming an item or
-  changing its notes, archiving or restoring it; taking some of an item off what's on hand, or
-  setting that to 0 (What's on hand, below); adding a grocery line, changing one (amount,
-  store and note) or deleting one; adding a recipe, changing one
+  changing its notes or where it's kept (Places, below), archiving or restoring it; taking some of an
+  item off what's on hand, or setting that to 0 (What's on hand, below); adding a grocery line,
+  changing one (amount, store and note) or deleting one; adding a recipe, changing one
   (every field but the photo, which stays) or archiving or restoring one; giving a recipe or an
   item an image (Images, below); planning a date or changing a dinner (type, label, restaurant,
   servings, note and exactly the dishes listed, by recipe name, where a new name adds a recipe with
@@ -1501,17 +1507,23 @@ assistant can connect, and nobody but the admin can connect one.
   their empty `photoKey`. No change only removes an image, and nothing searches for, makes or
   uploads one: the assistant gives the link.
 - **New items** (MEA-279). `create_item` adds an item to a household's catalog with a name, notes
-  or none, and an image or none, so an assistant can fill in the catalog without putting anything
-  on the grocery list. The name and notes are checked as Items checks them (7), and the image's
-  link as Images, above, says: the image is fetched, resized and stored when it's proposed, and
-  counts toward the proposal's 10. The name can't be one an item in the household has, matched
-  ignoring case as item names are (2.3), archived ones included, or one an earlier change of the
-  same proposal gives an item, as when it adds the same name twice. The change is then refused ("An
+  or none, a place or none (Places, below), and an image or none, so an assistant can fill in the
+  catalog without putting anything on the grocery list. The name and notes are checked as Items
+  checks them (7), and the image's link as Images, above, says: the image is fetched, resized and
+  stored when it's proposed, and counts toward the proposal's 10. The name can't be one an item in
+  the household has, matched ignoring case as item names are (2.3), archived ones included, or one an
+  earlier change of the same proposal gives an item, as when it adds the same name twice. The change
+  is then refused ("An
   item is already called Kiwis." or "An archived item is already called Kiwis. Restore it
   instead."), and approving fails if an item got the name after it was proposed. Approving adds the
   item with that image and nothing else: no grocery line, recipe or grocery history. From then on
   it's an ordinary item, on Items and in the add bar's suggestions, and `list_items` lists it with
   its image's `photoKey`. `create_item` never changes, replaces or restores an item that's there.
+- **Places** (MEA-341). `create_item` and `update_item` say where the item is kept (6.21), and the
+  proposal shows it as Kept in, as the item's sheet does (7). A new item without a place gets the one
+  for its name, if there is one, and the proposal shows that one. A change to an item without a place
+  can leave it that way, but one that would take an item's place away is refused ("Tahini has a place,
+  which can change but not be taken away. Send cupboard to keep it.").
 - **What's on hand** (MEA-335). Dinners come off what's on hand by themselves (6.20). For what else
   was used, such as by a snack, a lunch or a spill, the admin tells the assistant, as in "we
   finished the milk", and approves what it proposes. `take_off_stock` takes an amount off, checked
@@ -1720,6 +1732,27 @@ planned dinner uses it or it has a minimum (6.8), or it's received.
   listed. Giving it an amount, a minimum, a conversion or Always have makes it one of the
   household's own.
 
+### 6.21 Where items are kept
+
+Each item is kept in one place: Fridge, Freezer, Cupboard, Spices or Household supplies (MEA-341).
+Until it has one, it says No place yet.
+
+- Each standard item (6.13) has a place, in `src/lib/server/standard-items.ts`: 82 are in Fridge, 32
+  in Freezer, 109 in Cupboard, 10 in Spices and 55 in Household supplies.
+- A new item starts in the place of the standard item with its name, matched ignoring case as item
+  names are (2.3), and one with any other name has no place yet. That's so however it's added: with
+  the standard items, from Groceries (6.4), by saving or importing a recipe (7), on a party list
+  (6.15) or by an AI assistant, which can also say another place (6.17).
+- When the app starts, every item without a place gets one the same way, archived ones included: all
+  of them when places came, and any the version a deploy replaces added (4.4). One renamed to a
+  standard item's name while it had no place gets its place then too.
+- People pick an item's place on its sheet (7), and an assistant can propose one (6.17). Nothing else
+  moves an item that has a place, not even the app starting again. Renaming, archiving and restoring
+  it keep its place, even when the new name is a standard item's that's kept somewhere else.
+- A place can change to another, but an item that has one never goes back to No place yet.
+- The sheet also sends the place the item had as it opened, so Save moves the item only when its place
+  was changed in the sheet, as with what's on hand (6.20). A place someone else saved meanwhile stays.
+
 ## 7. Screens
 
 On a phone, tabs at the bottom switch between **Groceries**, **Menu** and **Recipes**. The tabs
@@ -1750,7 +1783,7 @@ header does.
 | Household setup  | `/setup`                             | After signing in without a household: the households that invited them, each with Join, and for a new household, name, usual servings, starting at 4, and time zone, starting at the browser's and listed by city and zone name, such as "New York (Eastern Time)" (6.1, MEA-308). |
 | Grocery list     | `/groceries`                         | See below.                                                                                                                           |
 | Grocery History  | `/groceries/history`                 | "‹ Groceries", then received lines by date, newest first, with each line’s store and note, and Add again (see below), searchable by item. Show older, under the newest 100, adds the next 100 below them, keeping the reader's place and the search, and adds no Back step (MEA-137). |
-| Items            | `/groceries/items`                   | "‹ Groceries", then how units convert where Meals needs to know, and the catalog: rename, notes, what's on hand, a minimum to keep, conversions, image, archive and restore. Shows each item's image, what's on hand, default store and when and where it was last bought, the household's own items first and the standard items it hasn't used under More items (see below). Saving, archiving or restoring an item keeps the page's address, and with it the list's search and whether it shows archived items (MEA-131). A link to one item, such as from Reports, opens its sheet (see Reports below), under More items too. |
+| Items            | `/groceries/items`                   | "‹ Groceries", then how units convert where Meals needs to know, and the catalog: rename, notes, where it's kept, what's on hand, a minimum to keep, conversions, image, archive and restore. Shows each item's image, what's on hand, default store and when and where it was last bought, the household's own items first and the standard items it hasn't used under More items (see below). Saving, archiving or restoring an item keeps the page's address, and with it the list's search and whether it shows archived items (MEA-131). A link to one item, such as from Reports, opens its sheet (see Reports below), under More items too. |
 | Party lists      | `/groceries/parties`                 | "‹ Groceries", then New list and the household's party lists, each with how many of its things are bought (6.15). |
 | Party list       | `/groceries/parties/[id]`            | "‹ Party lists", the name with Edit, an add form, Add all to Groceries, and the things with their circles, amounts, and what's bought and on Groceries (6.15). A thing with more to put on Groceries has Add to Groceries at the end of its row, beside its name and amount rather than on a line of its own. It shows as "Add", and screen readers hear it as "Add to Groceries: Napkins". A long name or amount wraps beside it, also on a 320 px phone (MEA-296). Tapping a thing opens a sheet with its quantity, Save and Remove. When a thing's circle or Add to Groceries finds that someone else removed it, the list doesn't reload, so the row stays where it was, with its buttons dimmed, and says "This item has been removed by a user" until the list next reloads, as the Grocery list does (MEA-136, MEA-280). Its sheets say the same, and the list reloads behind them. |
 | Recipes          | `/recipes`                           | Search by name, filter by tags, sort by name or rating, or group by when each was last on the Menu (see below), photo thumbnails, total time, a "Recipe" badge under the name and details of recipes with ingredients or steps (2.1.1; MEA-298), the household's rating ("★ 4.5 (2)", which screen readers hear as "Rated 4.5 by 2 people", MEA-175) in the upper right of rated recipes, a "Tried" badge in the bottom right of tried recipes, Import and New recipe. |
@@ -2012,15 +2045,16 @@ and the empty unit of a count shows the item's name. Once saved, the page says w
 in the list (MEA-167). When it can't be saved, the form keeps what was typed and says why under it
 (6.11). A search asks only about the items it finds, and Archived items about archived ones.
 
-An item's sheet has its image (Item images, below), Name, Notes, Always have ("Never counted or
-asked about, like water or salt."), then On hand and Unit, and Minimum with a Unit of its own ("The
-least to keep on hand. When there's less, What you'll need on Groceries says how much to buy."). An
+An item's sheet has its image (Item images, below), Name, Notes, Kept in, Always have ("Never counted
+or asked about, like water or salt."), then On hand and Unit, and Minimum with a Unit of its own ("The
+least to keep on hand. When there's less, What you'll need on Groceries says how much to buy."). Kept
+in lists the five places, and No place yet until the item has one (6.21, MEA-341). An
 empty On hand reads "Not counted", and an empty Minimum "No minimum". Until an item has a minimum,
 that Unit starts as On hand's and follows it as it's typed, so 1 for milk counted in gallons is 1
 gallon, not a count of 1 (MEA-334). None of these show while Always have is checked, and unchecking
 it before saving brings back what was typed in them. Save saves the whole sheet together, though
-what's on hand and the minimum only where they were changed there, so groceries received since the
-sheet opened still count (6.20, MEA-330).
+the place, what's on hand and the minimum only where they were changed there, so a place someone
+saved (6.21) and groceries received (6.20, MEA-330) since the sheet opened stay.
 An amount that waits for a conversion shows under On hand, with a reminder that changing what's on
 hand drops it. Conversions, after Save and Archive, lists the item's conversions (6.20), each with
 Remove, and has a form to add one. Each is added or removed right away, apart from Save. The sheet
@@ -2942,5 +2976,6 @@ ingredients.
   assistants searching for, making or uploading an image rather than giving its link (6.17).
 - Reports beyond the five on Reports: reports people make, other date ranges or filters, exporting
   or sharing them, and forecasts or suggested meal plans (MEA-14).
-- Decided against: store integrations (Q15), offline use (Q10), live updates (Q11),
-  categories (Q23), prices (Q25) and saved meals (Q3).
+- Places a household names itself, such as a garage freezer, and one item kept in two places (6.21).
+- Decided against: store integrations (Q15), offline use (Q10), live updates (Q11), prices (Q25) and
+  saved meals (Q3).

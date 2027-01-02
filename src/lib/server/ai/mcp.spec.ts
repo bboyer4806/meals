@@ -8,7 +8,13 @@ import { createSession } from '../auth/session.ts';
 import { loadConfig } from '../config.ts';
 import { getDish } from '../data/dishes.ts';
 import { createInvite, getHousehold } from '../data/households.ts';
-import { createItem, setAlwaysHave, setItemMinimum, setItemStock } from '../data/items.ts';
+import {
+	createItem,
+	setAlwaysHave,
+	setItemMinimum,
+	setItemPlace,
+	setItemStock
+} from '../data/items.ts';
 import { addNeed } from '../data/needs.ts';
 import { addConversion, changeStock } from '../data/stock.ts';
 import { db } from '../db/index.ts';
@@ -180,6 +186,7 @@ describe('reading', () => {
 		const milk = createItem(two.householdId, 'Milk', 0).id;
 		setItemStock(two.householdId, milk, { quantity: 1.5, unit: 'gal' });
 		setItemMinimum(two.householdId, milk, { quantity: 1, unit: 'gal' });
+		setItemPlace(two.householdId, milk, 'freezer');
 		createItem(two.householdId, 'Rice', 0);
 		const salt = createItem(two.householdId, 'Salt', 0).id;
 		setAlwaysHave(two.householdId, salt, true);
@@ -188,6 +195,7 @@ describe('reading', () => {
 		expect((await call('list_items', { householdId: two.householdId })).items).toMatchObject([
 			{
 				name: 'Flour',
+				place: null,
 				stock: { quantity: 3, unit: 'cups' },
 				alwaysHave: false,
 				minimum: null,
@@ -196,6 +204,7 @@ describe('reading', () => {
 			},
 			{
 				name: 'Milk',
+				place: 'freezer',
 				stock: { quantity: 1.5, unit: 'gal' },
 				alwaysHave: false,
 				minimum: { quantity: 1, unit: 'gal' },
@@ -346,14 +355,15 @@ describe('proposing', () => {
 				.toBuffer();
 			servePages({ [link]: { status: 200, body: picture } });
 			const householdId = two.householdId;
+			const add = { operation: 'create_item', householdId };
 			const proposal = await call('propose_changes', {
 				summary: 'New fruit',
 				changes: [
-					{ operation: 'create_item', householdId, name: 'Lychees', notes: 'Fresh', imageUrl: link },
-					{ operation: 'create_item', householdId, name: 'Kumquats', notes: null, imageUrl: null }
+					{ ...add, name: 'Lychees', notes: 'Fresh', place: 'fridge', imageUrl: link },
+					{ ...add, name: 'Kumquats', notes: null, place: null, imageUrl: null }
 				]
 			});
-			const photoKey = proposal.changes[0].proposed[2].photoKey;
+			const photoKey = proposal.changes[0].proposed[3].photoKey;
 			expect(proposal.changes).toMatchObject([
 				{ title: 'Add an item', householdId, record: null },
 				{ title: 'Add an item', householdId, record: null }
@@ -364,12 +374,12 @@ describe('proposing', () => {
 			const { hash } = getProposal(proposal.proposalId, 0);
 			expect(approveProposal(proposal.proposalId, hash, 0)).toMatchObject({ kind: 'approved' });
 			expect((await call('list_items', { householdId })).items).toMatchObject([
-				{ name: 'Kumquats', notes: null, photoKey: null, lastBoughtAt: null },
-				{ name: 'Lychees', notes: 'Fresh', photoKey, lastBoughtAt: null }
+				{ name: 'Kumquats', notes: null, place: null, photoKey: null, lastBoughtAt: null },
+				{ name: 'Lychees', notes: 'Fresh', place: 'fridge', photoKey, lastBoughtAt: null }
 			]);
 			expect((await call('get_grocery_list', { householdId })).lines).toEqual([]);
 
-			const again = { operation: 'create_item', householdId, name: 'lychees', notes: null, imageUrl: null };
+			const again = { ...add, name: 'lychees', notes: null, place: null, imageUrl: null };
 			expect(await call('propose_changes', { summary: 'Again', changes: [again] })).toEqual({
 				error: 'Change 1 (create_item): An item is already called lychees.'
 			});

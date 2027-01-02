@@ -12,6 +12,7 @@ import {
 	addDefaultDishesToAllHouseholds,
 	addStandardItemsToAllHouseholds
 } from '#lib/server/data/households.ts';
+import { assignAllStandardPlaces } from '#lib/server/data/items.ts';
 import { openDb } from '#lib/server/db/index.ts';
 import {
 	assignAllDefaultDishPhotos,
@@ -43,6 +44,9 @@ export const init: ServerInit = async () => {
 	const now = Date.now();
 	// Households set up before the standard items get them, once each (design 6.13).
 	addStandardItemsToAllHouseholds(now);
+	// Items without a place get the one for their name, if it has one: every item when places came,
+	// and any the version a deploy replaces added (design 6.21).
+	assignAllStandardPlaces();
 	// Households get each revision of the default dishes they haven't had: every one for a
 	// household set up before them, and a newer one for all (design 6.18).
 	addDefaultDishesToAllHouseholds(now);

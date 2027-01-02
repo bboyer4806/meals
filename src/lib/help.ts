@@ -53,7 +53,7 @@ export const HELP: Record<HelpRouteId, Help> = {
 			'Common groceries to start with, each with a photo, and everything your household has added to the list or to a recipe.',
 			"Common groceries you haven't put on the list or changed wait under More items. Tap it to see them, or search to find any item.",
 			'Each item shows how much is on hand, its usual store, and when and where it was last bought.',
-			'Tap an item to rename it or add notes, like a brand or size. Notes show under its name on the list.',
+			"Tap an item to rename it, add notes, like a brand or size, or say where it's kept. Notes show under its name on the list.",
 			"On hand is how much you have. What you check off as received on the list is added to it, and what a dinner's recipes use comes off the day after. If you don't want an item counted, like water or salt, check Always have.",
 			"Minimum is the least you want on hand, like a gallon of milk. When there's less, What you'll need on Groceries says how much to buy.",
 			"If something comes in a unit Meals can't convert, like pounds of flour you count in cups, Items asks how they convert. Say it once, like 1 cup = 4.25 oz, and the amount is added. Tap the item to see its conversions or remove one.",

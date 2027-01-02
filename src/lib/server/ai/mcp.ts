@@ -143,7 +143,7 @@ const TOOLS: Tool[] = [
 		name: 'list_items',
 		title: 'List items',
 		description:
-			"A household's catalog of items, active or archived: notes, image (photoKey, null for none), how much is on hand (stock, null when it isn't counted) or that the household always has it (alwaysHave), the least they keep on hand (minimum, null for none), how its units convert where they don't for every item (conversions, no unit for a count), what isn't in stock yet because its unit doesn't convert to stock's (question: how much to add and to take off once someone says on Items how it converts, null for none), usual store and when and where each was last bought, and whether it's a standard item the household hasn't used or changed (unusedStandard), which Items lists under More items.",
+			"A household's catalog of items, active or archived: notes, where each is kept (place, null for no place yet), image (photoKey, null for none), how much is on hand (stock, null when it isn't counted) or that the household always has it (alwaysHave), the least they keep on hand (minimum, null for none), how its units convert where they don't for every item (conversions, no unit for a count), what isn't in stock yet because its unit doesn't convert to stock's (question: how much to add and to take off once someone says on Items how it converts, null for none), usual store and when and where each was last bought, and whether it's a standard item the household hasn't used or changed (unusedStandard), which Items lists under More items.",
 		readOnly: true,
 		input: inHousehold.extend({ archived: z.boolean().default(false), search }),
 		run: ({ householdId, archived, search }, { now }) => {
@@ -264,8 +264,9 @@ const TOOLS: Tool[] = [
 			'Returns a link for the admin. A change to a record takes all of its fields. save_dinner',
 			'plans a date or changes a dinner with exactly the dishes listed, by recipe name; a new name',
 			'adds a recipe with no details. create_item adds an item to a household’s catalog only, not',
-			'to the grocery list, with its notes and an image, or null for either; no item may already',
-			'have its name, archived ones included. take_off_stock takes what was used outside dinners,',
+			'to the grocery list, with its notes, where it’s kept and an image, or null for any of them;',
+			'no item may already have its name, archived ones included. update_item can move an item to',
+			'another place, but not back to none. take_off_stock takes what was used outside dinners,',
 			'such as by a snack, a lunch or a spill, off what’s on hand of an item, and',
 			'set_stock_to_zero is for an item that’s all gone, counted or not. What dinners on the menu',
 			'use comes off by itself once their date has passed, so leave that out. set_recipe_image and',

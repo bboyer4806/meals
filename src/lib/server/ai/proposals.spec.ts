@@ -646,7 +646,7 @@ describe('images (MEA-276)', () => {
 			name: string,
 			imageUrl: string | null = link(name),
 			notes: string | null = null
-		) => ({ operation: 'create_item', householdId, name, notes, imageUrl });
+		) => ({ operation: 'create_item', householdId, name, notes, place: null, imageUrl });
 
 		/** The household's active items with these names, as list_items lists them. */
 		function catalog(householdId: number, names: string[]) {
@@ -667,6 +667,7 @@ describe('images (MEA-276)', () => {
 				proposed: [
 					{ name: 'Name', value: 'Dragon fruit' },
 					{ name: 'Notes', value: 'Dragon fruit, ripe' },
+					{ name: 'Kept in', value: 'No place yet' },
 					{ name: 'Image', value: link('Dragon fruit'), photoKey: keys[0] }
 				]
 			});
@@ -691,6 +692,7 @@ describe('images (MEA-276)', () => {
 			expect(proposal.changes[0]!.proposed).toEqual([
 				{ name: 'Name', value: 'Kumquats' },
 				{ name: 'Notes', value: 'Organic' },
+				{ name: 'Kept in', value: 'No place yet' },
 				{ name: 'Image', value: 'None' }
 			]);
 			approveProposal(proposal.id, proposal.hash, 2000);

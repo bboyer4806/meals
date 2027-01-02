@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { and, asc, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import type { Place } from '../../places.ts';
 import {
 	questionFor,
 	type Conversion,
@@ -18,12 +19,14 @@ import {
 	takenAmounts,
 	waitingAmounts
 } from '../db/schema.ts';
-import { STANDARD_ITEMS } from '../standard-items.ts';
+import { STANDARD_ITEMS, standardPlace } from '../standard-items.ts';
 
 export type Item = {
 	id: number;
 	name: string;
 	notes: string | null;
+	/** Where it's kept (6.21), or null for no place yet. */
+	place: Place | null;
 	defaultStoreId: number | null;
 	/** The item's image (photos.ts), if it has one. */
 	photoKey: string | null;
@@ -34,6 +37,7 @@ const itemFields = {
 	id: items.id,
 	name: items.name,
 	notes: items.notes,
+	place: items.place,
 	defaultStoreId: items.defaultStoreId,
 	photoKey: items.photoKey,
 	archivedAt: items.archivedAt
@@ -71,16 +75,25 @@ export function itemsByName(householdId: number): Map<string, Item> {
 	return new Map(rows.map((item) => [foldCase(item.name), item]));
 }
 
-/** Adds an item with nothing filled in but its name, unless it's given notes and an image. */
+/**
+ * Adds an item with nothing filled in but its name, unless it's given notes, a place and an image.
+ * Without a place it starts in the one for its name, if there is one (6.21).
+ */
 export function createItem(
 	householdId: number,
 	name: string,
 	now: number,
-	details?: { notes: string | null; photoKey: string | null }
+	details?: { notes: string | null; place: Place | null; photoKey: string | null }
 ): Item {
 	return db()
 		.insert(items)
-		.values({ householdId, name, ...details, createdAt: now })
+		.values({
+			householdId,
+			name,
+			...details,
+			place: details?.place ?? standardPlace(name),
+			createdAt: now
+		})
 		.returning(itemFields)
 		.get();
 }
@@ -90,7 +103,9 @@ export function createItems(householdId: number, names: string[], now: number): 
 	return insertBatches(names).flatMap((batch) =>
 		db()
 			.insert(items)
-			.values(batch.map((name) => ({ householdId, name, createdAt: now })))
+			.values(
+				batch.map((name) => ({ householdId, name, place: standardPlace(name), createdAt: now }))
+			)
 			.returning(itemFields)
 			.all()
 	);
@@ -199,6 +214,8 @@ export type CatalogItem = OnHand & {
 	id: number;
 	name: string;
 	notes: string | null;
+	/** Where it's kept (6.21), or null for no place yet. */
+	place: Place | null;
 	photoKey: string | null;
 	archivedAt: number | null;
 	defaultStoreName: string | null;
@@ -237,6 +254,7 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 			id: items.id,
 			name: items.name,
 			notes: items.notes,
+			place: items.place,
 			photoKey: items.photoKey,
 			alwaysHave: items.alwaysHave,
 			stockQuantity: items.stockQuantity,
@@ -253,8 +271,8 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 			// Made with the household's standard items, and as it got it (design 6.13): never on
 			// the grocery list, ordered or bought, no store, notes or Always have, not counted and
 			// without a minimum or conversions (6.20), and the image the standard image check gave it,
-			// or none before the check (6.14). Never NULL, which Drizzle wouldn't map. Its name and
-			// conversions are checked below.
+			// or none before the check (6.14). Never NULL, which Drizzle wouldn't map. Its name,
+			// place and conversions are checked below.
 			asGot: sql<boolean>`${items.createdAt} is ${households.standardItemsAddedAt}
 				and ${items.notes} is null and ${items.defaultStoreId} is null and not ${items.alwaysHave}
 				and ${items.stockQuantity} is null and ${items.minimumQuantity} is null
@@ -283,8 +301,13 @@ export function listCatalog(householdId: number, archived: boolean, search: stri
 				...item,
 				stock,
 				minimum: toStock(minimumQuantity, minimumUnit),
-				// A standard item renamed, even only in case, is the household's own (6.13).
-				unusedStandard: asGot && STANDARD_NAMES.has(item.name) && own.length === 0,
+				// A standard item renamed, even only in case, is the household's own (6.13), and so is
+				// one moved from where it started (6.21).
+				unusedStandard:
+					asGot &&
+					STANDARD_NAMES.has(item.name) &&
+					(item.place === null || item.place === standardPlace(item.name)) &&
+					own.length === 0,
 				conversions: own,
 				question: questionFor({ ...item, stock }, waiting.get(item.id) ?? [], own)
 			};
@@ -305,12 +328,12 @@ export function itemNameProblem(name: string, archived: boolean): string {
 }
 
 /**
- * Adds an item to the catalog with its notes and image, as an AI assistant proposes one (design
- * 6.17), unless an item already has its name, archived ones included.
+ * Adds an item to the catalog with its notes, place and image, as an AI assistant proposes one
+ * (design 6.17), unless an item already has its name, archived ones included.
  */
 export function addItem(
 	householdId: number,
-	item: { name: string; notes: string | null; photoKey: string | null },
+	item: { name: string; notes: string | null; place: Place | null; photoKey: string | null },
 	now: number
 ): ItemNameResult {
 	const existing = findItemByName(householdId, item.name);
@@ -460,6 +483,35 @@ export function setItemPhoto(
 			.where(and(eq(items.id, itemId), eq(items.householdId, householdId)))
 			.run();
 		return previous === photoKey ? null : previous;
+	});
+}
+
+/** Sets where the item is kept. One that has a place always keeps one (design 6.21). */
+export function setItemPlace(householdId: number, itemId: number, place: Place): void {
+	getItem(householdId, itemId);
+	db()
+		.update(items)
+		.set({ place })
+		.where(and(eq(items.id, itemId), eq(items.householdId, householdId)))
+		.run();
+}
+
+/**
+ * Gives every item without a place, archived ones included, the one for its name, if it has one
+ * (design 6.21): items from before places, and any the version a deploy replaces added (4.4). The
+ * app does this when it starts. A place an item has never changes.
+ */
+export function assignAllStandardPlaces(): void {
+	transaction(() => {
+		const unplaced = db()
+			.select({ id: items.id, name: items.name })
+			.from(items)
+			.where(isNull(items.place))
+			.all();
+		for (const { id, name } of unplaced) {
+			const place = standardPlace(name);
+			if (place !== null) db().update(items).set({ place }).where(eq(items.id, id)).run();
+		}
 	});
 }
 

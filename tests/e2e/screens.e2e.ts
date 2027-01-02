@@ -1,3 +1,4 @@
+import { standardPlace } from '../../src/lib/server/standard-items.ts';
 import {
 	addDays,
 	addDinner,
@@ -21,7 +22,7 @@ test('screens', async ({ page, db, person }) => {
 	addStore(db, person.householdId, 'Aldi');
 	const now = Date.now();
 	const add = db.prepare(
-		'insert into items (household_id, name, notes, default_store_id, created_at) values (?, ?, ?, ?, ?)'
+		'insert into items (household_id, name, place, notes, default_store_id, created_at) values (?, ?, ?, ?, ?, ?)'
 	);
 	const line = db.prepare(
 		'insert into grocery_needs (household_id, item_id, quantity, unit, store_id, status, created_at, ordered_at, received_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -34,7 +35,14 @@ test('screens', async ({ page, db, person }) => {
 		['Eggs', null, 1, 'dozen', walmart, 'received']
 	];
 	for (const [name, notes, quantity, unit, store, status] of rows) {
-		const itemId = add.run(person.householdId, name, notes, store, now).lastInsertRowid;
+		const itemId = add.run(
+			person.householdId,
+			name,
+			standardPlace(name),
+			notes,
+			store,
+			now
+		).lastInsertRowid;
 		line.run(
 			person.householdId,
 			itemId,

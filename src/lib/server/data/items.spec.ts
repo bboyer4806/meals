@@ -1,12 +1,23 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { Place } from '../../places.ts';
 import { db } from '../db/index.ts';
 import { items } from '../db/schema.ts';
 import { STANDARD_ITEMS } from '../standard-items.ts';
-import { expectHttpError, freshDb, makeHousehold, makeStore } from '../testing.ts';
+import {
+	expectHttpError,
+	freshDb,
+	ingredient,
+	makeDish,
+	makeHousehold,
+	makeStore,
+	recipe
+} from '../testing.ts';
+import { importDishes } from './dishes.ts';
 import { addStandardItemsToAllHouseholds } from './households.ts';
 import {
 	addItem,
+	assignAllStandardPlaces,
 	createItem,
 	createItems,
 	findItemByName,
@@ -21,6 +32,7 @@ import {
 	setItemArchived,
 	setItemMinimum,
 	setItemPhoto,
+	setItemPlace,
 	setItemStock,
 	setStandardImage,
 	updateItem
@@ -33,6 +45,7 @@ import {
 	markOrdered,
 	markReceived
 } from './needs.ts';
+import { addPartyItem, createPartyList } from './party-lists.ts';
 import { addConversion, removeConversion } from './stock.ts';
 
 const TZ = 'America/Chicago';
@@ -281,6 +294,92 @@ describe("an item's minimum (MEA-334)", () => {
 	});
 });
 
+describe("an item's place (design 6.21, MEA-341)", () => {
+	const place = (name: string) => findItemByName(householdId, name)!.place;
+
+	it('starts as the one for its name, ignoring case, and as none for a name without one', () => {
+		expect(createItem(householdId, 'JALAPEÑOS', 0).place).toBe('fridge');
+		expect(createItem(householdId, 'Oat milk', 0).place).toBeNull();
+	});
+
+	it('starts the same way from Groceries, a recipe, an import and a party list', () => {
+		for (const itemName of ['bananas', 'Tahini']) {
+			addNeed(
+				householdId,
+				{ itemName, quantity: 1, unit: null, store: 'none', resolution: 'none' },
+				NOON
+			);
+		}
+		const using = (...names: string[]) => ({ ingredients: names.map((name) => ingredient(name)) });
+		makeDish(householdId, recipe('Hummus', using('chickpeas', 'Sumac')));
+		const tacos = recipe('Tacos', using('ground beef', 'Cotija'));
+		importDishes(
+			householdId,
+			[{ dishId: null, input: tacos }],
+			itemsByName(householdId),
+			NOON
+		);
+		const party = createPartyList(householdId, 'Birthday', NOON);
+		for (const itemName of ['napkins', 'Balloons']) {
+			addPartyItem(householdId, party, { itemName, quantity: 1, unit: null }, NOON);
+		}
+
+		expect(['bananas', 'chickpeas', 'ground beef', 'napkins'].map(place)).toEqual([
+			'cupboard',
+			'cupboard',
+			'freezer',
+			'household_supplies'
+		]);
+		expect(['Tahini', 'Sumac', 'Cotija', 'Balloons'].map(place)).toEqual([null, null, null, null]);
+	});
+
+	it('changes to any other, and stays through renaming, archiving and restoring', () => {
+		setItemPlace(householdId, milk, 'freezer');
+		// Even to a name with a place of its own.
+		updateItem(householdId, milk, { name: 'Salt', notes: null });
+		setItemArchived(householdId, milk, true, NOON);
+		expect(listCatalog(householdId, true, '')).toMatchObject([{ id: milk, place: 'freezer' }]);
+		setItemArchived(householdId, milk, false, NOON);
+		expect(getItem(householdId, milk)).toMatchObject({ name: 'Salt', place: 'freezer' });
+	});
+
+	it("is not found for another household's item, which keeps its own", () => {
+		const other = makeHousehold(TZ).householdId;
+		const theirs = createItem(other, 'Milk', 0).id;
+		expectHttpError(() => setItemPlace(householdId, theirs, 'freezer'), 404);
+		expect(getItem(other, theirs).place).toBe('fridge');
+	});
+
+	// Items from before places, and ones the version a deploy replaces adds (4.4), have none.
+	describe('assignAllStandardPlaces', () => {
+		it("gives every household's items without one the one for their names, archived or not", () => {
+			createItem(householdId, 'JALAPEÑOS', 0);
+			createItem(householdId, 'Oat milk', 0);
+			setItemArchived(householdId, milk, true, NOON);
+			const other = makeHousehold(TZ).householdId;
+			const theirs = createItem(other, 'Salt', 0).id;
+			db().update(items).set({ place: null }).run();
+
+			assignAllStandardPlaces();
+
+			expect(['Milk', 'JALAPEÑOS', 'Oat milk'].map(place)).toEqual(['fridge', 'fridge', null]);
+			expect(getItem(other, theirs).place).toBe('spices');
+		});
+
+		it('changes no place an item has', () => {
+			setItemPlace(householdId, milk, 'freezer');
+			// One renamed to a name that's kept somewhere else.
+			const oatMilk = createItem(householdId, 'Oat milk', 0).id;
+			setItemPlace(householdId, oatMilk, 'fridge');
+			updateItem(householdId, oatMilk, { name: 'Coffee', notes: null });
+
+			assignAllStandardPlaces();
+
+			expect(['Milk', 'Coffee'].map(place)).toEqual(['freezer', 'fridge']);
+		});
+	});
+});
+
 describe("another household's item", () => {
 	it("can't be edited, archived or restored, and stays as it was (4.5)", () => {
 		const other = makeHousehold(TZ).householdId;
@@ -299,8 +398,8 @@ describe("another household's item", () => {
 
 // An item an AI assistant proposes (design 6.17, MEA-279).
 describe('addItem', () => {
-	it('adds an item with its notes and image to the catalog, and nothing else', () => {
-		const kiwis = { name: 'Kiwis', notes: 'Gold', photoKey: KEY };
+	it('adds an item with its notes, place and image to the catalog, and nothing else', () => {
+		const kiwis = { name: 'Kiwis', notes: 'Gold', place: 'fridge', photoKey: KEY } as const;
 		expect(addItem(householdId, kiwis, NOON)).toEqual({ kind: 'saved' });
 		expect(findItemByName(householdId, 'kiwis')).toEqual({
 			id: expect.any(Number),
@@ -314,10 +413,20 @@ describe('addItem', () => {
 		expect(listActiveLines(householdId, TZ, NOON)).toEqual([]);
 	});
 
+	it('keeps the place it was given, or without one starts in the one for its name (6.21)', () => {
+		const add = (name: string, place: Place | null) => {
+			addItem(householdId, { name, notes: null, place, photoKey: null }, NOON);
+			return findItemByName(householdId, name)!.place;
+		};
+		expect(add('Butter', 'freezer')).toBe('freezer');
+		expect(add('Bananas', null)).toBe('cupboard');
+		expect(add('Kiwis', null)).toBeNull();
+	});
+
 	it('refuses a name an item has, ignoring case, archived ones included', () => {
 		setItemArchived(householdId, milk, true, NOON);
 		createItem(householdId, 'Éclairs', 0);
-		const named = (name: string) => ({ name, notes: 'Taken', photoKey: KEY });
+		const named = (name: string) => ({ name, notes: 'Taken', place: null, photoKey: KEY });
 		expect(addItem(householdId, named('MILK'), NOON)).toEqual({ kind: 'taken', archived: true });
 		expect(addItem(householdId, named('éclairs'), NOON)).toEqual({ kind: 'taken', archived: false });
 		expect(getItem(householdId, milk)).toMatchObject({ name: 'Milk', notes: null, photoKey: null });
@@ -394,7 +503,7 @@ describe('an unused standard item', () => {
 		expect(unused().filter((name) => ['Bananas', 'Carrots'].includes(name))).toEqual([]);
 	});
 
-	it('is changed by a new name, even in case only, notes, an image, a store, an amount on hand, a minimum, Always have or a conversion', () => {
+	it('is changed by a new name, even in case only, notes, a place, an image, a store, an amount on hand, a minimum, Always have or a conversion', () => {
 		const changed = [
 			'All-Purpose Flour',
 			'Apples',
@@ -405,16 +514,20 @@ describe('an unused standard item', () => {
 			'Garlic',
 			'Kale',
 			'Limes',
+			'Mushrooms',
 			'Spinach'
 		];
 		// The standard image check's images (6.14) don't change them.
 		setStandardImage(householdId, id('Kale'), KEY, NOON);
 		setStandardImage(householdId, id('Spinach'), OTHER_KEY, NOON);
 		setStandardImage(householdId, id('Lemons'), 'a'.repeat(32), NOON);
+		// Nor does having no place, as one the version a deploy replaces added has none (6.21).
+		db().update(items).set({ place: null }).where(eq(items.id, id('Lemons'))).run();
 		expect(unused()).toEqual(expect.arrayContaining([...changed, 'Lemons']));
 
 		updateItem(householdId, id('Apples'), { name: 'apples', notes: null });
 		updateItem(householdId, id('Bananas'), { name: 'Bananas', notes: 'Organic' });
+		setItemPlace(householdId, id('Mushrooms'), 'cupboard');
 		setDefaultStore(householdId, id('Carrots'), makeStore(householdId, 'Aldi'));
 		setAlwaysHave(householdId, id('Celery'), true);
 		// None left is an amount too.
@@ -433,12 +546,20 @@ describe('an unused standard item', () => {
 
 		// Back as the household got it, it's unused again.
 		updateItem(householdId, id('Bananas'), { name: 'Bananas', notes: null });
+		setItemPlace(householdId, id('Mushrooms'), 'fridge');
 		setAlwaysHave(householdId, id('Celery'), false);
 		setItemStock(householdId, id('Limes'), null);
 		setItemMinimum(householdId, id('Eggs'), null);
 		removeConversion(householdId, listConversions(householdId)[0]!.id);
 		expect(unused()).toEqual(
-			expect.arrayContaining(['All-Purpose Flour', 'Bananas', 'Celery', 'Eggs', 'Limes'])
+			expect.arrayContaining([
+				'All-Purpose Flour',
+				'Bananas',
+				'Celery',
+				'Eggs',
+				'Limes',
+				'Mushrooms'
+			])
 		);
 	});
 

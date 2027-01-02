@@ -645,6 +645,7 @@ const onHandUnit = (page: Page) => sheet(page).getByLabel('Unit', { exact: true 
 const minimum = (page: Page) => sheet(page).getByLabel('Minimum', { exact: true });
 const minimumUnit = (page: Page) => sheet(page).getByLabel('Minimum unit');
 const alwaysHave = (page: Page) => sheet(page).getByLabel('Always have');
+const keptIn = (page: Page) => sheet(page).getByLabel('Kept in');
 
 /** Saves the open sheet, which closes it. */
 async function saveSheet(page: Page) {
@@ -773,6 +774,105 @@ test("has a new minimum's unit follow what's on hand's until it's typed", async 
 	await itemRow(page, 'Milk').click();
 	await onHandUnit(page).fill('gal');
 	await expect(minimumUnit(page)).toHaveValue('quarts');
+});
+
+// Where an item is kept (design 6.21, MEA-341).
+
+const PLACES = ['Fridge', 'Freezer', 'Cupboard', 'Spices', 'Household supplies'];
+
+/** Expects the open sheet to show the item kept in `place`, with these places to choose from. */
+async function expectKeptIn(page: Page, place: string, choices: string[]) {
+	await expect(keptIn(page).getByRole('option')).toHaveText(choices);
+	await expect(keptIn(page).locator('option:checked')).toHaveText(place);
+}
+
+test('says No place yet until a place is saved, which after that only changes to another', async ({
+	page,
+	db,
+	person
+}) => {
+	addItem(db, person.householdId, 'Tahini');
+	const tahini = itemRow(page, 'Tahini');
+	const unplaced = ['No place yet', ...PLACES];
+	await open(page, '/groceries/items');
+	await tahini.click();
+	await expectKeptIn(page, 'No place yet', unplaced);
+
+	// One picked and not saved doesn't come back, and saving something else picks none.
+	await keptIn(page).selectOption('Freezer');
+	await sheet(page).getByRole('button', { name: 'Close' }).click();
+	await tahini.click();
+	await expectKeptIn(page, 'No place yet', unplaced);
+	await sheet(page).getByLabel('Notes').fill('Stir first');
+	await saveSheet(page);
+	await tahini.click();
+	await expectKeptIn(page, 'No place yet', unplaced);
+
+	await keptIn(page).selectOption('Cupboard');
+	await saveSheet(page);
+	await tahini.click();
+	await expectKeptIn(page, 'Cupboard', PLACES);
+	await keptIn(page).selectOption('Household supplies');
+	await saveSheet(page);
+
+	// Renamed, it's kept where it was.
+	await tahini.click();
+	await sheet(page).getByLabel('Name').fill('Sesame paste');
+	await saveSheet(page);
+	await itemRow(page, 'Sesame paste').click();
+	await expectKeptIn(page, 'Household supplies', PLACES);
+});
+
+// A change to an item's conversions shows the item as it is now in the open sheet (6.20).
+test('keeps a place picked in the sheet when a conversion is added there, or else shows one saved since', async ({
+	page,
+	db,
+	person
+}) => {
+	addItem(db, person.householdId, 'Miso');
+	const tahini = addItem(db, person.householdId, 'Tahini');
+	const addConversion = async () => {
+		await fillConversion(addConversionForm(page), ['1', 'jar', '16', 'oz']);
+		await addConversionForm(page).getByRole('button', { name: 'Add' }).click();
+		await expect(conversions(page)).toHaveText(['1 jar = 16 oz']);
+	};
+	await open(page, '/groceries/items');
+	await itemRow(page, 'Miso').click();
+	await keptIn(page).selectOption('Freezer');
+	await addConversion();
+	await expectKeptIn(page, 'Freezer', ['No place yet', ...PLACES]);
+	await saveSheet(page);
+	await itemRow(page, 'Miso').click();
+	await expectKeptIn(page, 'Freezer', PLACES);
+	await sheet(page).getByRole('button', { name: 'Close' }).click();
+
+	await itemRow(page, 'Tahini').click();
+	db.prepare("update items set place = 'cupboard' where id = ?").run(tahini);
+	await addConversion();
+	await expectKeptIn(page, 'Cupboard', PLACES);
+});
+
+test('keeps a place someone else saved while the sheet was open, unless it was changed here too', async ({
+	page,
+	db,
+	person
+}) => {
+	const butter = addItem(db, person.householdId, 'Butter', { place: 'fridge' });
+	const move = db.prepare('update items set place = ? where id = ?');
+	await open(page, '/groceries/items');
+	await itemRow(page, 'Butter').click();
+	move.run('freezer', butter);
+	await expectKeptIn(page, 'Fridge', PLACES);
+	await sheet(page).getByLabel('Notes').fill('Salted');
+	await saveSheet(page);
+	await itemRow(page, 'Butter').click();
+	await expectKeptIn(page, 'Freezer', PLACES);
+
+	move.run('fridge', butter);
+	await keptIn(page).selectOption('Cupboard');
+	await saveSheet(page);
+	await itemRow(page, 'Butter').click();
+	await expectKeptIn(page, 'Cupboard', PLACES);
 });
 
 test("marks an item Always have in place of an amount on hand and a minimum", async ({
@@ -1173,12 +1273,25 @@ test("moves a standard item to the household's list once it's used or changed", 
 	await expect(ownNames(page)).toHaveText(['Apples', 'Bananas']);
 	await expect(moreNames(page)).toHaveText(['Carrots', 'Limes']);
 
-	// Counted, even as none left, Limes is too.
+	// Counted, even as none left, Limes is too, and so is Carrots while it's moved from where it
+	// started (6.21).
 	await itemRow(page, 'Limes').click();
 	await onHand(page).fill('0');
 	await saveSheet(page);
 	await expect(ownNames(page)).toHaveText(['Apples', 'Bananas', 'Limes']);
 	await expect(moreNames(page)).toHaveText(['Carrots']);
+	for (const [place, own] of [
+		['Cupboard', ['Apples', 'Bananas', 'Carrots', 'Limes']],
+		['Fridge', ['Apples', 'Bananas', 'Limes']]
+	] as const) {
+		await itemRow(page, 'Carrots').click();
+		await keptIn(page).selectOption(place);
+		await saveSheet(page);
+		await expect(ownNames(page)).toHaveText([...own]);
+	}
+	await expect(moreNames(page)).toHaveText(['Carrots']);
+	// More items went while it was empty, so it's folded again.
+	await moreHeader(page).click();
 
 	// Archived, Carrots is with the archived items and More items goes, and restored, it's back.
 	await itemRow(page, 'Carrots').click();

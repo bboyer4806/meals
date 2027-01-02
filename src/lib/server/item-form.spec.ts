@@ -2,7 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isHttpError } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Place } from '../places.ts';
 import type { OnHand, Stock } from '../stock.ts';
 import { loadConfig } from './config.ts';
 import {
@@ -16,6 +18,8 @@ import {
 	setItemPhoto,
 	setItemStock
 } from './data/items.ts';
+import { db } from './db/index.ts';
+import { items } from './db/schema.ts';
 import { saveItem } from './item-form.ts';
 import { PHOTO_MAX_BYTES, photoPath, THUMB_MAX_BYTES } from './photos.ts';
 import { TEST_ENV, freshDb, makeHousehold } from './testing.ts';
@@ -70,14 +74,17 @@ function minimumFields(minimum: Stock | null): Record<string, string> {
 }
 
 /**
- * The sheet's form for an item: its name, its notes, what was on hand as it opened and its minimum,
- * just now unless given, what it says they are, the same unless given, and anything else it sends.
+ * The sheet's form for an item: its name, its notes, where it was kept, what was on hand as it
+ * opened and its minimum, just now unless given, what it says they are, the same unless given, and
+ * anything else it sends.
  */
 function formData(
 	fields: {
 		id?: number;
 		name?: string;
 		notes?: string;
+		openedPlace?: Place | null;
+		place?: string;
 		opened?: OnHand;
 		onHand?: Record<string, string>;
 		openedMinimum?: Stock | null;
@@ -89,6 +96,9 @@ function formData(
 	form.set('id', String(fields.id ?? milk));
 	form.set('name', fields.name ?? 'Milk');
 	form.set('notes', fields.notes ?? '');
+	const openedPlace = fields.openedPlace === undefined ? placeOf() : fields.openedPlace;
+	form.set('openedPlace', openedPlace ?? '');
+	form.set('place', fields.place ?? openedPlace ?? '');
 	const opened = fields.opened ?? onHandOf();
 	form.set('openedAlwaysHave', opened.alwaysHave ? 'on' : '');
 	form.set('openedStockQuantity', String(opened.stock?.quantity ?? ''));
@@ -127,6 +137,10 @@ function filesFor(key: string): string[] {
 
 function imageOf(itemId = milk): string | null {
 	return getItem(householdId, itemId).photoKey;
+}
+
+function placeOf(): Place | null {
+	return getItem(householdId, milk).place;
 }
 
 /** What's on hand of Milk, whatever it's called now. */
@@ -351,6 +365,50 @@ describe('saveItem', () => {
 		expect(minimumOf()).toEqual({ quantity: 1, unit: 'gal' });
 		expect(onHandOf()).toEqual({ alwaysHave: false, stock: null });
 		expect(getItem(householdId, milk).name).toBe('Milk');
+	});
+
+	// Where it's kept (design 6.21, MEA-341).
+	it("changes where it's kept only where that was changed in the sheet", async () => {
+		const saves: [opened: Place | null, now: Place | null, sent: Place | '', after: Place | null][] =
+			[
+				// Not touched, whether or not someone else saved a place, or Meals restarted and gave it
+				// one, since the sheet opened.
+				[null, null, '', null],
+				[null, 'fridge', '', 'fridge'],
+				['fridge', 'fridge', 'fridge', 'fridge'],
+				['fridge', 'freezer', 'fridge', 'freezer'],
+				// Picked.
+				[null, null, 'cupboard', 'cupboard'],
+				[null, 'fridge', 'cupboard', 'cupboard'],
+				['fridge', 'fridge', 'household_supplies', 'household_supplies'],
+				['fridge', 'freezer', 'spices', 'spices']
+			];
+		for (const [index, [openedPlace, now, place, after]] of saves.entries()) {
+			db().update(items).set({ place: now }).where(eq(items.id, milk)).run();
+			await save({ notes: `Save ${index}`, openedPlace, place });
+			expect(placeOf(), JSON.stringify([openedPlace, now, place])).toBe(after);
+			expect(getItem(householdId, milk).notes).toBe(`Save ${index}`);
+		}
+	});
+
+	it("never goes back to no place, and refuses one that isn't a place, changing nothing", async () => {
+		await save({ place: '' });
+		expect(placeOf()).toBe('fridge');
+		expect(await refused({ name: 'Whole milk', place: 'garage' })).toEqual({
+			action: 'item',
+			error: 'This page is out of date. Reload it, then save again.'
+		});
+		expect(getItem(householdId, milk)).toMatchObject({ name: 'Milk', place: 'fridge' });
+	});
+
+	it('asks for a reload when the page is from before items had places (MEA-341)', async () => {
+		const form = formData({ name: 'Whole milk' });
+		for (const field of ['place', 'openedPlace']) form.delete(field);
+		expect(await saveItem(householdId, form)).toMatchObject({
+			status: 400,
+			data: { action: 'item', error: 'This page is out of date. Reload it, then save again.' }
+		});
+		expect(getItem(householdId, milk)).toMatchObject({ name: 'Milk', place: 'fridge' });
 	});
 
 	it('stores a new image with the name and notes', async () => {
