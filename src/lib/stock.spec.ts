@@ -190,6 +190,7 @@ describe('showStock', () => {
 	it('shows the unit to match the amount (MEA-331)', () => {
 		expect(showStock({ quantity: 2, unit: 'can' })).toBe('2 cans');
 		expect(showStock({ quantity: 1, unit: 'cans' })).toBe('1 can');
+		expect(showStock({ quantity: 2, unit: 'CAN' })).toBe('2 CANS');
 		expect(showStock({ quantity: 1.5, unit: 'gal' })).toBe('1.5 gal');
 		expect(showStock({ quantity: 0, unit: 'cup' })).toBe('0 cups');
 		expect(showStock({ quantity: 12, unit: null })).toBe('12');
