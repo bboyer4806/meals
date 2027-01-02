@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import type Database from 'better-sqlite3';
+import { NO_PLACE, PLACE_LABELS, type Place } from '../../src/lib/places.ts';
 import {
 	addItem,
 	addPerson,
@@ -500,13 +501,14 @@ test("refuses an image link Meals can't get an image from, saving nothing", asyn
 type NewItem = {
 	name: string;
 	notes: string | null;
+	place: Place | null;
 	imageUrl: string | null;
 	photoKey: string | null;
 };
 
 /** A change adding an item to the household's catalog, as proposing saves it. */
 function newItem(db: Database.Database, householdId: number, item: NewItem): SavedChange {
-	const { name, notes, imageUrl, photoKey } = item;
+	const { name, notes, place, imageUrl, photoKey } = item;
 	return {
 		change: { operation: 'create_item', householdId, ...item },
 		preview: {
@@ -518,6 +520,7 @@ function newItem(db: Database.Database, householdId: number, item: NewItem): Sav
 			proposed: [
 				{ name: 'Name', value: name },
 				{ name: 'Notes', value: notes ?? 'None' },
+				{ name: 'Kept in', value: place === null ? NO_PLACE : PLACE_LABELS[place] },
 				imageUrl === null || photoKey === null
 					? { name: 'Image', value: 'None' }
 					: { name: 'Image', value: imageUrl, photoKey }
@@ -526,10 +529,12 @@ function newItem(db: Database.Database, householdId: number, item: NewItem): Sav
 	};
 }
 
-/** The household's items, with what a new item gets: its notes and image. */
+/** The household's items, with what a new item gets: its notes, place and image. */
 function catalog(db: Database.Database, householdId: number) {
 	return db
-		.prepare('select name, notes, photo_key as photoKey from items where household_id = ? order by name')
+		.prepare(
+			'select name, notes, place, photo_key as photoKey from items where household_id = ? order by name'
+		)
 		.all(householdId);
 }
 
@@ -565,18 +570,19 @@ test('adds the new items Claude proposes to the catalog only, once the admin app
 		}
 	});
 	const claude = mcp(request, (await tokens.json()).access_token);
-	const create = (name: string, notes: string | null) => ({
+	const create = (name: string, notes: string | null, place: Place | null) => ({
 		operation: 'create_item',
 		householdId: other.householdId,
 		name,
 		notes,
+		place,
 		imageUrl: null
 	});
 
 	// A name an item has is refused, an archived item's included.
 	const refused = await claude.send('tools/call', {
 		name: 'propose_changes',
-		arguments: { summary: 'Saffron', changes: [create('saffron', null)] }
+		arguments: { summary: 'Saffron', changes: [create('saffron', null, null)] }
 	});
 	expect((await refused.json()).result).toEqual({
 		isError: true,
@@ -590,7 +596,7 @@ test('adds the new items Claude proposes to the catalog only, once the admin app
 
 	const proposal = await claude.call('propose_changes', {
 		summary: 'Fruit for the catalog',
-		changes: [create('Lychees', 'Fresh, in season'), create('Kumquats', null)]
+		changes: [create('Lychees', 'Fresh, in season', 'fridge'), create('Kumquats', null, null)]
 	});
 	expect(proposal.status).toBe('pending');
 	await open(page, new URL(proposal.url).pathname);
@@ -598,20 +604,31 @@ test('adds the new items Claude proposes to the catalog only, once the admin app
 	await expect(lychees.getByRole('heading', { name: 'Add an item' })).toBeVisible();
 	await expect(lychees.getByRole('heading', { name: 'New' })).toBeVisible();
 	await expect(lychees).toContainText(`(household ${other.householdId})`);
-	await expect(lychees).toContainText('Fresh, in season');
+	await expect(lychees.getByRole('term')).toHaveText(['Name', 'Notes', 'Kept in', 'Image']);
+	await expect(lychees.getByRole('definition')).toHaveText([
+		'Lychees',
+		'Fresh, in season',
+		'Fridge',
+		'None'
+	]);
 	const kumquats = page.getByRole('listitem').filter({ hasText: 'Kumquats' });
-	await expect(kumquats).toContainText('Image');
+	await expect(kumquats.getByRole('definition')).toHaveText([
+		'Kumquats',
+		'None',
+		'No place yet',
+		'None'
+	]);
 	await expect(kumquats.getByRole('img')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Approve' }).click();
 	await expect(page.getByRole('status')).toContainText('The changes were made.');
 
 	const added = [
-		{ name: 'Kumquats', notes: null, photoKey: null },
-		{ name: 'Lychees', notes: 'Fresh, in season', photoKey: null }
+		{ name: 'Kumquats', notes: null, place: null, photoKey: null },
+		{ name: 'Lychees', notes: 'Fresh, in season', place: 'fridge', photoKey: null }
 	];
 	expect(catalog(db, other.householdId)).toEqual([
 		...added,
-		{ name: 'Saffron', notes: null, photoKey: null }
+		{ name: 'Saffron', notes: null, place: null, photoKey: null }
 	]);
 	expect(groceryLines(db, other.householdId)).toBe(0);
 	const { items } = await claude.call('list_items', { householdId: other.householdId });
@@ -627,11 +644,17 @@ test('shows the admin the new items a proposal would add with their images, whic
 	const admin = adminId(db);
 	const other = addPerson(db);
 	const fruits = ['Dragon fruit', 'Kumquats', 'Lychees', 'Passion fruit', 'Starfruit'];
-	const added: { name: string; notes: string; imageUrl: string; photoKey: string }[] = [];
+	const added: {
+		name: string;
+		notes: string;
+		place: Place;
+		imageUrl: string;
+		photoKey: string;
+	}[] = [];
 	for (const [index, name] of fruits.entries()) {
 		const photoKey = await addImage(page, index * 60);
 		const imageUrl = `https://shop.example/fruit-${index}.jpg`;
-		added.push({ name, notes: `${name}, ripe`, imageUrl, photoKey });
+		added.push({ name, notes: `${name}, ripe`, place: 'fridge', imageUrl, photoKey });
 	}
 	const proposalId = addProposal(
 		db,
@@ -675,7 +698,7 @@ test('shows the admin the new items a proposal would add with their images, whic
 	await page.getByRole('button', { name: 'Approve' }).click();
 	await expect(page.getByRole('status')).toContainText('The changes were made.');
 	expect(catalog(db, other.householdId)).toEqual(
-		added.map(({ name, notes, photoKey }) => ({ name, notes, photoKey }))
+		added.map(({ name, notes, place, photoKey }) => ({ name, notes, place, photoKey }))
 	);
 	for (const { photoKey } of added) expect(existsSync(photoFile(photoKey, 'thumb'))).toBe(true);
 	expect(groceryLines(db, other.householdId)).toBe(0);
@@ -758,6 +781,49 @@ test("takes what Claude says was used off what's on hand, once the admin approve
 	await open(page, '/groceries/items');
 	await expect(page.getByRole('button', { name: /^Milk/ })).toContainText('0.75 gal on hand');
 	await expect(page.getByRole('button', { name: /^Bread/ })).toContainText('0 on hand');
+});
+
+// Where items are kept (MEA-341).
+
+test('moves an item to the place Claude proposes, once the admin approves', async ({
+	page,
+	db,
+	context,
+	baseURL,
+	request
+}) => {
+	const admin = adminId(db);
+	await signInAs(db, context, baseURL, admin);
+	const { householdId } = addPerson(db);
+	const tahini = addItem(db, householdId, 'Tahini', { place: 'cupboard' });
+	const claude = mcp(request, addAccessToken(db, addConnection(db, admin)));
+	const listed = async () => (await claude.call('list_items', { householdId })).items;
+	expect(await listed()).toMatchObject([{ id: tahini, name: 'Tahini', place: 'cupboard' }]);
+
+	const proposal = await claude.call('propose_changes', {
+		summary: 'Tahini keeps longer cold',
+		changes: [
+			{
+				operation: 'update_item',
+				householdId,
+				itemId: tahini,
+				name: 'Tahini',
+				notes: null,
+				place: 'fridge'
+			}
+		]
+	});
+	await open(page, new URL(proposal.url).pathname);
+	const move = page.getByRole('listitem').filter({ hasText: `Item ${tahini}` });
+	await expect(move.getByRole('definition')).toHaveText([
+		...['Tahini', 'None', 'Cupboard', 'Active'],
+		...['Tahini', 'None', 'Fridge']
+	]);
+	expect(await listed()).toMatchObject([{ place: 'cupboard' }]);
+
+	await page.getByRole('button', { name: 'Approve' }).click();
+	await expect(page.getByRole('status')).toContainText('The changes were made.');
+	expect(await listed()).toMatchObject([{ id: tahini, name: 'Tahini', place: 'fridge' }]);
 });
 
 test('tells assistants how to connect', async ({ request, baseURL }) => {

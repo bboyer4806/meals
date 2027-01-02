@@ -1,11 +1,13 @@
 import { fail, isHttpError, type ActionFailure } from '@sveltejs/kit';
 import { z } from 'zod';
+import { PLACES } from '../places.ts';
 import type { OnHand, Stock } from '../stock.ts';
 import {
 	itemNameProblem,
 	setAlwaysHave,
 	setItemMinimum,
 	setItemPhoto,
+	setItemPlace,
 	setItemStock,
 	toStock,
 	updateItem,
@@ -15,8 +17,8 @@ import { transaction } from './db/index.ts';
 import { id, nameField, optionalText, parseForm, sentPhoto, type FormFailure } from './forms.ts';
 import { discardPhoto, savePhoto } from './photos.ts';
 
-// The Items page's edit sheet (design 7, Items and Item images): an item's name, notes, what's on
-// hand, minimum and image, saved together.
+// The Items page's edit sheet (design 7, Items and Item images): an item's name, notes, place,
+// what's on hand, minimum and image, saved together.
 
 const ACTION = 'item';
 
@@ -41,6 +43,9 @@ const NOT_A_MINIMUM = 'Enter a minimum above 0, or leave it empty';
 const minimumAmount = amountIn(
 	z.number(NOT_A_MINIMUM).positive(NOT_A_MINIMUM).max(10_000, 'Enter a smaller minimum')
 );
+
+/** Where it's kept, empty for no place yet (6.21). */
+const placeField = z.enum([...PLACES, ''], OUT_OF_DATE);
 
 /** What's on hand of an item and the least to keep, as the sheet shows them. */
 type Shown = OnHand & { minimum: Stock | null };
@@ -91,7 +96,9 @@ const itemFields = z
 	.object({
 		id,
 		name: nameField(80, 'a name'),
-		notes: optionalText(200)
+		notes: optionalText(200),
+		place: placeField,
+		openedPlace: placeField
 	})
 	.and(onHandFields)
 	.and(openedFields);
@@ -105,9 +112,9 @@ function failure(error: string): ActionFailure<FormFailure> {
 }
 
 /**
- * Saves the edit sheet's form: the item's name and notes, what's on hand and the minimum where they
- * were changed in the sheet, and a new image, its removal, or neither (sentPhoto). Problems the
- * person can fix come back as a failure, with nothing changed.
+ * Saves the edit sheet's form: the item's name and notes, its place, what's on hand and the minimum
+ * where they were changed in the sheet, and a new image, its removal, or neither (sentPhoto).
+ * Problems the person can fix come back as a failure, with nothing changed.
  *
  * A new image is stored before the item changes, so an image the server refuses changes nothing,
  * and its files are deleted again if the item isn't saved. The image it replaces, or the one
@@ -120,6 +127,7 @@ export async function saveItem(
 	const parsed = parseForm(itemFields, formData, ACTION);
 	if ('failure' in parsed) return parsed.failure;
 	const { id: itemId, name, notes, alwaysHave, stock, minimum, opened } = parsed.data;
+	const { place, openedPlace } = parsed.data;
 	// Groceries received since the sheet opened may have changed the amount, so it's saved only when
 	// the person changed it or its unit (6.20, MEA-330). They may also have taken it past the most
 	// that can be typed, which is fine to leave there.
@@ -145,6 +153,8 @@ export async function saveItem(
 		saved = transaction(() => {
 			const result = updateItem(householdId, itemId, { name, notes });
 			if (result.kind === 'taken') return { result, previousKey: null };
+			// A place saved since the sheet opened stays, and none is ever cleared (6.21).
+			if (place !== '' && place !== openedPlace) setItemPlace(householdId, itemId, place);
 			if (alwaysHave !== opened.alwaysHave) setAlwaysHave(householdId, itemId, alwaysHave);
 			if (changesStock) setItemStock(householdId, itemId, stock);
 			if (changesMinimum) setItemMinimum(householdId, itemId, minimum);

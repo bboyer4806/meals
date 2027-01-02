@@ -14,6 +14,7 @@ import {
 	type DinnerType,
 	type DishRole
 } from '../../menu.ts';
+import { NO_PLACE, PLACES, PLACE_LABELS, type Place } from '../../places.ts';
 import { MAX_SERVINGS } from '../../recipe-view.ts';
 import {
 	addUp,
@@ -54,6 +55,7 @@ import {
 	listWaiting,
 	setItemArchived,
 	setItemPhoto,
+	setItemPlace,
 	setItemStock,
 	updateItem,
 	type ItemNameResult
@@ -71,6 +73,7 @@ import {
 import { householdSettings, id, nameField, optionalText, quantity, sentName } from '../forms.ts';
 import { saveImageFromLink } from '../photos.ts';
 import { readRows, recipeDetailFields } from '../recipe-form.ts';
+import { standardPlace } from '../standard-items.ts';
 
 // The changes an AI assistant can propose (design 6.17). Each is checked with the same rules as
 // the form that makes it, and made only through the data layer's own functions, so it keeps every
@@ -257,9 +260,15 @@ function planSetStoreArchived(change: z.output<typeof setStoreArchivedChange>): 
 // Items
 
 const itemId = id.describe('The item, from list_items');
-// As Items checks an item's name and notes (item-form.ts).
+// As Items checks an item's name, notes and place (item-form.ts).
 const itemName = nameField(80, 'a name');
 const itemNotes = nullableText(200).describe('Such as a brand or size, or null for none');
+const itemPlace = z.enum(PLACES).nullable();
+
+/** Where an item is kept, as its sheet on Items says it (6.21). */
+function keptIn(place: Place | null): Field {
+	return { name: 'Kept in', value: place === null ? NO_PLACE : PLACE_LABELS[place] };
+}
 
 // An item for the household's catalog, and only that: nothing goes on the grocery list, in a
 // recipe or in Grocery History (MEA-279).
@@ -268,6 +277,9 @@ const createItemChange = z.object({
 	householdId,
 	name: itemName,
 	notes: itemNotes,
+	place: itemPlace.describe(
+		"Where it's kept, or null for a common grocery's usual place, and for any other item none yet"
+	),
 	imageUrl: imageUrl
 		.nullable()
 		.describe(
@@ -283,6 +295,8 @@ type CreateItemChange = z.output<typeof createItemChange> & { photoKey: string |
 
 function planCreateItem(change: CreateItemChange): PlannedChange {
 	const { householdId, name, notes, imageUrl, photoKey } = change;
+	// Where adding it puts it (6.21).
+	const place = change.place ?? standardPlace(name);
 	return {
 		title: 'Add an item',
 		...inHousehold(householdId),
@@ -291,13 +305,15 @@ function planCreateItem(change: CreateItemChange): PlannedChange {
 		proposed: [
 			{ name: 'Name', value: name },
 			{ name: 'Notes', value: shown(notes) },
+			keptIn(place),
 			imageUrl === null || photoKey === null
 				? imageField(null)
 				: { name: 'Image', value: imageUrl, photoKey }
 		],
 		// Checked when it's made, so a name another change of the proposal gives an item, or one an
 		// item got after it was proposed, refuses it.
-		apply: (now) => nameTaken('item', name, addItem(householdId, { name, notes, photoKey }, now))
+		apply: (now) =>
+			nameTaken('item', name, addItem(householdId, { name, notes, place, photoKey }, now))
 	};
 }
 
@@ -308,6 +324,7 @@ function itemFields(householdId: number, id: number) {
 		current: [
 			{ name: 'Name', value: item.name },
 			{ name: 'Notes', value: shown(item.notes) },
+			keptIn(item.place),
 			status(item.archivedAt !== null)
 		]
 	};
@@ -318,7 +335,8 @@ const updateItemChange = z.object({
 	householdId,
 	itemId,
 	name: itemName,
-	notes: itemNotes
+	notes: itemNotes,
+	place: itemPlace.describe("Where it's kept, or null only for an item that has no place yet")
 });
 
 function planUpdateItem(change: z.output<typeof updateItemChange>): PlannedChange {
@@ -328,11 +346,20 @@ function planUpdateItem(change: z.output<typeof updateItemChange>): PlannedChang
 		...itemFields(change.householdId, change.itemId),
 		proposed: [
 			{ name: 'Name', value: change.name },
-			{ name: 'Notes', value: shown(change.notes) }
+			{ name: 'Notes', value: shown(change.notes) },
+			keptIn(change.place)
 		],
 		apply: () => {
-			const changes = { name: change.name, notes: change.notes };
-			nameTaken('item', change.name, updateItem(change.householdId, change.itemId, changes));
+			const { householdId, itemId, name, notes, place } = change;
+			const item = getItem(householdId, itemId);
+			if (place === null && item.place !== null) {
+				error(
+					400,
+					`${item.name} has a place, which can change but not be taken away. Send ${item.place} to keep it.`
+				);
+			}
+			nameTaken('item', name, updateItem(householdId, itemId, { name, notes }));
+			if (place !== null) setItemPlace(householdId, itemId, place);
 		}
 	};
 }

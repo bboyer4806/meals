@@ -2,6 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import Database from 'better-sqlite3';
+import type { Place } from '../../src/lib/places.ts';
+import { standardPlace } from '../../src/lib/server/standard-items.ts';
 
 export { expect };
 
@@ -287,6 +289,7 @@ export function addItem(
 	householdId: number,
 	name: string,
 	fields: {
+		place?: Place;
 		defaultStoreId?: number | null;
 		alwaysHave?: boolean;
 		stock?: { quantity: number; unit: string | null };
@@ -302,11 +305,12 @@ export function addItem(
 	return Number(
 		db
 			.prepare(
-				'insert into items (household_id, name, default_store_id, always_have, stock_quantity, stock_unit, minimum_quantity, minimum_unit, created_at, standard_image_checked_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+				'insert into items (household_id, name, place, default_store_id, always_have, stock_quantity, stock_unit, minimum_quantity, minimum_unit, created_at, standard_image_checked_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
 			)
 			.run(
 				householdId,
 				name,
+				fields.place ?? null,
 				fields.defaultStoreId ?? null,
 				fields.alwaysHave ? 1 : 0,
 				fields.stock?.quantity ?? null,
@@ -322,9 +326,10 @@ export function addItem(
 
 /**
  * Gives the household these standard items, which it doesn't have yet, as the app gives a
- * household them (design 6.13): with nothing filled in, made when it got them, and not yet checked
- * for their standard images (6.14), so its next save that checks its items gives them their
- * photos. They came a minute ago, so items a test adds later are the household's own.
+ * household them (design 6.13): with nothing filled in but where they're kept (6.21), made when it
+ * got them, and not yet checked for their standard images (6.14), so its next save that checks its
+ * items gives them their photos. They came a minute ago, so items a test adds later are the
+ * household's own.
  */
 export function addStandardItems(
 	db: Database.Database,
@@ -337,8 +342,10 @@ export function addStandardItems(
 			at,
 			householdId
 		);
-		const add = db.prepare('insert into items (household_id, name, created_at) values (?, ?, ?)');
-		for (const name of names) add.run(householdId, name, at);
+		const add = db.prepare(
+			'insert into items (household_id, name, place, created_at) values (?, ?, ?, ?)'
+		);
+		for (const name of names) add.run(householdId, name, standardPlace(name), at);
 	})();
 }
 

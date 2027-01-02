@@ -8,6 +8,7 @@
 	import Sheet from '#lib/components/Sheet.svelte';
 	import SearchBox from '#lib/components/SearchBox.svelte';
 	import { formatDateLabel } from '#lib/dates.ts';
+	import { NO_PLACE, PLACES, PLACE_LABELS, type Place } from '#lib/places.ts';
 	import { answerUnits, showConversion, showOnHand, showWaiting } from '#lib/stock.ts';
 	import { keepFocus, keepPage, problemIn } from '#lib/submit.ts';
 
@@ -20,6 +21,8 @@
 	// Rebuilt every time the sheet opens, so edits abandoned last time don't come back.
 	let editKey = $state(0);
 	let sheetError = $state('');
+	/** Where it's kept as picked in the sheet, or null until a place is picked. */
+	let pickedPlace = $state<Place | null>(null);
 	let alwaysHave = $state(false);
 	/** What's on hand's unit as typed in the sheet, or null until it's typed. */
 	let typedUnit = $state<string | null>(null);
@@ -39,6 +42,7 @@
 		editing = item;
 		editKey += 1;
 		sheetError = '';
+		pickedPlace = null;
 		alwaysHave = item.alwaysHave;
 		typedUnit = null;
 		image = { kind: 'keep' };
@@ -244,8 +248,10 @@
 			>
 				{#if sheetError}<p class="error" role="alert">{sheetError}</p>{/if}
 				<input type="hidden" name="id" value={editing.id} />
-				<!-- What's on hand and the minimum as the sheet opened, so Save changes them only where
-				     they were changed here, and keeps groceries received since (design 6.20, MEA-330). -->
+				<!-- The place, what's on hand and the minimum as the sheet opened, so Save changes them only
+				     where they were changed here, and keeps a place someone saved (design 6.21) and
+				     groceries received since (6.20, MEA-330). -->
+				<input type="hidden" name="openedPlace" value={editing.place ?? ''} />
 				<input type="hidden" name="openedAlwaysHave" value={editing.alwaysHave ? 'on' : ''} />
 				<input type="hidden" name="openedStockQuantity" value={editing.stock?.quantity ?? ''} />
 				<input type="hidden" name="openedStockUnit" value={editing.stock?.unit ?? ''} />
@@ -268,6 +274,22 @@
 						placeholder="Brand, size"
 						value={editing.notes ?? ''}
 					/>
+				</div>
+				<div class="field">
+					<label for="item-place">Kept in</label>
+					<select
+						id="item-place"
+						name="place"
+						bind:value={
+							() => pickedPlace ?? editing?.place ?? '', (picked) => (pickedPlace = picked || null)
+						}
+					>
+						<!-- Not a choice once the item has a place (design 6.21). -->
+						{#if editing.place === null}<option value="">{NO_PLACE}</option>{/if}
+						{#each PLACES as place (place)}
+							<option value={place}>{PLACE_LABELS[place]}</option>
+						{/each}
+					</select>
 				</div>
 				<div class="field">
 					<label class="checkbox">

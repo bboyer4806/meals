@@ -15,9 +15,19 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { createSession, type SessionUser } from '#lib/server/auth/session.ts';
 import { loadConfig } from '#lib/server/config.ts';
 import { listDishes } from '#lib/server/data/dishes.ts';
-import { getHousehold } from '#lib/server/data/households.ts';
-import { listCatalog } from '#lib/server/data/items.ts';
-import { openDb } from '#lib/server/db/index.ts';
+import {
+	addStandardItemsToAllHouseholds,
+	getHousehold
+} from '#lib/server/data/households.ts';
+import {
+	createItem,
+	findItemByName,
+	listCatalog,
+	setItemPlace
+} from '#lib/server/data/items.ts';
+import { db, openDb } from '#lib/server/db/index.ts';
+import { items } from '#lib/server/db/schema.ts';
+import { STANDARD_ITEMS, standardPlace } from '#lib/server/standard-items.ts';
 import { TEST_ENV, freshDb, makeHousehold } from '#lib/server/testing.ts';
 import { handle, handleError, init } from './hooks.server.ts';
 
@@ -76,6 +86,28 @@ it('gives older households the standard items and default dishes, with their pho
 	await init();
 	expect(readdirSync(join(dataDir, 'photos'))).toHaveLength(734);
 	expect(recipes()).toHaveLength(80);
+});
+
+it('gives items from before places theirs, and changes none when it starts again', async () => {
+	// A household as the release before places left it, with an item of its own.
+	openDb(join(dataDir, 'meals.db'));
+	const { householdId } = makeHousehold();
+	addStandardItemsToAllHouseholds(0);
+	createItem(householdId, 'Oat milk', 0);
+	db().update(items).set({ place: null }).run();
+	useEnv();
+	const places = () =>
+		Object.fromEntries(listCatalog(householdId, false, '').map(({ name, place }) => [name, place]));
+
+	await init();
+
+	// 6.21.
+	const standard = Object.fromEntries(STANDARD_ITEMS.map((name) => [name, standardPlace(name)]));
+	expect(places()).toEqual({ ...standard, 'Oat milk': null });
+
+	setItemPlace(householdId, findItemByName(householdId, 'Butter')!.id, 'freezer');
+	await init();
+	expect(places()).toEqual({ ...standard, Butter: 'freezer', 'Oat milk': null });
 });
 
 it("has every household's dinners come off what's on hand from today, though nobody opens Meals", async () => {

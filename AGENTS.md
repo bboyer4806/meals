@@ -62,8 +62,8 @@ in the pull request how the previous release keeps working.
   household-owned data take `householdId` first. Operations for the setup page, where a person
   creates or joins a household, and on a person's tour and What's new state take the person's id
   instead; administrative listing and, at startup, adding the standard items and default dishes,
-  and their images and photos, and starting to take dinners off what's on hand take no id. Preserve
-  household isolation in reads and writes.
+  and their images and photos, giving items their places, and starting to take dinners off what's on
+  hand take no id. Preserve household isolation in reads and writes.
 - Routes use that data layer rather than querying the database. Sign-in and sessions live
   in `src/lib/server/auth/`, photo files in `src/lib/server/photos.ts`. The `/healthz`
   database check is the direct-query route exception.
@@ -88,7 +88,8 @@ in the pull request how the previous release keeps working.
   layer's own function. A new kind of change they may propose goes there, and in design 6.17.
 - Each standard item in `src/lib/server/standard-items.ts` has a photo in `standard-images/`,
   `<name>.jpg` and `<name>-thumb.jpg`, and a row in its `credits.csv` (design 6.14). The tests,
-  and the app when it starts, check that every one is there.
+  and the app when it starts, check that every one is there. Each also has the place its group is
+  kept in, or its own in `KEPT_APART` (design 6.21).
 - Each of the original default dishes in `src/lib/default-dishes.ts` but Sloppy Joes has a photo
   in `default-dish-photos/`, named and credited the same way (design 6.19); `DISHES_WITH_PHOTOS` in
   `src/lib/server/default-dish-photos.ts` lists them. Dishes a later revision adds may have none.

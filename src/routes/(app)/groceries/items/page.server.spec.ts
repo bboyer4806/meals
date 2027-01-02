@@ -112,12 +112,14 @@ describe('the image action', () => {
 });
 
 describe('the update action', () => {
-	it("saves the item's name, notes, amount on hand and minimum for the signed-in household only", async () => {
+	it("saves the item's name, notes, place, amount on hand and minimum for the signed-in household only", async () => {
 		const milk = createItem(householdId, 'Milk', 0).id;
 		const form = new FormData();
 		form.set('id', String(milk));
 		form.set('name', 'Whole milk');
 		form.set('notes', 'Organic');
+		form.set('openedPlace', 'fridge');
+		form.set('place', 'freezer');
 		form.set('openedAlwaysHave', '');
 		form.set('openedStockQuantity', '');
 		form.set('openedStockUnit', '');
@@ -132,6 +134,7 @@ describe('the update action', () => {
 			{
 				name: 'Whole milk',
 				notes: 'Organic',
+				place: 'freezer',
 				stock: { quantity: 2, unit: 'gal' },
 				minimum: { quantity: 4, unit: 'quarts' }
 			}

@@ -11,6 +11,7 @@ import {
 	uniqueIndex
 } from 'drizzle-orm/sqlite-core';
 import { DINNER_TYPES, DISH_ROLES } from '../../menu.ts';
+import { PLACES } from '../../places.ts';
 
 // Timestamps are milliseconds since 1970 (UTC). Household-owned tables that other tables point
 // at have a unique key on (household_id, id), and references to them are composite foreign keys,
@@ -122,6 +123,9 @@ export const items = sqliteTable(
 		notes: text('notes'),
 		// The store the item was last ordered or bought from.
 		defaultStoreId: integer('default_store_id'),
+		// Where it's kept, empty while it has no place yet (6.21, MEA-341). Without a check, as adding
+		// one rebuilds the table, which fails for this one (AGENTS.md, Database).
+		place: text('place', { enum: PLACES }),
 		// Never counted or asked about, like water or salt (addition 2.2.1, 6.20).
 		alwaysHave: integer('always_have', { mode: 'boolean' }).notNull().default(false),
 		// How much is on hand, 0 for none left; empty while it's not counted (6.20).

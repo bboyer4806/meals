@@ -160,12 +160,53 @@ describe('stores and items', () => {
 		const { householdId } = makeHousehold();
 		const milk = createItem(householdId, 'Milk', 0);
 		createItem(householdId, 'Eggs', 0);
-		make({ operation: 'update_item', householdId, itemId: milk.id, name: 'Whole milk', notes: ' Organic ' });
+		const change = { operation: 'update_item', householdId, itemId: milk.id, place: 'fridge' };
+		make({ ...change, name: 'Whole milk', notes: ' Organic ' });
 		expect(getItem(householdId, milk.id)).toMatchObject({ name: 'Whole milk', notes: 'Organic' });
-		const taken = { operation: 'update_item', householdId, itemId: milk.id, name: 'eggs', notes: null };
-		expect(refusal(taken)).toBe('An item is already called eggs.');
+		expect(refusal({ ...change, name: 'eggs', notes: null })).toBe('An item is already called eggs.');
 		make({ operation: 'set_item_archived', householdId, itemId: milk.id, archived: true });
 		expect(getItem(householdId, milk.id).archivedAt).toBe(1000);
+	});
+
+	it("shows and changes where an item is kept, which it can't go back to not having (6.21)", () => {
+		const { householdId } = makeHousehold();
+		const itemId = createItem(householdId, 'Tahini', 0).id;
+		const change = { operation: 'update_item', householdId, itemId, name: 'Tahini', notes: null };
+		const fields = (keptIn: string) => [
+			{ name: 'Name', value: 'Tahini' },
+			{ name: 'Notes', value: 'None' },
+			{ name: 'Kept in', value: keptIn }
+		];
+		const active = { name: 'Status', value: 'Active' };
+
+		expect(make({ ...change, place: null })).toMatchObject({
+			current: [...fields('No place yet'), active],
+			proposed: fields('No place yet')
+		});
+		expect(getItem(householdId, itemId).place).toBeNull();
+		expect(make({ ...change, place: 'cupboard' })).toMatchObject({
+			current: [...fields('No place yet'), active],
+			proposed: fields('Cupboard')
+		});
+		expect(make({ ...change, place: 'household_supplies' })).toMatchObject({
+			current: [...fields('Cupboard'), active],
+			proposed: fields('Household supplies')
+		});
+		expect(refusal({ ...change, name: 'Sesame paste', place: null })).toBe(
+			'Tahini has a place, which can change but not be taken away. Send household_supplies to keep it.'
+		);
+		expect(getItem(householdId, itemId)).toMatchObject({ name: 'Tahini', place: 'household_supplies' });
+
+		const { current } = make({ operation: 'set_item_archived', householdId, itemId, archived: true });
+		expect(current).toEqual([...fields('Household supplies'), active]);
+	});
+
+	it('needs a place Items has, or null, to change an item', () => {
+		const change = { operation: 'update_item', householdId: 1, itemId: 1, name: 'Tahini', notes: null };
+		expect(problems({ ...change, place: null })).toEqual([]);
+		for (const wrong of [change, { ...change, place: 'garage' }, { ...change, place: '' }]) {
+			expect(problems(wrong), JSON.stringify(wrong)).toHaveLength(1);
+		}
 	});
 
 	it("never reaches another household's records", () => {
@@ -188,13 +229,20 @@ describe('new items (MEA-279)', () => {
 		householdId: 1,
 		name: 'Kiwis',
 		notes: null,
+		place: null,
 		imageUrl: null,
 		...fields
 	});
 
-	it('adds an item with its notes and image to the catalog, and nothing else', () => {
+	it('adds an item with its notes, place and image to the catalog, and nothing else', () => {
 		const { householdId } = makeHousehold();
-		const change = kiwis({ householdId, name: '  Gold   kiwis ', notes: ' Zespri ', imageUrl: ` ${LINK} ` });
+		const change = kiwis({
+			householdId,
+			name: '  Gold   kiwis ',
+			notes: ' Zespri ',
+			place: 'fridge',
+			imageUrl: ` ${LINK} `
+		});
 		expect(make(change)).toMatchObject({
 			title: 'Add an item',
 			householdId,
@@ -204,12 +252,14 @@ describe('new items (MEA-279)', () => {
 			proposed: [
 				{ name: 'Name', value: 'Gold kiwis' },
 				{ name: 'Notes', value: 'Zespri' },
+				{ name: 'Kept in', value: 'Fridge' },
 				{ name: 'Image', value: LINK, photoKey: STORED }
 			]
 		});
 		expect(findItemByName(householdId, 'GOLD KIWIS')).toMatchObject({
 			name: 'Gold kiwis',
 			notes: 'Zespri',
+			place: 'fridge',
 			photoKey: STORED,
 			defaultStoreId: null,
 			archivedAt: null
@@ -219,14 +269,30 @@ describe('new items (MEA-279)', () => {
 		expect(db().select().from(dishes).all()).toEqual([]);
 	});
 
-	it('adds an item without notes or an image', () => {
+	it('adds an item without notes, a place or an image', () => {
 		const { householdId } = makeHousehold();
 		expect(make(kiwis({ householdId })).proposed).toEqual([
 			{ name: 'Name', value: 'Kiwis' },
 			{ name: 'Notes', value: 'None' },
+			{ name: 'Kept in', value: 'No place yet' },
 			{ name: 'Image', value: 'None' }
 		]);
-		expect(findItemByName(householdId, 'Kiwis')).toMatchObject({ notes: null, photoKey: null });
+		expect(findItemByName(householdId, 'Kiwis')).toMatchObject({
+			notes: null,
+			place: null,
+			photoKey: null
+		});
+	});
+
+	it('shows and keeps the place for its name when the change has none (6.21)', () => {
+		const { householdId } = makeHousehold();
+		const added = (name: string, place: string | null) => {
+			const { proposed } = make(kiwis({ householdId, name, place }));
+			const keptIn = proposed.find((field) => field.name === 'Kept in')?.value;
+			return [keptIn, findItemByName(householdId, name)?.place];
+		};
+		expect(added('bananas', null)).toEqual(['Cupboard', 'cupboard']);
+		expect(added('Butter', 'freezer')).toEqual(['Freezer', 'freezer']);
 	});
 
 	it('refuses a name an item has, archived ones included, changing neither', () => {
@@ -252,16 +318,19 @@ describe('new items (MEA-279)', () => {
 		expect(refusal(kiwis({ householdId: 999 }))).toBe("Household 999 wasn't found");
 	});
 
-	it("checks the name and notes as Items does, and the link as an image change's, needing each", () => {
+	it("checks the name, notes and place as Items does, and the link as an image change's, needing each", () => {
 		expect(problems(kiwis({ name: '   ' }))).toEqual(['Enter a name']);
 		expect(problems(kiwis({ name: 'k'.repeat(81) }))).toEqual(['Keep a name under 80 characters']);
 		expect(problems(kiwis({ notes: 'n'.repeat(201) }))).toEqual(['Keep it under 200 characters']);
+		expect(problems(kiwis({ place: 'garage' }))).toHaveLength(1);
 		for (const link of ['http://shop.example/kiwis.jpg', 'kiwis.jpg', '']) {
 			expect(problems(kiwis({ imageUrl: link })), link).toEqual(['Send a link that starts with https://']);
 		}
 		const { notes: _, ...withoutNotes } = kiwis();
 		expect(problems(withoutNotes)).toHaveLength(1);
-		const { imageUrl: __, ...withoutImage } = kiwis();
+		const { place: __, ...withoutPlace } = kiwis();
+		expect(problems(withoutPlace)).toHaveLength(1);
+		const { imageUrl: ___, ...withoutImage } = kiwis();
 		expect(problems(withoutImage)).toHaveLength(1);
 		// What proposing stores for its image is Meals's own, never the assistant's.
 		expect(changeSchema.parse({ ...kiwis({ imageUrl: LINK }), photoKey: STORED })).not.toHaveProperty('photoKey');

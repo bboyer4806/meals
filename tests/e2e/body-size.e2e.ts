@@ -98,6 +98,8 @@ test("saves an item's image over 64 KB", async ({ page, db, person, baseURL }) =
 			id: String(milk),
 			name: 'Milk',
 			notes: '',
+			openedPlace: '',
+			place: '',
 			openedAlwaysHave: '',
 			openedStockQuantity: '',
 			openedStockUnit: '',

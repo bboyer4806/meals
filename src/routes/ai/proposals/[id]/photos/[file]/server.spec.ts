@@ -123,13 +123,13 @@ it('shows no other image, and nothing to anyone but the admin', async () => {
 });
 
 it("shows the admin a new item's image from its own proposal, and nobody else (MEA-279)", async () => {
-	const change = { operation: 'create_item', householdId, name: 'Lychees', notes: null, imageUrl: LINK };
+	const change = { operation: 'create_item', householdId, name: 'Lychees', notes: null, place: null, imageUrl: LINK };
 	const proposal = await proposeChanges(
 		connectionId,
 		proposalInput.parse({ summary: 'New fruit', changes: [change] }),
 		Date.now()
 	);
-	const key = proposal.changes[0]!.proposed[2]!.photoKey!;
+	const key = proposal.changes[0]!.proposed.find(({ name }) => name === 'Image')!.photoKey!;
 	const response = await get(`${key}.jpg`, 'admin', String(proposal.id));
 	expect(Buffer.from(await response.arrayBuffer())).toEqual(readFileSync(photoPath(key, 'full')));
 	for (const [as, id] of [
